@@ -1,0 +1,44 @@
+//! Contract error codes. The numbers are part of the public interface: the keeper and
+//! the web app map them to messages, so never renumber an existing variant.
+
+use soroban_sdk::contracterror;
+
+/// Every way a `weekend_bell` call can fail.
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Error {
+    /// No market with this id.
+    NotFound = 1,
+    /// The market is past `close_ts`, settled or voided, so it no longer trades.
+    TradingClosed = 2,
+    /// The quote moved past the caller's `max_cost` / `min_return`.
+    Slippage = 3,
+    /// The Pyth verifier rejected the message, or the verified payload is malformed,
+    /// has no price or exponent, or has a non-positive price.
+    BadPayload = 4,
+    /// The payload timestamp is not exactly the expected one.
+    WrongTimestamp = 5,
+    /// The payload does not contain the market's feed.
+    WrongFeed = 6,
+    /// The feed's market session is not `regular` (0).
+    WrongSession = 7,
+    /// The payload is not from the `fixed_rate@200ms` channel (3).
+    WrongChannel = 8,
+    /// The market has not been settled yet.
+    NotSettled = 9,
+    /// The market is already settled or voided.
+    AlreadySettled = 10,
+    /// Too early: settlement before `close_ts`, or voiding before the void deadline.
+    TooEarly = 11,
+    /// The caller has nothing to claim or refund.
+    NothingToClaim = 12,
+    /// Invalid arguments (lengths, ranges, zero trade, ordering of times or edges).
+    BadParams = 13,
+    /// The caller tried to sell more shares than they hold.
+    InsufficientPosition = 14,
+    /// The trade would leave the pool unable to pay the worst-case outcome.
+    Insolvent = 15,
+    /// Refund requested on a market that is not voided.
+    NotVoided = 16,
+}

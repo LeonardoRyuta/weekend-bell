@@ -1,0 +1,30 @@
+{
+  "name": "weekend-bell-keeper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "deploy": "tsx src/cli.ts deploy",
+    "faucet": "tsx src/cli.ts faucet",
+    "open-weekend": "tsx src/cli.ts open-weekend",
+    "settle": "tsx src/cli.ts settle",
+    "replay": "tsx src/cli.ts replay",
+    "bots": "tsx src/cli.ts bots",
+    "status": "tsx src/cli.ts status",
+    "fetch-pyth": "tsx src/cli.ts fetch-pyth",
+    "claim": "tsx src/cli.ts claim",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

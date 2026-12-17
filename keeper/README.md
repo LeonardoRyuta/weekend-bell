@@ -1,0 +1,61 @@
+# Weekend Bell keeper
+
+TypeScript (Node 22.12+) operator tooling for Weekend Bell on **Stellar testnet**: deploys the
+contract and test USDC, opens weekend markets from Pyth Pro signed prices, runs demo bots, settles
+with the signed Monday 09:30:00.000 ET message and pays out.
+
+```
+cd keeper
+npm install
+export PYTH_API_KEY="$(cat /path/to/pyth.key)"   # only needed for commands that fetch from Pyth
+```
+
+Secrets are never stored in the repo. Stellar identities (`wb-admin`, `wb-funder`, `wb-alice`,
+`wb-bob`, `wb-carol`) live in the Stellar CLI keystore and are read at runtime with
+`stellar keys show`. Set `STELLAR_CLI` if the CLI is not at the default path.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run deploy [-- --wasm <path>] [--token-only] [--keep-contract]` | Creates/funds identities (friendbot), creates classic `USDC` issued by `wb-admin` and its SAC, adds trustlines and funds `wb-funder` (100k) and bots (10k each), uploads + deploys `weekend_bell` with `(admin, token, pyth verifier)`, writes `deployments/testnet.json` and `web/public/deployments.json`. Idempotent for identities/token. |
+| `npm run faucet -- <G...\|identity> [--amount 1000]` | Sends test USDC. Adds the trustline automatically for CLI identities; other accounts must add the trustline first (e.g. in Freighter). |
+| `npm run fetch-pyth -- <SYM> [<ts>\|latest] [--step-back] [--kind reference]` | Fetches a signed `leEcdsa` message (`/v1/price` or `/v1/latest_price`) and saves it to `fixtures/pyth/live/<SYM>_<ts_us>.json`. `<ts>` accepts µs, ms, s or ISO. `--step-back` walks back 200 ms until a regular-session message with a price is found (max 5 s). |
+| `npm run open-weekend -- --symbols TSLA,QQQ,VOO [--ref-ts <date\|ts>] [--open-ts <ts>] [--close-ts <ts>] [--close-in <min>] [--b 100] [--fee 100] [--dry-run]` | Opens one market per symbol for the gap after the most recent session close. Reference = last regular-session 200 ms mark before the close (15:59:59.800 ET, or 12:59:59.800 on early-close days), stepping back 200 ms up to 5 s if that message is not regular-session. Open = next trading day 09:30:00.000 ET. Close = 18:00 ET the day before the open. Prior = normal fit to `fixtures/pyth/index.json` gaps, 1% floor, bps summing to 10000. `--dry-run` simulates `create_market` on testnet (real Pyth verifier) without submitting. |
+| `npm run settle -- [<market_id>...] [--wait] [--payload-file f]` | Uses the archived open message if one exists (fixtures or `live/`), otherwise fetches it from Pyth at `open_ts_us`, and calls `settle`. No id = all Open markets. `--wait` waits until ledger time ≥ `close_ts`. |
+| `npm run claim -- <market_id>...` | Bots claim (or refund if voided); funder withdraws. |
+| `npm run replay -- <fixture> [--minutes 3] [--rounds 2] [--no-bots] [--no-settle]` | Demo: creates a market with the fixture's real signed reference, `close_ts` = now + N min, `open_ts` = the fixture's (past) open; bots trade; after close it shows the pre-market message being rejected, settles with the archived signed open via the real verifier, then claims. |
+| `npm run bots -- [--market <id>] [--rounds 2]` | `wb-alice`, `wb-bob`, `wb-carol` place randomized buys/sells on trading markets. |
+| `npm run status -- [<market_id>...]` | Markets with status, odds ladder, shares, weekend mark. |
+| `npm test` | Unit tests: NY time helpers, payload decoding, prior. |
+
+## Live weekend runbook (Fri 18 Dec 2026)
+
+```
+# after 21:00 UTC Friday (16:00 ET):
+npm run open-weekend -- --symbols TSLA,QQQ,VOO
+npm run bots              # optional activity
+# Monday 21 Dec after 14:30 UTC (09:30 ET); close was Sun 23:00 UTC:
+npm run settle
+npm run claim -- <ids>
+```
+
+Note: the Christmas weekend's reference is Thu 24 Dec 12:59:59.800 ET (early close) and the open is Mon 28 Dec.
+
+## Building the contract on this Windows machine
+There is no MSVC `link.exe`, so build with the GNU host toolchain through the Stellar CLI (soroban-sdk 30 requires that):
+```
+cd contracts/weekend-bell
+RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu stellar contract build --optimize
+```
+`deploy` finds `contracts/target/wasm32v1-none/release/weekend_bell.wasm` automatically.
+Set `WB_DEPLOYMENTS_FILE=<path>` to do a scratch deploy that doesn't touch `deployments/testnet.json` or `web/public`.
+
+## Layout
+- `src/config.ts` network constants, paths, deployments file, CLI identities
+- `src/time.ts` New York calendar (holidays, early closes, reference/open/close times)
+- `src/pyth.ts` Pyth Pro client, signed message decoder, fixture store
+- `src/prior.ts` prior fitting
+- `src/soroban.ts` RPC client (simulate, assemble, sign, send, poll) and Horizon helpers
+- `src/wb.ts` typed `weekend_bell` wrapper
+- `src/cli.ts` commands

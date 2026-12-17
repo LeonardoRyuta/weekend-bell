@@ -1,0 +1,10 @@
+weekend_bell contract READY (17 Dec 2026)
+
+wasm:      ~/Desktop/stellar-hack/weekend-bell/contracts/target/wasm32v1-none/release/weekend_bell.wasm
+wasm hash: 66d198d14b49db29d06165f6e8d3eefca39d647907abda56a8dcab046596da5a (33508 bytes, optimized)
+build:     cd contracts/weekend-bell && RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu stellar contract build --optimize
+tests:     cd contracts && cargo test   -> 29 passed (real Pyth fixtures, mock verifier with real secp256k1 check)
+deploy:    stellar contract deploy --wasm <wasm> --source wb-admin --network testnet -- \
+             --admin <G...> --token <SAC C...> --pyth CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52
+interface: contracts/weekend-bell/INTERFACE.md  (read "Units" + "Deviations": shares are base units; ids start at 0)
+smoke:     contracts/weekend-bell/TESTNET_SMOKE.md (full create/buy/sell/settle/claim/withdraw on testnet with real verifier)

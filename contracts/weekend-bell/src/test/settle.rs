@@ -1,0 +1,200 @@
+//! Settlement and market creation against real signed Pyth messages.
+
+use soroban_sdk::{Bytes, Env, Symbol};
+
+use super::fixtures::{self, Fixture};
+use super::setup::*;
+use crate::{oracle, Error, Status, UNSETTLED};
+
+const EDGES: [i64; 10] = [-600, -400, -250, -150, -50, 50, 150, 250, 400, 600];
+
+/// Bucket computed independently in i128 from the fixture's metadata.
+fn expected_bucket(fx: &Fixture) -> u32 {
+    let gap = ((fx.open_price - fx.ref_price) as i128 * 10_000).div_euclid(fx.ref_price as i128);
+    EDGES.iter().filter(|&&e| gap >= e as i128).count() as u32
+}
+
+#[test]
+fn every_genuine_open_settles() {
+    let all = fixtures::all();
+    assert!(all.len() >= 2, "need fixtures");
+    for fx in &all {
+        let c = Ctx::for_fixture(fx);
+        let id = c.create(fx);
+        let m = c.wb.get_market(&id);
+        assert_eq!(m.ref_price, fx.ref_price, "{}", fx.name);
+        assert_eq!(m.exponent, -5);
+        assert_eq!(m.winning, UNSETTLED);
+        c.close();
+        let w = c.wb.settle(&id, &fx.open.bytes(&c.env));
+        assert_eq!(w, expected_bucket(fx), "{}", fx.name);
+        let m = c.wb.get_market(&id);
+        assert_eq!(m.status, Status::Settled);
+        assert_eq!(m.open_price, fx.open_price, "{}", fx.name);
+        assert_eq!(m.winning, w);
+    }
+}
+
+#[test]
+fn premarket_message_is_wrong_session() {
+    for fx in fixtures::all() {
+        let c = Ctx::for_fixture(&fx);
+        // A market whose planned open is the pre-market tick, so only the session differs.
+        let id = c.create_with_open(&fx, fx.premarket.ts_us);
+        c.close();
+        let r = c.wb.try_settle(&id, &fx.premarket.bytes(&c.env));
+        assert_eq!(r, Err(Ok(Error::WrongSession)), "{}", fx.name);
+    }
+}
+
+#[test]
+fn wrong_timestamp_rejected() {
+    let fx = fixtures::load("TSLA_2026-01-05");
+    let c = Ctx::for_fixture(&fx);
+    let id = c.create(&fx);
+    c.close();
+    // The pre-market message is 200 ms early.
+    assert_eq!(
+        c.wb.try_settle(&id, &fx.premarket.bytes(&c.env)),
+        Err(Ok(Error::WrongTimestamp))
+    );
+    // The reference message used as the open.
+    assert_eq!(
+        c.wb.try_settle(&id, &fx.reference.bytes(&c.env)),
+        Err(Ok(Error::WrongTimestamp))
+    );
+    // A different weekend's open.
+    let other = fixtures::load("TSLA_2026-01-12");
+    assert_eq!(
+        c.wb.try_settle(&id, &other.open.bytes(&c.env)),
+        Err(Ok(Error::WrongTimestamp))
+    );
+    // The genuine one still settles afterwards.
+    c.wb.settle(&id, &fx.open.bytes(&c.env));
+}
+
+#[test]
+fn wrong_feed_rejected() {
+    let tsla = fixtures::load("TSLA_2026-01-05");
+    let qqq = fixtures::load("QQQ_2026-01-05");
+    assert_eq!(tsla.open.ts_us, qqq.open.ts_us);
+    let c = Ctx::for_fixture(&tsla);
+    let id = c.create(&tsla);
+    c.close();
+    assert_eq!(
+        c.wb.try_settle(&id, &qqq.open.bytes(&c.env)),
+        Err(Ok(Error::WrongFeed))
+    );
+}
+
+#[test]
+fn tampered_message_rejected() {
+    let fx = fixtures::load("TSLA_2026-01-05");
+    let c = Ctx::for_fixture(&fx);
+    let id = c.create(&fx);
+    c.close();
+    let mut raw = hex::decode(&fx.open.hex).unwrap();
+    // Flip one bit of the price inside the signed payload.
+    raw[71 + 24] ^= 1;
+    let r = c.wb.try_settle(&id, &Bytes::from_slice(&c.env, &raw));
+    assert_eq!(r, Err(Ok(Error::BadPayload)));
+    // Truncated envelope.
+    let r = c.wb.try_settle(&id, &Bytes::from_slice(&c.env, &raw[..60]));
+    assert_eq!(r, Err(Ok(Error::BadPayload)));
+}
+
+#[test]
+fn settle_timing_and_once() {
+    let fx = fixtures::load("QQQ_2026-01-12");
+    let c = Ctx::for_fixture(&fx);
+    let id = c.create(&fx);
+    let open = fx.open.bytes(&c.env);
+    assert_eq!(c.wb.try_settle(&id, &open), Err(Ok(Error::TooEarly)));
+    c.close();
+    c.wb.settle(&id, &open);
+    assert_eq!(c.wb.try_settle(&id, &open), Err(Ok(Error::AlreadySettled)));
+    assert_eq!(c.wb.try_settle(&99, &open), Err(Ok(Error::NotFound)));
+}
+
+#[test]
+fn create_market_checks_reference() {
+    let fx = fixtures::load("TSLA_2026-01-05");
+    let c = Ctx::for_fixture(&fx);
+    let env = &c.env;
+    let create = |payload: &Fixture, feed: u32, ref_ts: u64, open_ts: u64, close: u64| {
+        c.wb.try_create_market(
+            &c.funder,
+            &Symbol::new(env, "TSLA"),
+            &feed,
+            &payload.reference.bytes(env),
+            &ref_ts,
+            &open_ts,
+            &close,
+            &B,
+            &FEE_BPS,
+            &default_edges(env),
+            &default_prior(env),
+        )
+    };
+    let close = c.now() + 60;
+    let r = fx.reference.ts_us;
+    let o = fx.open.ts_us;
+    assert_eq!(create(&fx, 1363, r, o, close), Err(Ok(Error::WrongFeed)));
+    assert_eq!(
+        create(&fx, fx.feed_id, r + 200_000, o, close),
+        Err(Ok(Error::WrongTimestamp))
+    );
+    assert_eq!(
+        create(&fx, fx.feed_id, r, r, close),
+        Err(Ok(Error::BadParams))
+    );
+    assert_eq!(
+        create(&fx, fx.feed_id, r, o, c.now()),
+        Err(Ok(Error::BadParams))
+    );
+    assert!(create(&fx, fx.feed_id, r, o, close).is_ok());
+    assert_eq!(c.wb.market_count(), 1);
+}
+
+/// Hand-made inner payloads exercise the checks the archive cannot (channel,
+/// missing price), bypassing the verifier.
+#[test]
+fn payload_checks() {
+    let env = Env::default();
+    let base = "75d3c793002a6ce09862060003019b05000004\
+                00c81e210200000000\
+                04fbff\
+                090000\
+                05e030000000000000";
+    let ts = 1_797_258_600_000_000u64;
+    let check =
+        |h: &str| oracle::check(&Bytes::from_slice(&env, &hex::decode(h).unwrap()), 1435, ts);
+    let ok = check(base).unwrap();
+    assert_eq!((ok.price, ok.exponent), (35_725_000, -5));
+    assert_eq!(
+        check(&base.replacen("0003019b", "0001019b", 1)),
+        Err(Error::WrongChannel)
+    );
+    assert_eq!(
+        check(&base.replace("00c81e210200000000", "000000000000000000")),
+        Err(Error::BadPayload)
+    );
+    assert_eq!(
+        check(&base.replace("04fbff", "031300")),
+        Err(Error::BadPayload)
+    );
+    assert_eq!(
+        check(&base.replace("090000", "090200")),
+        Err(Error::WrongSession)
+    );
+    assert_eq!(
+        check(&base.replace("090000", "031300")),
+        Err(Error::WrongSession)
+    );
+    // Negative price.
+    assert_eq!(
+        check(&base.replace("00c81e210200000000", "00ffffffffffffffff")),
+        Err(Error::BadPayload)
+    );
+    assert_eq!(check(&base[..base.len() - 2]), Err(Error::BadPayload));
+}

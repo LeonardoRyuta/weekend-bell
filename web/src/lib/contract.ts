@@ -1,0 +1,314 @@
+// Typed client for the weekend_bell contract on Stellar testnet.
+// Reads: simulateTransaction with a placeholder source (no signature, no fee).
+// Writes: build, prepare (simulate + footprint), sign in Freighter, send, poll.
+
+import {
+  Account,
+  Address,
+  Asset,
+  BASE_FEE,
+  Contract,
+  Keypair,
+  Operation,
+  TransactionBuilder,
+  nativeToScVal,
+  rpc,
+  scValToNative,
+  xdr,
+  type Transaction,
+} from '@stellar/stellar-sdk';
+import * as freighter from '@stellar/freighter-api';
+import { Buffer } from 'buffer';
+import * as L from './lmsr';
+import { pythToUsd } from './format';
+import {
+  ContractError,
+  ERROR_TEXT,
+  type Deployments,
+  type Market,
+  type MarketSnapshot,
+  type Status,
+  type TxResult,
+  type WeekendBellClient,
+} from './types';
+
+const ODDS_SCALE = 1e7;
+
+const u32 = (n: number) => nativeToScVal(n, { type: 'u32' });
+const i128 = (n: bigint) => nativeToScVal(n, { type: 'i128' });
+const addr = (a: string) => new Address(a).toScVal();
+const vecI128 = (xs: bigint[]) => xdr.ScVal.scvVec(xs.map(i128));
+const bytes = (hex: string) => xdr.ScVal.scvBytes(hexToBytes(hex));
+
+function hexToBytes(hex: string): Buffer {
+  const clean = hex.startsWith('0x') ? hex.slice(2) : hex;
+  return Buffer.from(clean, 'hex');
+}
+
+/** Turn "Error(Contract, #3)" in RPC errors into a readable ContractError. */
+function toContractError(e: unknown): Error {
+  const text = typeof e === 'string' ? e : e instanceof Error ? e.message : JSON.stringify(e);
+  const m = /Error\(Contract, #(\d+)\)/.exec(text);
+  if (m) {
+    const code = Number(m[1]);
+    return new ContractError(code, ERROR_TEXT[code] ?? `Contract error #${code}`);
+  }
+  if (/trustline entry is missing|TrustlineMissing|#13\b/.test(text)) return new Error('This wallet has no test USDC trustline yet.');
+  if (/resulting balance is not within|balance is not sufficient|#10\b/.test(text)) return new Error('Not enough test USDC in this wallet.');
+  return e instanceof Error ? e : new Error(text);
+}
+
+function decodeStatus(v: unknown): Status {
+  const s = Array.isArray(v) ? v[0] : v;
+  if (s === 'Open' || s === 'Settled' || s === 'Voided') return s;
+  throw new Error(`Unknown market status ${String(s)}`);
+}
+
+const big = (v: unknown) => BigInt(v as bigint | number | string);
+
+function decodeMarket(raw: Record<string, unknown>): Market {
+  return {
+    id: Number(raw.id),
+    symbol: String(raw.symbol),
+    feed_id: Number(raw.feed_id),
+    funder: String(raw.funder),
+    ref_ts_us: big(raw.ref_ts_us),
+    ref_price: big(raw.ref_price),
+    exponent: Number(raw.exponent),
+    open_ts_us: big(raw.open_ts_us),
+    close_ts: big(raw.close_ts),
+    b: big(raw.b),
+    fee_bps: Number(raw.fee_bps),
+    edges_bps: (raw.edges_bps as unknown[]).map(Number),
+    prior_bps: (raw.prior_bps as unknown[]).map(Number),
+    shares: (raw.shares as unknown[]).map(big),
+    collateral: big(raw.collateral),
+    fees: big(raw.fees),
+    deposit: big(raw.deposit),
+    status: decodeStatus(raw.status),
+    open_price: big(raw.open_price),
+    winning: Number(raw.winning),
+  };
+}
+
+/** position() may return Vec<i128> (SPEC) or a Position { shares, net_paid } struct. */
+function decodePosition(v: unknown): bigint[] {
+  if (Array.isArray(v)) return v.map(big);
+  if (v && typeof v === 'object' && 'shares' in v) return ((v as { shares: unknown[] }).shares ?? []).map(big);
+  return Array(11).fill(0n);
+}
+
+export class StellarClient implements WeekendBellClient {
+  readonly mode = 'testnet' as const;
+  readonly contractId: string;
+  private server: rpc.Server;
+  private contract: Contract;
+  private token: Contract;
+
+  constructor(readonly deployments: Deployments) {
+    this.contractId = deployments.contractId;
+    this.server = new rpc.Server(deployments.rpcUrl, { allowHttp: deployments.rpcUrl.startsWith('http://') });
+    this.contract = new Contract(deployments.contractId);
+    this.token = new Contract(deployments.token.contractId);
+    if (deployments.faucetUrl) {
+      this.faucet = async (user: string) => {
+        const res = await fetch(`${deployments.faucetUrl}${deployments.faucetUrl!.includes('?') ? '&' : '?'}addr=${user}`, { method: 'POST' });
+        if (!res.ok) throw new Error(`Faucet said ${res.status}: ${await res.text()}`);
+        const body = (await res.json().catch(() => ({}))) as { hash?: string };
+        return { hash: body.hash ?? '' };
+      };
+    }
+  }
+
+  faucet?: (user: string) => Promise<TxResult>;
+
+  // ---------- reads ----------
+
+  private async read<T = unknown>(target: Contract, method: string, ...args: xdr.ScVal[]): Promise<T> {
+    // The admin account always exists on testnet; simulation needs no signature.
+    const source = new Account(this.deployments.admin, '0');
+    const tx = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase: this.deployments.networkPassphrase })
+      .addOperation(target.call(method, ...args))
+      .setTimeout(30)
+      .build();
+    const sim = await this.server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(sim)) throw toContractError(sim.error);
+    if (!sim.result) throw new Error(`${method}: simulation returned no result`);
+    return scValToNative(sim.result.retval) as T;
+  }
+
+  private async snapshot(id: number): Promise<MarketSnapshot> {
+    const idv = u32(id);
+    const [raw, oddsRaw, implied] = await Promise.all([
+      this.read<Record<string, unknown>>(this.contract, 'get_market', idv),
+      this.read<unknown[]>(this.contract, 'odds', idv),
+      this.read<unknown>(this.contract, 'implied_open', idv).catch(() => null),
+    ]);
+    const market = decodeMarket(raw);
+    const odds = oddsRaw.map((x) => Number(big(x)) / ODDS_SCALE);
+    const ref = pythToUsd(market.ref_price, market.exponent);
+    const impliedOpen = implied !== null ? Number(big(implied)) / 1e7 : L.impliedOpen(ref, odds, market.edges_bps);
+    return { market, odds, impliedOpen };
+  }
+
+  async listMarkets(): Promise<MarketSnapshot[]> {
+    const count = Number(await this.read(this.contract, 'market_count'));
+    const ids = Array.from({ length: count }, (_, i) => i);
+    const res = await Promise.all(ids.map((id) => this.snapshot(id).catch(() => null)));
+    return res.filter((x): x is MarketSnapshot => x !== null).sort((a, b) => b.market.id - a.market.id);
+  }
+
+  getMarket(id: number) {
+    return this.snapshot(id);
+  }
+
+  async quoteBuy(id: number, shares: bigint[]) {
+    return big(await this.read(this.contract, 'quote_buy', u32(id), vecI128(shares)));
+  }
+
+  async quoteSell(id: number, shares: bigint[]) {
+    return big(await this.read(this.contract, 'quote_sell', u32(id), vecI128(shares)));
+  }
+
+  async position(id: number, user: string) {
+    return decodePosition(await this.read(this.contract, 'position', u32(id), addr(user)));
+  }
+
+  async balance(user: string): Promise<bigint | null> {
+    if (!(await this.hasTrustline(user))) return -1n;
+    try {
+      return big(await this.read(this.token, 'balance', addr(user)));
+    } catch {
+      return null;
+    }
+  }
+
+  async hasTrustline(user: string): Promise<boolean> {
+    const { code, issuer } = this.deployments.token;
+    if (user === issuer) return true;
+    const key = xdr.LedgerKey.trustline(
+      new xdr.LedgerKeyTrustLine({
+        accountId: Keypair.fromPublicKey(user).xdrAccountId(),
+        asset: new Asset(code, issuer).toTrustLineXDRObject(),
+      }),
+    );
+    const res = await this.server.getLedgerEntries(key);
+    return res.entries.length > 0;
+  }
+
+  async settleTxHash(id: number): Promise<string | null> {
+    // RPC keeps about 7 days of events and scans a limited window per request, so start
+    // near the market's trading cutoff (settlement always comes after it) and page forward.
+    try {
+      const [latest, raw] = await Promise.all([this.server.getLatestLedger(), this.read<Record<string, unknown>>(this.contract, 'get_market', u32(id))]);
+      const secsSinceClose = Math.max(0, Date.now() / 1000 - Number(big(raw.close_ts)));
+      const startLedger = Math.max(1, latest.sequence - Math.ceil(secsSinceClose / 5) - 120);
+      const topic = (s: string) => xdr.ScVal.scvSymbol(s).toXDR('base64');
+      const filters: rpc.Api.EventFilter[] = [
+        { type: 'contract', contractIds: [this.contractId], topics: [[topic('wb'), topic('settle'), u32(id).toXDR('base64')]] },
+      ];
+      let res = await this.server.getEvents({ startLedger, filters, limit: 10 });
+      for (let page = 0; page < 20 && res.events.length === 0 && res.cursor; page++) {
+        res = await this.server.getEvents({ cursor: res.cursor, filters, limit: 10 });
+        if (res.latestLedger && res.events.length === 0 && !res.cursor) break;
+      }
+      return res.events[0]?.txHash ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  // ---------- wallet + writes ----------
+
+  async connect(): Promise<string> {
+    const conn = await freighter.isConnected();
+    if (!conn.isConnected) throw new Error('Freighter is not installed. Get it at freighter.app, then switch it to Testnet.');
+    const access = await freighter.requestAccess();
+    if (access.error) throw new Error(access.error.message ?? 'Freighter refused access.');
+    const net = await freighter.getNetworkDetails();
+    if (!net.error && net.networkPassphrase && net.networkPassphrase !== this.deployments.networkPassphrase) {
+      throw new Error('Freighter is on the wrong network. Switch it to Testnet and connect again.');
+    }
+    return access.address;
+  }
+
+  private async signAndSend(user: string, tx: Transaction): Promise<rpc.Api.GetSuccessfulTransactionResponse & { hash: string }> {
+    const signed = await freighter.signTransaction(tx.toXDR(), { networkPassphrase: this.deployments.networkPassphrase, address: user });
+    if (signed.error) throw new Error(signed.error.message ?? 'Signing was cancelled in Freighter.');
+    const ready = TransactionBuilder.fromXDR(signed.signedTxXdr, this.deployments.networkPassphrase) as Transaction;
+    const sent = await this.server.sendTransaction(ready);
+    if (sent.status === 'ERROR') {
+      let code = 'unknown error';
+      try {
+        // The XDR result shape changed across SDK versions; read it defensively.
+        const r = (sent.errorResult as unknown as { result?: unknown })?.result;
+        const inner = (typeof r === 'function' ? (r as () => unknown).call(sent.errorResult) : r) as { switch?: () => { name?: string } } | undefined;
+        code = inner?.switch?.().name ?? code;
+      } catch {
+        /* keep the generic text */
+      }
+      throw toContractError(`Transaction rejected: ${code}`);
+    }
+    const hash = sent.hash;
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const got = await this.server.getTransaction(hash);
+      if (got.status === rpc.Api.GetTransactionStatus.SUCCESS) return { ...got, hash };
+      if (got.status === rpc.Api.GetTransactionStatus.FAILED) throw new Error(`Transaction failed on chain: ${hash}`);
+    }
+    throw new Error(`Timed out waiting for ${hash}. Check it on stellar.expert.`);
+  }
+
+  private async invoke(user: string, method: string, ...args: xdr.ScVal[]): Promise<TxResult> {
+    const account = await this.server.getAccount(user).catch(() => {
+      throw new Error('This wallet has no testnet XLM yet. Fund it with Friendbot first.');
+    });
+    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.deployments.networkPassphrase })
+      .addOperation(this.contract.call(method, ...args))
+      .setTimeout(120)
+      .build();
+    let prepared: Transaction;
+    try {
+      prepared = await this.server.prepareTransaction(tx);
+    } catch (e) {
+      throw toContractError(e);
+    }
+    const res = await this.signAndSend(user, prepared);
+    const rv = res.returnValue ? scValToNative(res.returnValue) : undefined;
+    return { hash: res.hash, value: typeof rv === 'bigint' || typeof rv === 'number' ? rv : undefined };
+  }
+
+  buy(user: string, id: number, shares: bigint[], maxCost: bigint) {
+    return this.invoke(user, 'buy', addr(user), u32(id), vecI128(shares), i128(maxCost));
+  }
+  sell(user: string, id: number, shares: bigint[], minReturn: bigint) {
+    return this.invoke(user, 'sell', addr(user), u32(id), vecI128(shares), i128(minReturn));
+  }
+  claim(user: string, id: number) {
+    return this.invoke(user, 'claim', addr(user), u32(id));
+  }
+  refund(user: string, id: number) {
+    return this.invoke(user, 'refund', addr(user), u32(id));
+  }
+  settle(user: string, id: number, openPayloadHex: string) {
+    return this.invoke(user, 'settle', u32(id), bytes(openPayloadHex));
+  }
+
+  async addTrustline(user: string): Promise<TxResult> {
+    const { code, issuer } = this.deployments.token;
+    const account = await this.server.getAccount(user).catch(() => {
+      throw new Error('This wallet has no testnet XLM yet. Fund it with Friendbot first.');
+    });
+    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.deployments.networkPassphrase })
+      .addOperation(Operation.changeTrust({ asset: new Asset(code, issuer) }))
+      .setTimeout(120)
+      .build();
+    const res = await this.signAndSend(user, tx);
+    return { hash: res.hash };
+  }
+}
+
+export async function friendbot(address: string): Promise<void> {
+  const res = await fetch(`https://friendbot.stellar.org/?addr=${encodeURIComponent(address)}`);
+  if (!res.ok && res.status !== 400) throw new Error(`Friendbot said ${res.status}`);
+}
