@@ -9,6 +9,8 @@
 //! winning share is always fully backed. Settlement takes a Pyth Pro signed message,
 //! checks it with Pyth's on-chain verifier, and requires the exact timestamp,
 //! channel, feed and regular session, so exactly one message can settle a market.
+//! If no valid message ever arrives, the market is voided and every position is
+//! refunded at the odds frozen at void time.
 //!
 //! Module map:
 //! - [`math`]: fixed-point exp/ln/log-sum-exp and the LMSR cost function
@@ -35,8 +37,8 @@ mod test;
 use soroban_sdk::{contract, contractimpl, token, Address, Bytes, Env, Symbol, Vec};
 
 pub use errors::Error;
-use math::N;
-pub use storage::{Asset, Market, Position, PriceData, Status};
+use math::{N, SCALE};
+pub use storage::{Asset, Market, PriceData, Status};
 
 /// Seconds after the later of the planned open and `close_ts` before an unsettled
 /// market can be voided (72 h).
@@ -45,10 +47,24 @@ pub const VOID_AFTER: u64 = 259_200;
 pub const MAX_FEE_BPS: u32 = 1_000;
 /// Smallest allowed `b` (1 token).
 pub const MIN_B: i128 = 10_000_000;
+/// Smallest `b` for a market to feed `lastprice` (10 tokens).
+pub const LASTPRICE_MIN_B: i128 = 100_000_000;
 /// Largest allowed `b` (1e8 tokens). Keeps fixed-point error far below one base unit.
 pub const MAX_B: i128 = 1_000_000_000_000_000;
 /// Largest outstanding share count per bucket (1e11 tokens). Rules out overflow.
 pub const MAX_SHARES: i128 = 1_000_000_000_000_000_000;
+/// Bucket edges must lie within ±this many bps.
+pub const MAX_EDGE_BPS: i32 = 10_000;
+/// `close_ts` may be at most this far in the future (30 days).
+pub const MAX_CLOSE_AHEAD: u64 = 30 * 86_400;
+/// `open_ts_us` may be at most this long after `close_ts` (7 days).
+pub const MAX_OPEN_AFTER_CLOSE: u64 = 7 * 86_400;
+/// `open_ts_us - ref_ts_us` may be at most this (4 days, in µs).
+pub const MAX_REF_TO_OPEN_US: u64 = 4 * 86_400 * 1_000_000;
+/// Pyth `fixed_rate@200ms` grid; both timestamps must lie on it.
+pub const GRID_US: u64 = 200_000;
+/// Default `min_publishers` when `None` is passed.
+pub const DEFAULT_MIN_PUBLISHERS: u32 = 3;
 /// `winning` before settlement.
 pub const UNSETTLED: u32 = 99;
 /// Decimals of the collateral token and of `implied_open` / `lastprice`.
@@ -69,13 +85,41 @@ impl WeekendBell {
         storage::bump_instance(&env);
     }
 
-    /// Creates a market and pulls the funder's deposit, `ceil(b * ln(1 / min p))`.
+    // ----- admin -----
+
+    /// Admin only: registers `symbol -> feed_id`. `create_market` requires it.
+    pub fn set_feed(env: Env, symbol: Symbol, feed_id: u32) {
+        storage::admin(&env).require_auth();
+        storage::set_feed(&env, &symbol, feed_id);
+        storage::bump_instance(&env);
+        events::FeedSet { symbol, feed_id }.publish(&env);
+    }
+
+    /// Admin only: replaces the Pyth Lazer verifier (e.g. after a Pyth upgrade).
+    pub fn set_verifier(env: Env, pyth: Address) {
+        storage::admin(&env).require_auth();
+        let old = storage::pyth(&env);
+        storage::set_pyth(&env, &pyth);
+        storage::bump_instance(&env);
+        events::VerifierSet { old, new: pyth }.publish(&env);
+    }
+
+    // ----- lifecycle -----
+
+    /// Creates a market and pulls the funder's deposit, `ceil(b * ln(1 / min p)) + 1`.
+    /// Needs the admin's and the funder's auth (they may be the same address).
     ///
     /// `ref_payload` is a signed Pyth message; it must verify and be the
     /// `fixed_rate@200ms`, regular-session message for `feed_id` at exactly
-    /// `ref_ts_us`. Requires `ref_ts_us < open_ts_us` and `close_ts` in the future.
-    /// `close_ts * 1e6 <= open_ts_us` is NOT required, so past weekends can be
-    /// replayed with their archived open message (see INTERFACE.md).
+    /// `ref_ts_us`, and `feed_id` must be registered for `symbol`.
+    ///
+    /// Time rules (all violations give `BadParams`): both timestamps on the 200 ms
+    /// grid; `ref_ts_us < open_ts_us <= ref_ts_us + 4 days`; `now < close_ts <= now +
+    /// 30 days`; `open_ts_us <= close_ts + 7 days`. Unless `replay`, also `close_ts *
+    /// 1e6 <= open_ts_us`, so trading stops before the outcome exists. A `replay`
+    /// market (a demo of a past weekend) never feeds `lastprice`.
+    ///
+    /// `min_publishers` (default 3) is the `publisherCount` the open message needs.
     #[allow(clippy::too_many_arguments)]
     pub fn create_market(
         env: Env,
@@ -90,23 +134,33 @@ impl WeekendBell {
         fee_bps: u32,
         edges_bps: Vec<i32>,
         prior_bps: Vec<u32>,
+        replay: bool,
+        min_publishers: Option<u32>,
     ) -> Result<u32, Error> {
-        funder.require_auth();
-        let now = env.ledger().timestamp();
-        if ref_ts_us >= open_ts_us || close_ts <= now {
-            return Err(Error::BadParams);
+        let admin = storage::admin(&env);
+        admin.require_auth();
+        if funder != admin {
+            funder.require_auth();
         }
+        let now = env.ledger().timestamp();
+        check_times(now, ref_ts_us, open_ts_us, close_ts, replay)?;
         if !(MIN_B..=MAX_B).contains(&b) || fee_bps > MAX_FEE_BPS {
             return Err(Error::BadParams);
         }
         check_edges(&edges_bps)?;
         let min_prior = check_prior(&prior_bps)?;
-
-        let obs =
-            oracle::verified_price(&env, &storage::pyth(&env), &ref_payload, feed_id, ref_ts_us)?;
-        if !(-18..=0).contains(&obs.exponent) {
-            return Err(Error::BadPayload);
+        if storage::feed(&env, &symbol) != Some(feed_id) {
+            return Err(Error::UnknownSymbol);
         }
+
+        let obs = oracle::verified_price(
+            &env,
+            &storage::pyth(&env),
+            &ref_payload,
+            feed_id,
+            ref_ts_us,
+            0,
+        )?;
 
         let deposit = math::max_loss(min_prior, b);
         token_client(&env).transfer(&funder, env.current_contract_address(), &deposit);
@@ -133,9 +187,15 @@ impl WeekendBell {
             status: Status::Open,
             open_price: 0,
             winning: UNSETTLED,
+            replay,
+            min_publishers: min_publishers.unwrap_or(DEFAULT_MIN_PUBLISHERS),
+            created_at: now,
+            last_trade_ts: now,
         };
         storage::set_market(&env, &m);
-        storage::set_latest(&env, &symbol, id);
+        if !replay && b >= LASTPRICE_MIN_B {
+            storage::set_latest(&env, &symbol, id);
+        }
         storage::bump_instance(&env);
         events::Created {
             market_id: id,
@@ -147,6 +207,7 @@ impl WeekendBell {
             close_ts,
             b,
             deposit,
+            replay,
         }
         .publish(&env);
         Ok(id)
@@ -177,15 +238,18 @@ impl WeekendBell {
         m.shares = to_vec(&env, &after);
         m.collateral += cost;
         m.fees += fee;
+        m.last_trade_ts = env.ledger().timestamp();
         check_solvent(&m, &after)?;
 
-        let mut pos = storage::position(&env, market_id, &user);
-        let old_net = pos.net_paid;
-        pos.shares = to_vec(&env, &add(&to_arr(&pos.shares), &delta));
-        pos.net_paid += cost;
-        update_liability(&env, market_id, old_net, pos.net_paid);
-        storage::set_position(&env, market_id, &user, &pos);
+        let pos = storage::position(&env, market_id, &user);
+        storage::set_position(
+            &env,
+            market_id,
+            &user,
+            &to_vec(&env, &add(&to_arr(&pos), &delta)),
+        );
         storage::set_market(&env, &m);
+        storage::bump_instance(&env);
         events::Bought {
             market_id,
             user,
@@ -210,12 +274,9 @@ impl WeekendBell {
         user.require_auth();
         let mut m = trading_market(&env, market_id)?;
         let delta = parse_delta(&shares)?;
-        let mut pos = storage::position(&env, market_id, &user);
-        let held = to_arr(&pos.shares);
-        for i in 0..N as usize {
-            if delta[i] > held[i] {
-                return Err(Error::InsufficientPosition);
-            }
+        let held = to_arr(&storage::position(&env, market_id, &user));
+        if (0..N as usize).any(|i| delta[i] > held[i]) {
+            return Err(Error::InsufficientPosition);
         }
         let (before, after) = sub_shares(&m, &delta)?;
         let proceeds = math::sell_proceeds(&ln_prior(&m), &before, &after, m.b);
@@ -228,17 +289,15 @@ impl WeekendBell {
         m.shares = to_vec(&env, &after);
         m.collateral -= proceeds;
         m.fees += fee;
+        m.last_trade_ts = env.ledger().timestamp();
         check_solvent(&m, &after)?;
         if net > 0 {
             token_client(&env).transfer(&env.current_contract_address(), &user, &net);
         }
 
-        let old_net = pos.net_paid;
-        pos.shares = to_vec(&env, &sub(&held, &delta));
-        pos.net_paid -= proceeds;
-        update_liability(&env, market_id, old_net, pos.net_paid);
-        storage::set_position(&env, market_id, &user, &pos);
+        storage::set_position(&env, market_id, &user, &to_vec(&env, &sub(&held, &delta)));
         storage::set_market(&env, &m);
+        storage::bump_instance(&env);
         events::Sold {
             market_id,
             user,
@@ -252,7 +311,9 @@ impl WeekendBell {
     }
 
     /// Settles the market with the signed Pyth message at exactly `open_ts_us`.
-    /// Anyone can call it once ledger time is at least `close_ts`. Returns the
+    /// Anyone can call it once ledger time is at least `close_ts`. If the open's
+    /// exponent differs from the reference's, both prices are compared in a common
+    /// scale and `open_price` is stored in the reference's exponent. Returns the
     /// winning bucket.
     pub fn settle(env: Env, market_id: u32, open_payload: Bytes) -> Result<u32, Error> {
         let mut m = storage::market(&env, market_id);
@@ -268,19 +329,19 @@ impl WeekendBell {
             &open_payload,
             m.feed_id,
             m.open_ts_us,
+            m.min_publishers,
         )?;
-        if obs.exponent != m.exponent {
-            return Err(Error::BadPayload);
-        }
-        let gap = gap_bps(m.ref_price, obs.price);
+        let (gap, open_price) = gap_and_open(m.ref_price, m.exponent, obs.price, obs.exponent)
+            .ok_or(Error::BadPayload)?;
         let winning = bucket_of(&m.edges_bps, gap);
         m.status = Status::Settled;
-        m.open_price = obs.price;
+        m.open_price = open_price;
         m.winning = winning;
         storage::set_market(&env, &m);
+        storage::bump_instance(&env);
         events::Settled {
             market_id,
-            open_price: obs.price,
+            open_price,
             gap_bps: gap,
             winning,
         }
@@ -298,7 +359,7 @@ impl WeekendBell {
         }
         let pos = storage::position(&env, market_id, &user);
         let w = m.winning;
-        let payout = pos.shares.get(w).unwrap_or(0);
+        let payout = pos.get(w).unwrap_or(0);
         if payout <= 0 {
             return Err(Error::NothingToClaim);
         }
@@ -306,6 +367,7 @@ impl WeekendBell {
         m.collateral -= payout;
         storage::remove_position(&env, market_id, &user);
         storage::set_market(&env, &m);
+        storage::bump_instance(&env);
         token_client(&env).transfer(&env.current_contract_address(), &user, &payout);
         events::Claimed {
             market_id,
@@ -317,44 +379,74 @@ impl WeekendBell {
     }
 
     /// Voids an unsettled market. Anyone can call it from
-    /// `max(open_ts_us / 1e6, close_ts) + VOID_AFTER`.
+    /// `max(open_ts_us / 1e6, close_ts) + VOID_AFTER`. Freezes the current prices
+    /// `p_i` and reserves `ceil(sum_i s_i * p_i)` for refunds.
     pub fn void_market(env: Env, market_id: u32) -> Result<(), Error> {
         let mut m = storage::market(&env, market_id);
         if m.status != Status::Open {
             return Err(Error::AlreadySettled);
         }
         let start = (m.open_ts_us / 1_000_000).max(m.close_ts);
-        if env.ledger().timestamp() < start + VOID_AFTER {
+        if env.ledger().timestamp() < start.saturating_add(VOID_AFTER) {
             return Err(Error::TooEarly);
         }
+        let shares = to_arr(&m.shares);
+        let p = math::prices(&math::state(&ln_prior(&m), &shares, m.b), SCALE);
+        let mut value: i128 = 0;
+        for i in 0..N as usize {
+            value += shares[i] * p[i];
+        }
+        // sum_i s_i p_i <= max_i s_i <= collateral up to rounding; clamp to be safe.
+        let reserved = math::div_ceil(value, SCALE).min(m.collateral);
+        let prices = to_vec(&env, &p);
+        storage::set_void_prices(&env, market_id, &prices);
+        storage::set_reserved(&env, market_id, reserved);
         m.status = Status::Voided;
         storage::set_market(&env, &m);
+        storage::bump_instance(&env);
         events::Voided {
             market_id,
             collateral: m.collateral,
+            reserved,
+            prices,
         }
         .publish(&env);
         Ok(())
     }
 
-    /// After a void, returns the user's net amount paid (fees are not refunded),
-    /// capped by the collateral left. Deletes the position.
+    /// After a void, pays `floor(sum_i pos_i * p_i)` at the frozen prices and
+    /// deletes the position. Linear in shares, so splitting a strategy across
+    /// addresses gains nothing, and the order of refunds does not matter.
     pub fn refund(env: Env, user: Address, market_id: u32) -> Result<i128, Error> {
         user.require_auth();
         let mut m = storage::market(&env, market_id);
         if m.status != Status::Voided {
             return Err(Error::NotVoided);
         }
-        let pos = storage::position(&env, market_id, &user);
-        if pos.net_paid <= 0 {
+        let pos = to_arr(&storage::position(&env, market_id, &user));
+        if pos.iter().all(|&s| s == 0) {
             return Err(Error::NothingToClaim);
         }
-        let amount = pos.net_paid.min(m.collateral);
-        update_liability(&env, market_id, pos.net_paid, 0);
+        let p = to_arr(&storage::void_prices(&env, market_id));
+        let mut value: i128 = 0;
+        for i in 0..N as usize {
+            value += pos[i] * p[i];
+        }
+        let reserved = storage::reserved(&env, market_id);
+        let amount = (value / SCALE).min(reserved);
         m.collateral -= amount;
-        m.shares = to_vec(&env, &sub(&to_arr(&m.shares), &to_arr(&pos.shares)));
+        let left = sub(&to_arr(&m.shares), &pos);
+        m.shares = to_vec(&env, &left);
+        // Once every position is refunded, release the rounding dust to the funder.
+        let still_reserved = if left.iter().all(|&s| s == 0) {
+            0
+        } else {
+            reserved - amount
+        };
+        storage::set_reserved(&env, market_id, still_reserved);
         storage::remove_position(&env, market_id, &user);
         storage::set_market(&env, &m);
+        storage::bump_instance(&env);
         if amount > 0 {
             token_client(&env).transfer(&env.current_contract_address(), &user, &amount);
         }
@@ -368,20 +460,21 @@ impl WeekendBell {
     }
 
     /// Sends the funder everything not owed to traders: after settlement,
-    /// `collateral - s_winning + fees`; after a void, `fees + max(0, collateral -
-    /// outstanding refunds)`. Anyone can trigger it; funds only go to the funder.
-    /// Calling it again later returns 0 (or what has accrued since).
+    /// `collateral - s_winning + fees`; after a void, `collateral - reserved + fees`.
+    /// Anyone can trigger it; funds only go to the funder. Calling it again later
+    /// returns 0 (or what has accrued since).
     pub fn withdraw_funder(env: Env, market_id: u32) -> Result<i128, Error> {
         let mut m = storage::market(&env, market_id);
         let free = match m.status {
             Status::Open => return Err(Error::NotSettled),
             Status::Settled => m.collateral - m.shares.get_unchecked(m.winning),
-            Status::Voided => (m.collateral - storage::liability(&env, market_id)).max(0),
+            Status::Voided => (m.collateral - storage::reserved(&env, market_id)).max(0),
         };
         let amount = free + m.fees;
         m.collateral -= free;
         m.fees = 0;
         storage::set_market(&env, &m);
+        storage::bump_instance(&env);
         if amount > 0 {
             token_client(&env).transfer(&env.current_contract_address(), &m.funder, &amount);
         }
@@ -411,6 +504,16 @@ impl WeekendBell {
         storage::admin(&env)
     }
 
+    /// Current Pyth verifier contract.
+    pub fn verifier(env: Env) -> Address {
+        storage::pyth(&env)
+    }
+
+    /// Registered feed id for `symbol`, if any.
+    pub fn feed_of(env: Env, symbol: Symbol) -> Option<u32> {
+        storage::feed(&env, &symbol)
+    }
+
     /// Current bucket probabilities scaled by 1e7 (rounded down, so the sum is at
     /// most 1e7 and at least 1e7 - 11).
     pub fn odds(env: Env, market_id: u32) -> Vec<i128> {
@@ -437,14 +540,15 @@ impl WeekendBell {
         Ok(proceeds - fee_of(proceeds, m.fee_bps))
     }
 
-    /// The user's shares per bucket (11 zeros if none).
+    /// The user's shares per bucket (11 zeros if none). `NotFound` for unknown markets.
     pub fn position(env: Env, market_id: u32, user: Address) -> Vec<i128> {
-        storage::position(&env, market_id, &user).shares
+        storage::market(&env, market_id);
+        storage::position(&env, market_id, &user)
     }
 
     /// Expected opening price with 7 decimals: `ref_price * (1 + sum odds_i * mid_i)`,
     /// where `mid_i` is the bucket midpoint in bps and the tails use `e0 - 100` and
-    /// `e9 + 100`.
+    /// `e9 + 100`. Never negative.
     pub fn implied_open(env: Env, market_id: u32) -> i128 {
         let m = storage::market(&env, market_id);
         implied_open_of(&m)
@@ -456,18 +560,19 @@ impl WeekendBell {
     }
 
     /// SEP-40 "weekend mark": for `Asset::Other(symbol)`, the implied open of the
-    /// newest market for that symbol while it is still `Open`; otherwise `None`.
+    /// newest live (non-replay, `b >= 10 tokens`) market for that symbol while it is
+    /// still `Open`; otherwise `None`. `timestamp` is the market's last trade time.
     pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
         let Asset::Other(symbol) = asset else {
             return None;
         };
         let m = storage::market(&env, storage::latest(&env, &symbol)?);
-        if m.status != Status::Open {
+        if m.status != Status::Open || m.replay || m.b < LASTPRICE_MIN_B {
             return None;
         }
         Some(PriceData {
             price: implied_open_of(&m),
-            timestamp: env.ledger().timestamp(),
+            timestamp: m.last_trade_ts,
         })
     }
 }
@@ -487,15 +592,43 @@ fn trading_market(env: &Env, id: u32) -> Result<Market, Error> {
     Ok(m)
 }
 
-/// 10 strictly increasing edges.
+/// Time rules for `create_market` (see its doc comment).
+fn check_times(
+    now: u64,
+    ref_ts_us: u64,
+    open_ts_us: u64,
+    close_ts: u64,
+    replay: bool,
+) -> Result<(), Error> {
+    let on_grid = ref_ts_us.is_multiple_of(GRID_US) && open_ts_us.is_multiple_of(GRID_US);
+    let ok = on_grid
+        && ref_ts_us < open_ts_us
+        && open_ts_us - ref_ts_us <= MAX_REF_TO_OPEN_US
+        && close_ts > now
+        && close_ts <= now.saturating_add(MAX_CLOSE_AHEAD)
+        && open_ts_us
+            <= close_ts
+                .saturating_add(MAX_OPEN_AFTER_CLOSE)
+                .saturating_mul(1_000_000)
+        && (replay || close_ts.saturating_mul(1_000_000) <= open_ts_us);
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::BadParams)
+    }
+}
+
+/// 10 strictly increasing edges within ±`MAX_EDGE_BPS`.
 fn check_edges(edges: &Vec<i32>) -> Result<(), Error> {
     if edges.len() != N - 1 {
         return Err(Error::BadParams);
     }
-    for i in 1..edges.len() {
-        if edges.get_unchecked(i) <= edges.get_unchecked(i - 1) {
+    let mut prev = i32::MIN;
+    for e in edges.iter() {
+        if e <= prev || !(-MAX_EDGE_BPS..=MAX_EDGE_BPS).contains(&e) {
             return Err(Error::BadParams);
         }
+        prev = e;
     }
     Ok(())
 }
@@ -565,17 +698,27 @@ fn fee_of(amount: i128, fee_bps: u32) -> i128 {
     math::div_ceil(amount * fee_bps as i128, 10_000)
 }
 
-/// Keeps `Liability(id) = sum max(0, net_paid)` in step with one user's change.
-fn update_liability(env: &Env, id: u32, old_net: i128, new_net: i128) {
-    let delta = new_net.max(0) - old_net.max(0);
-    if delta != 0 {
-        storage::set_liability(env, id, storage::liability(env, id) + delta);
-    }
-}
-
-/// `floor((open - ref) * 10000 / ref)` for `ref > 0`.
+/// `floor((open - ref) * 10000 / ref)` for `ref > 0`, with both prices in the
+/// same exponent.
 pub fn gap_bps(ref_price: i64, open_price: i64) -> i128 {
     ((open_price as i128 - ref_price as i128) * 10_000).div_euclid(ref_price as i128)
+}
+
+/// Gap in bps between a reference and an open given with possibly different
+/// exponents (both within `[-18, 0]`), plus the open re-expressed in the
+/// reference's exponent (rounded down, saturating). `None` on overflow.
+pub fn gap_and_open(
+    ref_price: i64,
+    ref_exp: i32,
+    open_price: i64,
+    open_exp: i32,
+) -> Option<(i128, i64)> {
+    let e = ref_exp.min(open_exp);
+    let r = (ref_price as i128).checked_mul(10i128.checked_pow((ref_exp - e) as u32)?)?;
+    let o = (open_price as i128).checked_mul(10i128.checked_pow((open_exp - e) as u32)?)?;
+    let gap = o.checked_sub(r)?.checked_mul(10_000)?.div_euclid(r);
+    let open_in_ref = o / 10i128.pow((ref_exp - e) as u32);
+    Some((gap, i64::try_from(open_in_ref).unwrap_or(i64::MAX)))
 }
 
 /// Bucket index: the number of edges `<= gap`.
@@ -612,7 +755,7 @@ fn implied_open_of(m: &Market) -> i128 {
         weighted += p * mid;
     }
     let p7 = to_decimals(m.ref_price, m.exponent);
-    p7 + p7 * weighted / (ODDS_SCALE * 10_000)
+    (p7 + p7 * weighted / (ODDS_SCALE * 10_000)).max(0)
 }
 
 /// Converts a Pyth mantissa/exponent to 7 decimals.

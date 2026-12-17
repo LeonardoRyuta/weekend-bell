@@ -1,6 +1,6 @@
 // Minimal Soroban contract client + classic (Horizon) helpers.
 import {
-  Account, Address, Asset, BASE_FEE, Contract, Horizon, Keypair, Operation, TransactionBuilder,
+  Account, Address, Asset, BASE_FEE, Contract, Horizon, Keypair, Operation, TransactionBuilder, authorizeEntry,
   nativeToScVal, rpc, scValToNative, xdr,
 } from "@stellar/stellar-sdk";
 import { FRIENDBOT_URL, HORIZON_URL, NETWORK_PASSPHRASE, RPC_URL } from "./config.ts";
@@ -16,6 +16,8 @@ export const sv = {
   i32: (n: number) => nativeToScVal(n, { type: "i32" }),
   u64: (n: number | bigint) => nativeToScVal(BigInt(n), { type: "u64" }),
   i128: (n: number | bigint) => nativeToScVal(BigInt(n), { type: "i128" }),
+  bool: (b: boolean) => xdr.ScVal.scvBool(b),
+  optU32: (n?: number) => (n === undefined ? xdr.ScVal.scvVoid() : nativeToScVal(n, { type: "u32" })),
   bytes: (b: Buffer | string) => xdr.ScVal.scvBytes(typeof b === "string" ? Buffer.from(b, "hex") : b),
   vecI32: (a: number[]) => xdr.ScVal.scvVec(a.map((x) => nativeToScVal(x, { type: "i32" }))),
   vecU32: (a: number[]) => xdr.ScVal.scvVec(a.map((x) => nativeToScVal(x, { type: "u32" }))),
@@ -26,7 +28,7 @@ export const CONTRACT_ERRORS: Record<number, string> = {
   1: "NotFound", 2: "TradingClosed", 3: "Slippage", 4: "BadPayload", 5: "WrongTimestamp",
   6: "WrongFeed", 7: "WrongSession", 8: "WrongChannel", 9: "NotSettled", 10: "AlreadySettled",
   11: "TooEarly", 12: "NothingToClaim", 13: "BadParams", 14: "InsufficientPosition",
-  15: "Insolvent", 16: "NotVoided",
+  15: "Insolvent", 16: "NotVoided", 17: "UnknownSymbol", 18: "TooFewPublishers",
 };
 
 export class ContractCallError extends Error {
@@ -94,12 +96,35 @@ async function rpcAccount(g: string) {
 }
 
 /** Build, simulate, assemble, sign and submit any single Soroban operation. */
-export async function submitOp(op: xdr.Operation, signer: Keypair, label = "soroban op"): Promise<TxResult> {
-  const acct = await rpcAccount(signer.publicKey());
-  const tx = new TransactionBuilder(acct, { fee: (Number(BASE_FEE) * 100).toString(), networkPassphrase: NETWORK_PASSPHRASE })
-    .addOperation(op).setTimeout(120).build();
-  const sim = await server.simulateTransaction(tx);
+type OpOrBuilder = xdr.Operation | ((auth?: xdr.SorobanAuthorizationEntry[]) => xdr.Operation);
+
+export async function submitOp(opb: OpOrBuilder, signer: Keypair, label = "soroban op", cosigners: Keypair[] = []): Promise<TxResult> {
+  const mk = typeof opb === "function" ? opb : () => opb;
+  const build = async (o: xdr.Operation) => new TransactionBuilder(await rpcAccount(signer.publicKey()), {
+    fee: (Number(BASE_FEE) * 100).toString(), networkPassphrase: NETWORK_PASSPHRASE,
+  }).addOperation(o).setTimeout(120).build();
+  let tx = await build(mk());
+  let sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim)) throw explain(sim.error);
+  // other parties' require_auth (e.g. admin co-signing create_market): sign their auth entries, re-simulate
+  const others = cosigners.filter((k) => k.publicKey() !== signer.publicKey());
+  if (others.length) {
+    if (typeof opb !== "function") throw new Error("cosigners need an op builder");
+    const auth = (sim as rpc.Api.SimulateTransactionSuccessResponse).result?.auth ?? [];
+    const until = (await server.getLatestLedger()).sequence + 120;
+    const signed = await Promise.all(auth.map(async (e: any) => {
+      const c = e.credentials;
+      if (c.type === "sorobanCredentialsSourceAccount") return e;
+      const ac = c.address ?? c.addressV2 ?? c.addressWithDelegates?.addressCredentials;
+      const who = Address.fromScAddress(ac.address).toString();
+      const kp = others.find((k) => k.publicKey() === who);
+      if (!kp) throw new Error(`auth needed from ${who}, which is not a known signer`);
+      return authorizeEntry(e, kp, until, NETWORK_PASSPHRASE);
+    }));
+    tx = await build(opb(signed));
+    sim = await server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(sim)) throw explain(sim.error);
+  }
   const prepared = rpc.assembleTransaction(tx, sim).build();
   prepared.sign(signer);
   const res = await sendAndPoll(prepared);
@@ -111,8 +136,8 @@ export async function submitOp(op: xdr.Operation, signer: Keypair, label = "soro
   };
 }
 
-export function invoke(contractId: string, method: string, args: xdr.ScVal[], signer: Keypair) {
-  return submitOp(new Contract(contractId).call(method, ...args), signer, method);
+export function invoke(contractId: string, method: string, args: xdr.ScVal[], signer: Keypair, cosigners: Keypair[] = []) {
+  return submitOp((auth) => Operation.invokeContractFunction({ contract: contractId, function: method, args, auth }), signer, method, cosigners);
 }
 
 // ---------- classic ----------

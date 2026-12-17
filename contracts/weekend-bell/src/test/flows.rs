@@ -18,6 +18,8 @@ fn buy_settle_claim_withdraw_drains_exactly() {
     let m = c.wb.get_market(&id);
     // 100 * ln(1 / 0.01) tokens, rounded up, plus the 1-unit guard.
     assert_eq!(m.deposit, 4_605_170_187);
+    assert!(m.replay);
+    assert_eq!(m.min_publishers, 3);
     assert_eq!(c.balance(&c.wb.address), m.deposit);
 
     let a0 = c.balance(&c.alice);
@@ -112,17 +114,19 @@ fn sell_and_slippage() {
     assert_eq!(m.shares, half);
     assert!(m.fees > 0);
     assert_eq!(c.balance(&c.wb.address), m.collateral + m.fees);
+    // Selling the rest deletes the position entirely.
+    c.wb.sell(&c.alice, &id, &half, &0);
+    assert_eq!(c.wb.position(&id, &c.alice), crate::storage::zeros(&c.env));
 }
 
 #[test]
-fn void_refund_withdraw() {
+fn void_refunds_at_frozen_odds() {
     let fx = fixtures::load(FX);
     let c = Ctx::for_fixture(&fx);
     let id = c.create(&fx);
-    let paid_a = c.wb.buy(&c.alice, &id, &c.one(1, 40 * ONE), &(1_000 * ONE));
+    c.wb.buy(&c.alice, &id, &c.one(1, 40 * ONE), &(1_000 * ONE));
     let paid_b = c.wb.buy(&c.bob, &id, &c.one(9, 25 * ONE), &(1_000 * ONE));
-    let m = c.wb.get_market(&id);
-    let fee_a = paid_a - paid_a * 10_000 / (10_000 + FEE_BPS as i128);
+    let odds = c.wb.odds(&id);
 
     assert_eq!(c.wb.try_refund(&c.alice, &id), Err(Ok(Error::NotVoided)));
     c.close();
@@ -132,7 +136,8 @@ fn void_refund_withdraw() {
     assert_eq!(c.wb.try_void_market(&id), Err(Ok(Error::TooEarly)));
     c.advance(1);
     c.wb.void_market(&id);
-    assert_eq!(c.wb.get_market(&id).status, Status::Voided);
+    let m = c.wb.get_market(&id);
+    assert_eq!(m.status, Status::Voided);
     assert_eq!(c.wb.try_void_market(&id), Err(Ok(Error::AlreadySettled)));
     assert_eq!(
         c.wb.try_settle(&id, &fx.open.bytes(&c.env)),
@@ -140,18 +145,20 @@ fn void_refund_withdraw() {
     );
     assert_eq!(c.wb.try_claim(&c.alice, &id), Err(Ok(Error::NotSettled)));
 
+    // Refund values at the frozen odds (1e7 odds -> close to the 1e18 prices used).
+    let want_a = 40 * ONE * odds.get_unchecked(1) / ODDS_SCALE;
+    let want_b = 25 * ONE * odds.get_unchecked(9) / ODDS_SCALE;
+
     // Funder can withdraw before traders refund: refunds stay reserved.
     let f0 = c.balance(&c.funder);
     let w = c.wb.withdraw_funder(&id);
-    assert_eq!(w, m.deposit + m.fees);
     assert_eq!(c.balance(&c.funder), f0 + w);
+    // want_* come from 1e7 odds, so allow 1e-7 relative.
+    assert!((m.collateral + m.fees - w - (want_a + want_b)).abs() <= 200);
 
     let a0 = c.balance(&c.alice);
     let r = c.wb.refund(&c.alice, &id);
-    assert!(
-        r > 0 && (r - (paid_a - fee_a)).abs() <= 1,
-        "refund {r} vs {paid_a}"
-    );
+    assert!((r - want_a).abs() <= 100, "refund {r} vs {want_a}");
     assert_eq!(c.balance(&c.alice), a0 + r);
     assert_eq!(
         c.wb.try_refund(&c.alice, &id),
@@ -161,8 +168,16 @@ fn void_refund_withdraw() {
         c.wb.try_refund(&c.carol, &id),
         Err(Ok(Error::NothingToClaim))
     );
-    assert!(c.wb.refund(&c.bob, &id) < paid_b);
-    assert_eq!(c.wb.withdraw_funder(&id), 0);
+    let rb = c.wb.refund(&c.bob, &id);
+    // The last buyer is refunded at the post-trade mark, which can exceed what he
+    // paid; the difference is bounded by the deposit (see INTERFACE.md).
+    assert!(
+        (rb - want_b).abs() <= 100,
+        "{rb} vs {want_b} (paid {paid_b})"
+    );
+    // At most rounding dust (one unit per refund plus the ceil) is left.
+    let dust = c.balance(&c.wb.address);
+    assert_eq!(c.wb.withdraw_funder(&id), dust);
     assert_eq!(c.balance(&c.wb.address), 0);
 }
 
@@ -185,6 +200,8 @@ fn rejects_bad_params() {
             &fee,
             &edges,
             &prior,
+            &true,
+            &None,
         )
     };
     let bad = Err(Ok(Error::BadParams));
@@ -196,6 +213,10 @@ fn rejects_bad_params() {
     assert_eq!(try_create(B, 100, vec![env, -1, 1], p.clone()), bad);
     let unsorted = vec![env, -600, -400, -250, -150, 50, -50, 150, 250, 400, 600];
     assert_eq!(try_create(B, 100, unsorted, p.clone()), bad);
+    let wide = vec![env, -10_001, -400, -250, -150, -50, 50, 150, 250, 400, 600];
+    assert_eq!(try_create(B, 100, wide, p.clone()), bad);
+    let wide = vec![env, -600, -400, -250, -150, -50, 50, 150, 250, 400, 10_001];
+    assert_eq!(try_create(B, 100, wide, p.clone()), bad);
     let mut zero = p.clone();
     zero.set(0, 0);
     zero.set(5, 3300);
@@ -207,17 +228,12 @@ fn rejects_bad_params() {
 
     let id = 0u32;
     let z = crate::storage::zeros(env);
-    assert_eq!(
-        c.wb.try_buy(&c.alice, &id, &z, &ONE),
-        Err(Ok(Error::BadParams))
-    );
-    assert_eq!(
-        c.wb.try_buy(&c.alice, &id, &c.one(0, -1), &ONE),
-        Err(Ok(Error::BadParams))
-    );
+    let bad_trade = Err(Ok(Error::BadParams));
+    assert_eq!(c.wb.try_buy(&c.alice, &id, &z, &ONE), bad_trade);
+    assert_eq!(c.wb.try_buy(&c.alice, &id, &c.one(0, -1), &ONE), bad_trade);
     assert_eq!(
         c.wb.try_buy(&c.alice, &id, &vec![env, ONE], &ONE),
-        Err(Ok(Error::BadParams))
+        bad_trade
     );
     assert_eq!(
         c.wb.try_buy(&c.alice, &9, &c.one(0, ONE), &ONE),
@@ -226,10 +242,12 @@ fn rejects_bad_params() {
 }
 
 #[test]
-fn odds_implied_open_and_lastprice() {
+fn live_market_odds_implied_open_and_lastprice() {
     let fx = fixtures::load(FX);
-    let c = Ctx::for_fixture(&fx);
-    let id = c.create(&fx);
+    let c = Ctx::live_for_fixture(&fx);
+    let id = c.create_live(&fx);
+    let m = c.wb.get_market(&id);
+    assert!(!m.replay);
     let odds = c.wb.odds(&id);
     let prior = default_prior(&c.env);
     let sum: i128 = odds.iter().sum();
@@ -244,8 +262,12 @@ fn odds_implied_open_and_lastprice() {
     let want = ref7 + ref7 * w / 100_000_000;
     assert!((c.wb.implied_open(&id) - want).abs() <= ref7 / 10_000_000 + 1);
 
+    let tsla = Asset::Other(Symbol::new(&c.env, "TSLA"));
+    assert_eq!(c.wb.lastprice(&tsla).unwrap().timestamp, m.created_at);
+
     // Buying the top bucket moves odds and the mark up.
     let before = c.wb.implied_open(&id);
+    c.advance(60);
     c.wb.buy(&c.alice, &id, &c.one(10, 200 * ONE), &(10_000 * ONE));
     let odds2 = c.wb.odds(&id);
     assert!(odds2.get_unchecked(10) > odds.get_unchecked(10));
@@ -255,21 +277,43 @@ fn odds_implied_open_and_lastprice() {
     assert!(after > before);
 
     assert_eq!(c.wb.decimals(), 7);
-    let lp =
-        c.wb.lastprice(&Asset::Other(Symbol::new(&c.env, "TSLA")))
-            .unwrap();
+    let lp = c.wb.lastprice(&tsla).unwrap();
     assert_eq!(lp.price, after);
+    assert_eq!(lp.timestamp, m.created_at + 60);
     assert_eq!(
         c.wb.lastprice(&Asset::Other(Symbol::new(&c.env, "QQQ"))),
         None
     );
     assert_eq!(c.wb.lastprice(&Asset::Stellar(c.alice.clone())), None);
-    c.close();
-    c.wb.settle(&id, &fx.open.bytes(&c.env));
-    assert_eq!(
-        c.wb.lastprice(&Asset::Other(Symbol::new(&c.env, "TSLA"))),
-        None
+
+    // A replay market for the same symbol does not take over the mark.
+    c.advance(10);
+    let replay_ctx_close = c.now() + 600;
+    c.wb.create_market(
+        &c.funder,
+        &Symbol::new(&c.env, "TSLA"),
+        &fx.feed_id,
+        &fx.reference.bytes(&c.env),
+        &fx.reference.ts_us,
+        &fx.open.ts_us,
+        &replay_ctx_close,
+        &B,
+        &FEE_BPS,
+        &default_edges(&c.env),
+        &default_prior(&c.env),
+        &true,
+        &None,
     );
+    assert_eq!(c.wb.lastprice(&tsla).unwrap().price, after);
+
+    // Settle the live market at the real open.
+    assert_eq!(
+        c.wb.try_settle(&id, &fx.open.bytes(&c.env)),
+        Err(Ok(Error::TooEarly))
+    );
+    c.to_open(&fx);
+    assert_eq!(c.wb.settle(&id, &fx.open.bytes(&c.env)), WIN);
+    assert_eq!(c.wb.lastprice(&tsla), None);
 }
 
 #[test]

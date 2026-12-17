@@ -1,0 +1,12 @@
+{
+  "name": "weekend-bell",
+  "private": true,
+  "description": "Weekend Bell: trade where a stock opens on Monday, settled by Pyth Pro on Stellar (testnet)",
+  "engines": { "node": ">=22.12" },
+  "workspaces": ["keeper"],
+  "scripts": {
+    "demo": "npm run demo -w keeper --",
+    "status": "npm run status -w keeper --",
+    "test": "npm test -w keeper"
+  }
+}

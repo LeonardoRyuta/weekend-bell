@@ -18,24 +18,29 @@ use crate::payload::{self, CHANNEL_FIXED_RATE_200MS, MAX_PAYLOAD_LEN, SESSION_RE
 pub struct Observation {
     /// Price mantissa (always > 0).
     pub price: i64,
-    /// Price exponent.
+    /// Price exponent, within `[-18, 0]`.
     pub exponent: i32,
 }
 
+/// Exponents outside this range are rejected (`BadPayload`).
+pub const EXPONENT_RANGE: core::ops::RangeInclusive<i32> = -18..=0;
+
 /// Verifies `signed` with the Pyth verifier at `pyth` and checks that it is the
-/// `fixed_rate@200ms`, regular-session message for `feed_id` at exactly `ts_us`.
+/// `fixed_rate@200ms`, regular-session message for `feed_id` at exactly `ts_us`,
+/// aggregated from at least `min_publishers` publishers.
 ///
-/// Checks run in this order: timestamp, channel, feed, session, then price and
-/// exponent presence.
+/// Checks run in this order: timestamp, channel, feed, session, publisher count,
+/// then price and exponent.
 pub fn verified_price(
     env: &Env,
     pyth: &Address,
     signed: &Bytes,
     feed_id: u32,
     ts_us: u64,
+    min_publishers: u32,
 ) -> Result<Observation, Error> {
     let inner = verify(env, pyth, signed)?;
-    check(&inner, feed_id, ts_us)
+    check(&inner, feed_id, ts_us, min_publishers)
 }
 
 /// Calls the verifier and returns the inner payload.
@@ -52,7 +57,12 @@ fn verify(env: &Env, pyth: &Address, signed: &Bytes) -> Result<Bytes, Error> {
 }
 
 /// Parses a verified payload and applies the settlement rules.
-pub fn check(inner: &Bytes, feed_id: u32, ts_us: u64) -> Result<Observation, Error> {
+pub fn check(
+    inner: &Bytes,
+    feed_id: u32,
+    ts_us: u64,
+    min_publishers: u32,
+) -> Result<Observation, Error> {
     let len = inner.len() as usize;
     if len > MAX_PAYLOAD_LEN {
         return Err(Error::BadPayload);
@@ -71,11 +81,18 @@ pub fn check(inner: &Bytes, feed_id: u32, ts_us: u64) -> Result<Observation, Err
     if feed.market_session != Some(SESSION_REGULAR) {
         return Err(Error::WrongSession);
     }
+    if (feed.publisher_count.unwrap_or(0) as u32) < min_publishers {
+        return Err(Error::TooFewPublishers);
+    }
     match (feed.price, feed.exponent) {
-        (Some(price), Some(exponent)) if price > 0 => Ok(Observation {
-            price,
-            exponent: exponent as i32,
-        }),
+        (Some(price), Some(exponent))
+            if price > 0 && EXPONENT_RANGE.contains(&(exponent as i32)) =>
+        {
+            Ok(Observation {
+                price,
+                exponent: exponent as i32,
+            })
+        }
         _ => Err(Error::BadPayload),
     }
 }

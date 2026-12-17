@@ -27,13 +27,18 @@ function normMarket(m: any): Market {
 export interface CreateParams {
   funder: Keypair; symbol: string; feedId: number; refPayloadHex: string; refTsUs: bigint;
   openTsUs: bigint; closeTs: bigint; b: bigint; feeBps: number; edges?: number[]; prior: number[];
+  /** v2: admin must co-authorize create_market */
+  admin: Keypair;
+  /** v2: replay (demo of a past weekend) markets may close after their open and never feed lastprice */
+  replay: boolean;
+  minPublishers?: number;
 }
 
 function createArgs(p: CreateParams) {
   return [
     sv.addr(p.funder.publicKey()), sv.sym(p.symbol), sv.u32(p.feedId), sv.bytes(p.refPayloadHex),
     sv.u64(p.refTsUs), sv.u64(p.openTsUs), sv.u64(p.closeTs), sv.i128(p.b), sv.u32(p.feeBps),
-    sv.vecI32(p.edges ?? DEFAULT_EDGES_BPS), sv.vecU32(p.prior),
+    sv.vecI32(p.edges ?? DEFAULT_EDGES_BPS), sv.vecU32(p.prior), sv.bool(p.replay), sv.optU32(p.minPublishers),
   ];
 }
 
@@ -41,7 +46,13 @@ export class WeekendBell {
   constructor(public id: string) {}
 
   createMarket(p: CreateParams): Promise<TxResult<number>> {
-    return invoke(this.id, "create_market", createArgs(p), p.funder);
+    return invoke(this.id, "create_market", createArgs(p), p.funder, [p.admin]);
+  }
+  setFeed(admin: Keypair, symbol: string, feedId: number) {
+    return invoke(this.id, "set_feed", [sv.sym(symbol), sv.u32(feedId)], admin);
+  }
+  setVerifier(admin: Keypair, pyth: string) {
+    return invoke(this.id, "set_verifier", [sv.addr(pyth)], admin);
   }
   /** Simulation only (runs the real Pyth verifier on testnet), nothing is submitted. */
   async simulateCreate(p: CreateParams) {

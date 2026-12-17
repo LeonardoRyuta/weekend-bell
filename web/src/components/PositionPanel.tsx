@@ -7,7 +7,7 @@ import type { MarketSnapshot, Phase } from '../lib/types';
 
 /** Your shares per range, what each pays if it wins, and sell buttons while trading is open. */
 export function PositionPanel({ snap, position, phase }: { snap: MarketSnapshot; position: bigint[] | null; phase: Phase }) {
-  const { client, address, run } = useApp();
+  const { client, address, run, notify } = useApp();
   const [busy, setBusy] = useState<number | 'all' | null>(null);
   const m = snap.market;
   const ranges = bucketRanges(m);
@@ -30,9 +30,13 @@ export function PositionPanel({ snap, position, phase }: { snap: MarketSnapshot;
     setBusy(which);
     try {
       const q = await client.quoteSell(m.id, vec);
-      await run(`Sell for ${usd(toUsdc(q))}`, () => client.sell(address, m.id, vec, minReturnFor(q)));
+      await run(
+        `Sell for ${usd(toUsdc(q))}`,
+        () => client.sell(address, m.id, vec, minReturnFor(q)),
+        (r) => `Sold for ${usd(toUsdc(typeof r.value === 'bigint' ? r.value : BigInt(r.value ?? q)))}.`,
+      );
     } catch (e) {
-      await run('Sell', () => Promise.reject(e));
+      notify({ kind: 'error', text: `Could not get a sell quote. ${(e as Error).message}` });
     } finally {
       setBusy(null);
     }

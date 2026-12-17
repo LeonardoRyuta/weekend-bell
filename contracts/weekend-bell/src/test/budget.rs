@@ -41,8 +41,8 @@ fn wasm_instruction_costs() {
     let admin = Address::generate(&env);
     let sac = env.register_stellar_asset_contract_v2(admin.clone());
     let pyth = env.register(MockPyth, (pyth_signer(&env),));
-    let id = env.register(code.as_slice(), (admin, sac.address(), pyth));
-    let c = Ctx::finish(env, id, sac.address());
+    let id = env.register(code.as_slice(), (admin.clone(), sac.address(), pyth));
+    let c = Ctx::finish(env, id, sac.address(), admin);
 
     let cpu = |c: &Ctx| c.env.cost_estimate().resources().instructions;
     let mid = c.create(&fx);

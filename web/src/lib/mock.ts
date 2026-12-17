@@ -10,6 +10,7 @@ import {
   UNIT,
   type Market,
   type MarketSnapshot,
+  type OracleView,
   type TxResult,
   type WeekendBellClient,
 } from './types';
@@ -98,6 +99,7 @@ export class MockClient implements WeekendBellClient {
       status: 'Open',
       open_price: 0n,
       winning: 99,
+      replay: true,
     };
   }
 
@@ -250,6 +252,14 @@ export class MockClient implements WeekendBellClient {
     if (!f || !openPayloadHex) throw new ContractError(5, 'Wrong timestamp.');
     this.applySettle(m, f.open_price);
     return { hash: this.settleHashes.get(id)!, value: m.winning };
+  }
+
+  async oracle(symbol: string): Promise<OracleView> {
+    // Same rule as the contract (v2): the newest live (non-replay) market for the symbol, while still Open.
+    const newest = this.markets.filter((m) => m.symbol === symbol && !m.replay).sort((a, b) => b.id - a.id)[0];
+    if (!newest || newest.status !== 'Open') return { decimals: 7, price: null, timestamp: null };
+    const s = this.snapshot(newest);
+    return { decimals: 7, price: BigInt(Math.round(s.impliedOpen * 1e7)), timestamp: BigInt(Math.floor(Date.now() / 1000)) };
   }
 
   async settleTxHash(id: number) {

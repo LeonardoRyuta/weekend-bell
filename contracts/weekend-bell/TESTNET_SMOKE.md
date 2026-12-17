@@ -35,3 +35,33 @@ Each of these was simulated against the real verifier and none was submitted:
 
 ## Note on the Wasm
 The smoke contract ran a build from just before `cargo fmt` and the clippy auto-fixes, which were cosmetic. That build was 33,511 bytes. The final artifact is 33,508 bytes, hash `66d198d14b49db29d06165f6e8d3eefca39d647907abda56a8dcab046596da5a`, and it behaves the same: all 29 tests pass on it.
+
+---
+
+# v2 smoke test (17 Dec 2026)
+
+- **Wasm:** `dist/weekend_bell.wasm`, sha256 `2a12c48da3047a0edc84ff1ac2d313e63ed4bef42296efb224ec30e891843171`.
+- **Verifier:** the real Pyth verifier.
+- **Token:** the same WBT test token as in v1.
+
+| Item | Value |
+|---|---|
+| Contract (v2, throwaway, admin = `wb-ctest`) | `CDWQQU2LFW24LFMS4QHJYZFBPN2PRATCR32TUIG236GUKSRXBPSYR37Z` |
+
+## Steps
+
+| Step | Tx hash | Result | CPU instructions (declared) |
+|---|---|---|---|
+| set_feed TSLA→1435 | `e812f41643d0bd483a17f9d8c30b98eef52cdfd1932e2f13d0547fce559e789d` | ok | |
+| create_market (replay = true, real reference) | `8980a13b8b2707bcaff359e000b30916bf277f51080fca24ff909ff4f3ea7e78` | id 0 | 4,642,280 |
+| buy 50 shares of bucket 7 | `3868b1cf3b58d943d9e4bb90357ee8fa250c0b190b7d2fddfd32b92df0239b08` | paid 6.3483273 | 5,350,013 |
+| settle (real open) | `06427cad09a61fb848d3786fedb93ac0cd41eceb8bddf9f228e0e1ddbd25a633` | winning bucket 7 | 4,138,926 |
+| claim | `a7ce55c3e0f04725476ed2068ad4eeb3f548abd3c2e09e98d6ea3938fbd3faac` | 50.0000000 | 1,256,038 |
+| withdraw_funder | `0b9af5608859ba5e5b1c7d478d73be627dd0f024de947e90f0992d2c09323bc8` | 416.8653460 | 1,126,032 |
+
+## Rejection checks
+- `lastprice({"Other":"TSLA"})` returned `null` for the replay market, as intended.
+- Creating a non-replay market whose open is in the past gives `#13` BadParams.
+- An unregistered symbol (QQQ) gives `#17` UnknownSymbol.
+- `create_market` sent by `wb-ctest2`, which is not the admin, is refused for a missing admin signature.
+- **Caveat:** a simulation-only call does not enforce auth, so the stray market id 1 seen in simulation was never created. `market_count` = 1.

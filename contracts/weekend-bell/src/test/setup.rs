@@ -22,6 +22,7 @@ pub struct Ctx {
     pub env: Env,
     pub wb: WeekendBellClient<'static>,
     pub token: TokenClient<'static>,
+    pub admin: Address,
     pub funder: Address,
     pub alice: Address,
     pub bob: Address,
@@ -60,18 +61,24 @@ impl Ctx {
         let sac = env.register_stellar_asset_contract_v2(admin.clone());
         let pyth = env.register(MockPyth, (pyth_signer(&env),));
         let wb_id = env.register(WeekendBell, (admin.clone(), sac.address(), pyth));
-        Self::finish(env, wb_id, sac.address())
+        Self::finish(env, wb_id, sac.address(), admin)
     }
 
     /// Wraps an already registered contract (used by the Wasm budget test).
-    pub fn finish(env: Env, wb_id: Address, token: Address) -> Self {
+    /// Registers the TSLA, QQQ and VOO feeds.
+    pub fn finish(env: Env, wb_id: Address, token: Address, admin: Address) -> Self {
         let mint = StellarAssetClient::new(&env, &token);
         let users: std::vec::Vec<Address> = (0..4).map(|_| Address::generate(&env)).collect();
         for u in &users {
             mint.mint(u, &(1_000_000 * ONE));
         }
+        let wb = WeekendBellClient::new(&env, &wb_id);
+        for (sym, feed) in [("TSLA", 1435u32), ("QQQ", 1363), ("VOO", 1472)] {
+            wb.set_feed(&Symbol::new(&env, sym), &feed);
+        }
         Ctx {
-            wb: WeekendBellClient::new(&env, &wb_id),
+            wb,
+            admin,
             token: TokenClient::new(&env, &token),
             funder: users[0].clone(),
             alice: users[1].clone(),
@@ -96,9 +103,40 @@ impl Ctx {
         self.env.ledger().set_timestamp(t);
     }
 
+    /// A context for a live (non-replay) market on `fx`: ledger time just after
+    /// the Friday reference.
+    pub fn live_for_fixture(fx: &Fixture) -> Self {
+        Self::new(fx.reference.ts_us / 1_000_000 + 100)
+    }
+
     /// Creates the replay market for `fx`, closing `WINDOW` seconds from now.
     pub fn create(&self, fx: &Fixture) -> u32 {
         self.create_with_open(fx, fx.open.ts_us)
+    }
+
+    /// Creates a live market for `fx` that closes one hour before the open.
+    pub fn create_live(&self, fx: &Fixture) -> u32 {
+        let env = &self.env;
+        self.wb.create_market(
+            &self.funder,
+            &Symbol::new(env, &fx.symbol),
+            &fx.feed_id,
+            &fx.reference.bytes(env),
+            &fx.reference.ts_us,
+            &fx.open.ts_us,
+            &(fx.open.ts_us / 1_000_000 - 3_600),
+            &B,
+            &FEE_BPS,
+            &default_edges(env),
+            &default_prior(env),
+            &false,
+            &None,
+        )
+    }
+
+    /// Moves ledger time to the fixture's real open (after a live market's close).
+    pub fn to_open(&self, fx: &Fixture) {
+        self.env.ledger().set_timestamp(fx.open.ts_us / 1_000_000);
     }
 
     pub fn create_with_open(&self, fx: &Fixture, open_ts_us: u64) -> u32 {
@@ -115,6 +153,8 @@ impl Ctx {
             &FEE_BPS,
             &default_edges(env),
             &default_prior(env),
+            &true,
+            &None,
         )
     }
 

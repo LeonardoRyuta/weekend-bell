@@ -29,6 +29,8 @@ export interface Market {
   status: Status;
   open_price: bigint;
   winning: number;
+  /** v2: set by the contract for markets that replay an archived weekend. */
+  replay?: boolean;
 }
 
 export interface Deployments {
@@ -55,6 +57,13 @@ export interface MarketSnapshot {
   impliedOpen: number; // dollars
 }
 
+export interface OracleView {
+  decimals: number;
+  /** null when the contract returns None (no Open market for the symbol). */
+  price: bigint | null;
+  timestamp: bigint | null;
+}
+
 export interface WalletState {
   address: string | null;
   /** Test USDC balance in base units; null if unknown, -1n if no trustline. */
@@ -79,6 +88,8 @@ export interface WeekendBellClient {
   refund(user: string, id: number): Promise<TxResult>;
   /** Permissionless: submit the archived signed Pyth open message. */
   settle(user: string, id: number, openPayloadHex: string): Promise<TxResult>;
+  /** SEP-40 view: lastprice(Asset::Other(symbol)) and decimals(). */
+  oracle(symbol: string): Promise<OracleView>;
   /** Hash of the settle transaction, if it can be found. */
   settleTxHash(id: number): Promise<string | null>;
 

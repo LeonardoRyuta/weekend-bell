@@ -23,7 +23,7 @@ interface AppState {
   notify: (t: Omit<Toast, 'id'>) => number;
   dismiss: (id: number) => void;
   /** Runs a write with a pending toast, a result toast and a refresh. */
-  run: (label: string, fn: () => Promise<TxResult>) => Promise<TxResult | null>;
+  run: (label: string, fn: () => Promise<TxResult>, doneText?: (r: TxResult) => string) => Promise<TxResult | null>;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -79,11 +79,11 @@ export function AppProvider({ client, mockReason, children }: { client: WeekendB
   }, [client, notify]);
 
   const run = useCallback(
-    async (label: string, fn: () => Promise<TxResult>) => {
+    async (label: string, fn: () => Promise<TxResult>, doneText?: (r: TxResult) => string) => {
       const pending = notify({ kind: 'info', text: client.mode === 'mock' ? `${label}…` : `${label}: confirm in Freighter, then wait a few seconds for the ledger.` });
       try {
         const r = await fn().finally(() => dismiss(pending));
-        notify({ kind: 'ok', text: `${label}: done.`, hash: r.hash || undefined });
+        notify({ kind: 'ok', text: doneText ? doneText(r) : `${label}: done.`, hash: r.hash || undefined });
         bump();
         return r;
       } catch (e) {

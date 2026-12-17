@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentWeekend, referenceUs, openUs, scheduleFromRefDate, fmtUs } from "../src/time.ts";
+import { currentWeekend, referenceUs, openUs, scheduleFromRefDate, fmtUs, liveTimeProblems } from "../src/time.ts";
 import { decodeSigned, loadFixture, fixtureIndex } from "../src/pyth.ts";
 import { priorFromGaps } from "../src/prior.ts";
 
@@ -53,4 +53,19 @@ test("prior sums to 10000 with floor", () => {
     assert.ok(bps.every((b) => b >= 95), `${sym} ${bps}`);
     console.log(sym, gaps.length, "gaps, mu", mu.toFixed(1), "sd", sd.toFixed(1), bps.join(","));
   }
+});
+
+test("v2 live time rules", () => {
+  const now = BigInt(Date.parse("2026-12-18T21:00:05Z") / 1000);
+  for (const d of ["2026-12-18", "2026-12-24"]) {
+    const s = scheduleFromRefDate(d);
+    assert.deepEqual(liveTimeProblems(s.refTsUs, s.openTsUs, s.closeTs, now), [], d);
+  }
+  // 3-day weekend (MLK 2027): Fri 15 Jan 16:00 -> Tue 19 Jan 09:30 is 3d17.5h, still within 4 days
+  const m = scheduleFromRefDate("2027-01-15");
+  assert.deepEqual(liveTimeProblems(m.refTsUs, m.openTsUs, m.closeTs, BigInt(Date.parse("2027-01-15T21:01:00Z") / 1000)), []);
+  // violations
+  const s = scheduleFromRefDate("2026-12-18");
+  assert.ok(liveTimeProblems(s.refTsUs, s.openTsUs, s.closeTs + 86_400n, now).includes("close after open"));
+  assert.ok(liveTimeProblems(s.refTsUs + 1n, s.openTsUs, s.closeTs, now).includes("timestamps not on the 200 ms grid"));
 });

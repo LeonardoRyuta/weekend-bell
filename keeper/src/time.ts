@@ -147,3 +147,15 @@ export function parseTsArg(s: string): bigint {
   if (Number.isNaN(ms)) throw new Error(`Bad timestamp: ${s}`);
   return BigInt(ms) * 1000n;
 }
+
+/** v2 live-market time rules (mirror of the contract's check_times with replay = false). Empty = OK. */
+export function liveTimeProblems(refTsUs: bigint, openTsUs: bigint, closeTs: bigint, nowS = BigInt(Math.floor(Date.now() / 1000))) {
+  const p: string[] = [];
+  if (refTsUs % 200_000n || openTsUs % 200_000n) p.push("timestamps not on the 200 ms grid");
+  if (refTsUs >= openTsUs) p.push("ref >= open");
+  if (openTsUs - refTsUs > 4n * 86_400_000_000n) p.push("open - ref > 4 days");
+  if (closeTs * 1_000_000n > openTsUs) p.push("close after open");
+  if (openTsUs > (closeTs + 7n * 86_400n) * 1_000_000n) p.push("open > close + 7 days");
+  if (closeTs > nowS + 30n * 86_400n) p.push("close more than 30 days ahead");
+  return p;
+}

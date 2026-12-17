@@ -1,5 +1,5 @@
-//! Contract events. Topics are `("wb", <name>, market_id)`; the data is a map of
-//! the named fields below.
+//! Contract events. Topics are `("wb", <name>, market_id)` (`("wb", "feed", symbol)`
+//! and `("wb", "verifier")` for admin events); the data is a map of the named fields.
 
 use soroban_sdk::{contractevent, Address, Symbol, Vec};
 
@@ -16,6 +16,8 @@ pub struct Created {
     pub close_ts: u64,
     pub b: i128,
     pub deposit: i128,
+    /// v2: demo replay of a past weekend (outcome already public).
+    pub replay: bool,
 }
 
 /// Shares were bought. `cost` excludes the fee; `total = cost + fee` was paid.
@@ -61,12 +63,15 @@ pub struct Claimed {
     pub payout: i128,
 }
 
-/// The market was voided because it was not settled in time.
+/// The market was voided because it was not settled in time. Refunds pay each
+/// position at the frozen `prices` (1e18); `reserved` is set aside for them.
 #[contractevent(topics = ["wb", "void"])]
 pub struct Voided {
     #[topic]
     pub market_id: u32,
     pub collateral: i128,
+    pub reserved: i128,
+    pub prices: Vec<i128>,
 }
 
 /// A trader was refunded after a void.
@@ -85,4 +90,19 @@ pub struct Withdrawn {
     pub market_id: u32,
     pub funder: Address,
     pub amount: i128,
+}
+
+/// v2: the admin registered a symbol -> feed id mapping.
+#[contractevent(topics = ["wb", "feed"])]
+pub struct FeedSet {
+    #[topic]
+    pub symbol: Symbol,
+    pub feed_id: u32,
+}
+
+/// v2: the admin replaced the Pyth verifier contract.
+#[contractevent(topics = ["wb", "verifier"])]
+pub struct VerifierSet {
+    pub old: Address,
+    pub new: Address,
 }

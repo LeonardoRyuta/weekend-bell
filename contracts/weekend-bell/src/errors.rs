@@ -33,7 +33,7 @@ pub enum Error {
     TooEarly = 11,
     /// The caller has nothing to claim or refund.
     NothingToClaim = 12,
-    /// Invalid arguments (lengths, ranges, zero trade, ordering of times or edges).
+    /// Invalid arguments (lengths, ranges, zero trade, ordering, grid or bounds of times).
     BadParams = 13,
     /// The caller tried to sell more shares than they hold.
     InsufficientPosition = 14,
@@ -41,4 +41,8 @@ pub enum Error {
     Insolvent = 15,
     /// Refund requested on a market that is not voided.
     NotVoided = 16,
+    /// v2: the symbol is not registered with `set_feed`, or maps to another feed.
+    UnknownSymbol = 17,
+    /// v2: the open message's `publisherCount` is below the market's `min_publishers`.
+    TooFewPublishers = 18,
 }

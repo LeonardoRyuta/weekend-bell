@@ -1246,3 +1246,27 @@ tr.is-mark th {
     transition: none !important;
   }
 }
+
+/* oracle view */
+.side-stack {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+.oracle-rows {
+  margin: 10px 0 12px;
+  border-top: 1px solid var(--line);
+}
+.oracle-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.oracle-rows dd {
+  margin: 0;
+  font-weight: 600;
+}

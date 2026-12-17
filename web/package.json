@@ -9,7 +9,8 @@
     "prebuild": "node scripts/sync-deployments.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "tsx scripts/e2e-testnet.ts"
   },
   "dependencies": {
     "@fontsource/big-shoulders-display": "^5.3.1",
@@ -25,6 +26,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

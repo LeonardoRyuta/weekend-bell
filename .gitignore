@@ -5,3 +5,8 @@ dist/
 *.key
 .secrets/
 .stellar/
+# prebuilt contract wasm is committed for `npm run demo`
+!contracts/weekend-bell/dist/
+# demo output (ephemeral testnet keys + deployment)
+.demo/
+web/public/deployments.demo.json

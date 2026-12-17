@@ -14,11 +14,37 @@ Secrets are never stored in the repo. Stellar identities (`wb-admin`, `wb-funder
 `wb-bob`, `wb-carol`) live in the Stellar CLI keystore and are read at runtime with
 `stellar keys show`. Set `STELLAR_CLI` if the CLI is not at the default path.
 
+## Judge demo: fresh clone, no Stellar CLI, no Pyth key (~2–3 min)
+
+From the repo root:
+```
+npm install
+npm run demo                       # default fixture TSLA_2026-12-14; or: npm run demo -- QQQ_2026-12-14 --close 60
+```
+The demo uses only the JS SDK:
+1. It checks `contracts/weekend-bell/dist/weekend_bell.wasm` against `dist/weekend_bell.wasm.sha256`.
+2. It generates 5 throwaway testnet keypairs and funds them with friendbot.
+3. It creates your own test `USDC` (a classic asset plus its Stellar Asset Contract), then adds trustlines and funds the accounts.
+4. It uploads and deploys `weekend_bell`, wired to the **real Pyth Lazer testnet verifier**.
+5. It replays an archived weekend:
+   - The market is created from the real signed Friday-close message, and three bots trade.
+   - After the close (75 s by default) it shows the pre-market message being rejected.
+   - It then settles with the real signed Monday 09:30:00.000 ET message, and the winners claim and the funder withdraws.
+
+Every transaction is printed as a stellar.expert link. The deployment is written to `.demo/deployment.json` and
+`web/public/deployments.demo.json`, so the web app can point at it. The throwaway keys are in `.demo/keys.json`.
+Both files are gitignored and testnet only.
+
+**Prebuilt wasm (contract v2).** sha256 `2a12c48da3047a0edc84ff1ac2d313e63ed4bef42296efb224ec30e891843171`, recorded in
+`contracts/weekend-bell/dist/weekend_bell.wasm.sha256`. To rebuild and compare, see "Building the contract" below, then
+`sha256sum contracts/target/wasm32v1-none/release/weekend_bell.wasm` (copy it to `dist/` and update the `.sha256` file when the contract changes).
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `npm run deploy [-- --wasm <path>] [--token-only] [--keep-contract]` | Creates/funds identities (friendbot), creates classic `USDC` issued by `wb-admin` and its SAC, adds trustlines and funds `wb-funder` (100k) and bots (10k each), uploads + deploys `weekend_bell` with `(admin, token, pyth verifier)`, writes `deployments/testnet.json` and `web/public/deployments.json`. Idempotent for identities/token. |
+| `npm run set-feeds` | Admin registers TSLA->1435, QQQ->1363, VOO->1472 (v2 needs this before `create_market`; `deploy` does it automatically). |
 | `npm run faucet -- <G...\|identity> [--amount 1000]` | Sends test USDC. Adds the trustline automatically for CLI identities; other accounts must add the trustline first (e.g. in Freighter). |
 | `npm run fetch-pyth -- <SYM> [<ts>\|latest] [--step-back] [--kind reference]` | Fetches a signed `leEcdsa` message (`/v1/price` or `/v1/latest_price`) and saves it to `fixtures/pyth/live/<SYM>_<ts_us>.json`. `<ts>` accepts µs, ms, s or ISO. `--step-back` walks back 200 ms until a regular-session message with a price is found (max 5 s). |
 | `npm run open-weekend -- --symbols TSLA,QQQ,VOO [--ref-ts <date\|ts>] [--open-ts <ts>] [--close-ts <ts>] [--close-in <min>] [--b 100] [--fee 100] [--dry-run]` | Opens one market per symbol for the gap after the most recent session close. Reference = last regular-session 200 ms mark before the close (15:59:59.800 ET, or 12:59:59.800 on early-close days), stepping back 200 ms up to 5 s if that message is not regular-session. Open = next trading day 09:30:00.000 ET. Close = 18:00 ET the day before the open. Prior = normal fit to `fixtures/pyth/index.json` gaps, 1% floor, bps summing to 10000. `--dry-run` simulates `create_market` on testnet (real Pyth verifier) without submitting. |

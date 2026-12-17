@@ -1,13 +1,14 @@
 // Weekend Bell keeper CLI. Usage: npm run <command> -- [args]
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { Address, Asset, Operation } from "@stellar/stellar-sdk";
+import { Address, Asset, Keypair, Operation } from "@stellar/stellar-sdk";
 import {
-  BOTS, CONTRACT_DIR, Deployments, IDENTITIES, NETWORK, NETWORK_PASSPHRASE,
+  BOTS, CONTRACT_DIR, Deployments, FEEDS, IDENTITIES, NETWORK, NETWORK_PASSPHRASE,
   ONE, PYTH_VERIFIER_TESTNET, DEPLOYMENTS_FILE, WEB_DEPLOYMENTS_FILE, RPC_URL, HORIZON_URL, TOKEN_CODE, address, generateIdentity, identityExists,
   identityForAddress, keypair, readDeployments, readDeploymentsPartial, writeDeployments, ROOT,
+  DEMO_DIR, registerKeypair, setDeploymentsFiles,
 } from "./config.ts";
 import {
   describe, fetchLatest, fetchPriceAt, fetchReference, findArchived, isRegularWithPrice, loadFixture,
@@ -16,9 +17,9 @@ import {
 import { priorForSymbol } from "./prior.ts";
 import {
   accountExists, classicBalance, classicTx, contractExists, ensureTrustline, friendbot,
-  latestLedgerCloseTime, submitOp, sv, ContractCallError,
+  latestLedgerCloseTime, submitOp, sv, ContractCallError, txLog,
 } from "./soroban.ts";
-import { currentWeekend, fmtUs, parseTsArg, scheduleFromRefDate, nyDate, fmtNy } from "./time.ts";
+import { currentWeekend, liveTimeProblems, fmtUs, parseTsArg, scheduleFromRefDate, nyDate, fmtNy } from "./time.ts";
 import { WeekendBell, bucketLabels, bucketOf, Market } from "./wb.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -85,6 +86,16 @@ function findWasm(explicit?: string): string {
   return cands[0];
 }
 
+/** v2: admin registers symbol -> Pyth feed id for every supported symbol. */
+async function setFeeds(wb: WeekendBell) {
+  for (const [sym, fid] of Object.entries(FEEDS)) {
+    const r = await wb.setFeed(keypair("wb-admin"), sym, fid);
+    console.log(`  set_feed ${sym} -> ${fid} tx ${r.hash}`);
+  }
+}
+
+async function cmdSetFeeds() { await setFeeds(contract()); }
+
 // ------------------------------------------------------------------ commands
 async function cmdDeploy(argv: string[]) {
   const { values } = parseArgs({ args: argv, options: {
@@ -122,6 +133,7 @@ async function cmdDeploy(argv: string[]) {
   }), admin, "deploy weekend_bell");
   const contractId = String(cr.value);
   console.log(`  contract ${contractId} tx ${cr.hash}`);
+  await setFeeds(new WeekendBell(contractId));
   writeDeployments({ ...base, contractId, wasmHash: wasmHash.toString("hex"), deployedAt: new Date().toISOString(),
     deployTx: cr.hash, uploadTx: up.hash } as any);
   console.log(`wrote ${DEPLOYMENTS_FILE}${WEB_DEPLOYMENTS_FILE ? ` and ${WEB_DEPLOYMENTS_FILE}` : ""}`);
@@ -165,7 +177,9 @@ async function openOne(sym: string, refTsUs: bigint, openTsUs: bigint, closeTs: 
   const params = {
     funder: keypair("wb-funder"), symbol: sym, feedId: feedIdOf(sym), refPayloadHex: rec.payload_hex,
     refTsUs: payload.timestampUs, openTsUs, closeTs, b: toBase(o.b), feeBps: o.fee, prior: prior.bps,
+    admin: keypair("wb-admin"), replay: closeTs * 1_000_000n > openTsUs,
   };
+  if (params.replay) console.log("  (replay=true: close is after the open, so this is a demo market that never feeds lastprice)");
   const wb = contract();
   if (o.dryRun) {
     const s = await wb.simulateCreate(params);
@@ -193,10 +207,10 @@ async function cmdOpenWeekend(argv: string[]) {
   let closeTs = values["close-ts"] ? parseTsArg(values["close-ts"]) / 1_000_000n : sched.closeTs;
   if (values["close-in"]) closeTs = BigInt(Math.floor(Date.now() / 1000) + Number(values["close-in"]) * 60);
   console.log(`weekend: ref ${sched.refDate} ${fmtUs(sched.refTsUs)} -> open ${fmtUs(openTsUs)}; close ${fmtNy(Number(closeTs) * 1000)}`);
-  // INTERFACE.md deviation 1: the contract no longer checks close <= open; live markets must
-  if (!values["dry-run"] && !values["close-in"] && closeTs * 1_000_000n > openTsUs) {
-    throw new Error(`close_ts ${closeTs} is after open_ts_us ${openTsUs}; refusing (use --close-in for a demo market)`);
-  }
+  // v2 live-market time rules (mirror of the contract's check_times with replay = false)
+  const problems = liveTimeProblems(sched.refTsUs, openTsUs, closeTs);
+  console.log(`  live time rules for this schedule: ${problems.length ? "FAIL: " + problems.join("; ") : "OK"}`);
+  if (!values["dry-run"] && !values["close-in"] && problems.length) throw new Error("refusing to open a live market that breaks the v2 time rules");
   if (BigInt(Math.floor(Date.now() / 1000)) >= closeTs) {
     if (!values["dry-run"]) throw new Error("close_ts is in the past; use --close-in <minutes> or --dry-run");
     closeTs = BigInt(Math.floor(Date.now() / 1000) + 600); // contract needs close_ts > ledger time
@@ -374,19 +388,24 @@ async function cmdReplay(argv: string[]) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     minutes: { type: "string", default: "3" }, b: { type: "string", default: "100" }, fee: { type: "string", default: "100" },
     rounds: { type: "string", default: "2" }, "no-bots": { type: "boolean" }, "no-settle": { type: "boolean" },
+    "min-publishers": { type: "string" },
   } });
   if (!positionals[0]) throw new Error("usage: replay <fixture-name e.g. TSLA_2026-12-14> [--minutes 3]");
   const fx = loadFixture(positionals[0]);
   const sym = fx.meta.symbol;
   const closeTs = BigInt(Math.floor(Date.now() / 1000) + Math.round(Number(values.minutes) * 60));
   const prior = priorForSymbol(sym);
+  // the contract's default min_publishers is 3; archived opens with fewer publishers (e.g. QQQ_2026-01-12) need a lower bar
+  const openPubs = decodeSigned(Buffer.from(fx.open.payload_hex, "hex")).payload.feeds[0].publisherCount ?? 3;
+  const minPubs = openPubs < 3 ? openPubs : undefined;
   const px = (p: number) => (p * 10 ** fx.meta.exponent).toFixed(2);
   console.log(`replay ${fx.meta.name}: ref ${fmtUs(fx.meta.ref_ts_us)} $${px(fx.meta.ref_price)}, open ${fmtUs(fx.meta.open_ts_us)} $${px(fx.meta.open_price)} (gap ${fx.meta.gap_bps} bps)`);
   const wb = contract();
   const cr = await wb.createMarket({
     funder: keypair("wb-funder"), symbol: sym, feedId: fx.meta.feed_id, refPayloadHex: fx.reference.payload_hex,
     refTsUs: BigInt(fx.meta.ref_ts_us), openTsUs: BigInt(fx.meta.open_ts_us), closeTs, b: toBase(values.b),
-    feeBps: Number(values.fee), prior: prior.bps,
+    feeBps: Number(values.fee), prior: prior.bps, admin: keypair("wb-admin"), replay: true,
+    minPublishers: values["min-publishers"] ? Number(values["min-publishers"]) : minPubs,
   });
   const id = Number(cr.value);
   console.log(`created market ${id} tx ${cr.hash}; trading closes ${new Date(Number(closeTs) * 1000).toISOString()}`);
@@ -414,8 +433,85 @@ async function cmdReplay(argv: string[]) {
 }
 
 // ------------------------------------------------------------------ main
+// ------------------------------------------------------------------ demo (fresh clone, no CLI, no Pyth key)
+export const DIST_WASM = join(CONTRACT_DIR, "dist", "weekend_bell.wasm");
+export const DIST_WASM_SHA256 = join(CONTRACT_DIR, "dist", "weekend_bell.wasm.sha256");
+
+async function cmdDemo(argv: string[]) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
+    close: { type: "string", default: "75" }, rounds: { type: "string", default: "1" },
+  } });
+  const fixture = positionals[0] ?? "TSLA_2026-12-14";
+  const t0 = Date.now();
+  const step = (m: string) => console.log(`\n[${((Date.now() - t0) / 1000).toFixed(0).padStart(3)}s] ${m}`);
+  const link = (kind: string, id: string) => `https://stellar.expert/explorer/testnet/${kind}/${id}`;
+
+  // 1. prebuilt wasm, checked against the recorded hash
+  const wasm = readFileSync(DIST_WASM);
+  const want = readFileSync(DIST_WASM_SHA256, "utf8").trim().split(/\s+/)[0];
+  const wasmHash = createHash("sha256").update(wasm).digest();
+  if (wasmHash.toString("hex") !== want) throw new Error(`wasm sha256 ${wasmHash.toString("hex")} != recorded ${want}`);
+  loadFixture(fixture); // fail fast on a bad fixture name
+  step(`Weekend Bell demo on Stellar testnet: replaying ${fixture} (wasm sha256 ${want.slice(0, 16)}… verified)`);
+
+  // 2. ephemeral identities, kept only in .demo/ (gitignored, testnet only)
+  setDeploymentsFiles(join(DEMO_DIR, "deployment.json"), join(ROOT, "web", "public", "deployments.demo.json"));
+  mkdirSync(DEMO_DIR, { recursive: true });
+  const kps: Record<string, Keypair> = {};
+  for (const n of IDENTITIES) { kps[n] = Keypair.random(); registerKeypair(n, kps[n]); }
+  writeFileSync(join(DEMO_DIR, "keys.json"), JSON.stringify(
+    Object.fromEntries(Object.entries(kps).map(([n, k]) => [n, { public: k.publicKey(), secret: k.secret() }])), null, 2));
+  step(`funding ${IDENTITIES.length} fresh accounts with friendbot`);
+  await Promise.all(IDENTITIES.map((n) => friendbot(kps[n].publicKey())));
+
+  // 3. the judge's own test USDC: classic asset + SAC, trustlines, funding
+  step("creating test USDC (classic asset issued by the demo admin) and its Stellar Asset Contract");
+  const { asset, sac } = await ensureToken();
+  await Promise.all(["wb-funder", ...BOTS].map((n) => ensureTrustline(kps[n], asset)));
+  await classicTx(kps["wb-admin"], [
+    Operation.payment({ destination: kps["wb-funder"].publicKey(), asset, amount: "1000" }),
+    ...BOTS.map((n) => Operation.payment({ destination: kps[n].publicKey(), asset, amount: "200" })),
+  ], "fund funder + bots");
+  console.log(`  USDC SAC ${sac}; funder 1000 USDC, bots 200 USDC each`);
+
+  // 4. upload + deploy the contract with the real Pyth testnet verifier
+  step("uploading and deploying weekend_bell (pyth = real Pyth Lazer testnet verifier)");
+  const admin = kps["wb-admin"];
+  await submitOp(Operation.uploadContractWasm({ wasm }), admin, "upload wasm");
+  const cr = await submitOp(Operation.createCustomContract({
+    address: new Address(admin.publicKey()), wasmHash, salt: randomBytes(32),
+    constructorArgs: [sv.addr(admin.publicKey()), sv.addr(sac), sv.addr(PYTH_VERIFIER_TESTNET)],
+  }), admin, "deploy weekend_bell");
+  const contractId = String(cr.value);
+  writeDeployments({
+    network: NETWORK, rpcUrl: RPC_URL, horizonUrl: HORIZON_URL, networkPassphrase: NETWORK_PASSPHRASE, contractId,
+    wasmHash: wasmHash.toString("hex"), token: { contractId: sac, code: TOKEN_CODE, issuer: admin.publicKey(), decimals: 7 },
+    pythVerifier: PYTH_VERIFIER_TESTNET, admin: admin.publicKey(), funder: kps["wb-funder"].publicKey(),
+    deployedAt: new Date().toISOString(),
+  });
+  console.log(`  contract ${contractId}`);
+  await setFeeds(new WeekendBell(contractId));
+
+  // 5. replay: real signed reference -> trading -> settle with the real signed open -> claims
+  step(`replay: market with the archived signed reference, trading closes in ${values.close}s`);
+  await cmdReplay([fixture, "--minutes", String(Number(values.close) / 60), "--rounds", values.rounds!]);
+
+  step("done");
+  const m = await new WeekendBell(contractId).getMarket(0);
+  console.log(`
+  market 0 ${m.symbol}: ${m.status}, open price $${(Number(m.open_price) * 10 ** m.exponent).toFixed(2)}, winning bucket ${m.winning} (${bucketLabels(m.edges_bps)[m.winning]})
+  contract  ${link("contract", contractId)}
+  USDC SAC  ${link("contract", sac)}
+  verifier  ${link("contract", PYTH_VERIFIER_TESTNET)}
+  transactions:`);
+  for (const t of txLog) console.log(`   ${t.label.padEnd(20)} ${link("tx", t.hash)}`);
+  console.log(`
+  deployment written to .demo/deployment.json and web/public/deployments.demo.json
+  (ephemeral testnet keys in .demo/keys.json). Total ${((Date.now() - t0) / 1000).toFixed(0)}s.`);
+}
+
 const COMMANDS: Record<string, (argv: string[]) => Promise<unknown>> = {
-  deploy: cmdDeploy, faucet: cmdFaucet, "fetch-pyth": cmdFetchPyth, "open-weekend": cmdOpenWeekend,
+  demo: cmdDemo, deploy: cmdDeploy, "set-feeds": cmdSetFeeds, faucet: cmdFaucet, "fetch-pyth": cmdFetchPyth, "open-weekend": cmdOpenWeekend,
   settle: cmdSettle, replay: cmdReplay, bots: cmdBots, status: cmdStatus, claim: cmdClaim,
 };
 

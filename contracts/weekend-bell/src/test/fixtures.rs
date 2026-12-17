@@ -28,6 +28,8 @@ pub struct Fixture {
     pub premarket: Msg,
     pub ref_price: i64,
     pub open_price: i64,
+    /// `publisherCount` of the open message.
+    pub open_publishers: u32,
 }
 
 fn dir() -> PathBuf {
@@ -49,13 +51,15 @@ pub fn load(name: &str) -> Fixture {
     let meta = &v["meta"];
     Fixture {
         name: name.into(),
-        symbol: meta["symbol"].as_str().unwrap().into(),
-        feed_id: meta["feed_id"].as_u64().unwrap() as u32,
+        symbol: v["reference"]["symbol"].as_str().unwrap().into(),
+        feed_id: v["reference"]["feed_id"].as_u64().unwrap() as u32,
         reference: msg(&v["reference"]),
         open: msg(&v["open"]),
         premarket: msg(&v["premarket"]),
-        ref_price: meta["ref_price"].as_i64().unwrap(),
-        open_price: meta["open_price"].as_i64().unwrap(),
+        // `_unusable_*` files have no `meta`.
+        ref_price: meta["ref_price"].as_i64().unwrap_or(0),
+        open_price: meta["open_price"].as_i64().unwrap_or(0),
+        open_publishers: v["open"]["parsed"]["publisherCount"].as_u64().unwrap_or(0) as u32,
     }
 }
 

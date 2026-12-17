@@ -7,8 +7,10 @@
     "node": ">=22.12"
   },
   "scripts": {
+    "demo": "tsx src/cli.ts demo",
     "deploy": "tsx src/cli.ts deploy",
     "faucet": "tsx src/cli.ts faucet",
+    "set-feeds": "tsx src/cli.ts set-feeds",
     "open-weekend": "tsx src/cli.ts open-weekend",
     "settle": "tsx src/cli.ts settle",
     "replay": "tsx src/cli.ts replay",

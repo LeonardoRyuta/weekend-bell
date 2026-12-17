@@ -3,6 +3,7 @@ import { useApp, useNow } from '../state';
 import { BeliefSliders, DrawCanvas } from '../components/DrawCanvas';
 import { Ladder } from '../components/Ladder';
 import { PositionPanel } from '../components/PositionPanel';
+import { OracleView } from '../components/OracleView';
 import { SettlementPanel } from '../components/SettlementPanel';
 import { planBundle, planDrawTrade, maxCostFor, type TradePlan } from '../lib/draw';
 import { DOWN_GROUP, FLAT_GROUP, UP_GROUP } from '../lib/lmsr';
@@ -35,7 +36,7 @@ const MODES: { id: Mode; label: string; hint: string }[] = [
 ];
 
 export function MarketDetailPage({ id }: { id: number }) {
-  const { client, version, address, connect, run } = useApp();
+  const { client, version, address, connect, run, notify } = useApp();
   const now = useNow(1000);
   const [snap, setSnap] = useState<MarketSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +44,8 @@ export function MarketDetailPage({ id }: { id: number }) {
   const [belief, setBelief] = useState<number[] | null>(null);
   const [mode, setMode] = useState<Mode>('draw');
   const [budget, setBudget] = useState('25');
-  const [quote, setQuote] = useState<bigint | null>(null);
+  // The on-chain quote, tagged with the exact share vector it priced.
+  const [quoted, setQuoted] = useState<{ key: string; amount: bigint } | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -80,15 +82,16 @@ export function MarketDetailPage({ id }: { id: number }) {
   const hasTrade = !!plan && plan.shares.some((s) => s > 0n);
   const sharesKey = plan ? plan.shares.join(',') : '';
 
-  // On-chain quote, debounced.
+  // On-chain quote, debounced. The same number is shown, used for max_cost and shown in the toast.
   useEffect(() => {
-    setQuote(null);
     if (!plan || !hasTrade) return;
     setQuoting(true);
+    const key = sharesKey;
+    const shares = plan.shares;
     const t = setTimeout(() => {
       client
-        .quoteBuy(id, plan.shares)
-        .then(setQuote, () => setQuote(null))
+        .quoteBuy(id, shares)
+        .then((amount) => setQuoted({ key, amount }), () => setQuoted(null))
         .finally(() => setQuoting(false));
     }, 450);
     return () => {
@@ -97,6 +100,7 @@ export function MarketDetailPage({ id }: { id: number }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharesKey, client, id, version]);
+  const quote = quoted && quoted.key === sharesKey ? quoted.amount : null;
 
   if (error && !snap) {
     return (
@@ -117,17 +121,30 @@ export function MarketDetailPage({ id }: { id: number }) {
   const toOpen = openDate(m).getTime() - now;
 
   const buy = async () => {
-    if (!plan || !hasTrade) return;
+    if (!plan || !hasTrade || quote === null) return;
     const user = address ?? (await connect());
     if (!user) return;
+    const shares = plan.shares;
+    const key = sharesKey;
     setBusy(true);
     try {
-      const fresh = await client.quoteBuy(id, plan.shares);
-      const done = await run(`Buy for ${usd(toUsdc(fresh))}`, () => client.buy(user, id, plan.shares, maxCostFor(fresh)));
+      // Re-check just before signing. If the market moved more than the 1% guard, show the
+      // new price and let the person decide, instead of submitting a different amount.
+      const fresh = await client.quoteBuy(id, shares);
+      if (fresh > maxCostFor(quote)) {
+        setQuoted({ key, amount: fresh });
+        notify({ kind: 'info', text: `The price moved from ${usd(toUsdc(quote))} to ${usd(toUsdc(fresh))}. Check the new quote and press Buy again.` });
+        return;
+      }
+      const done = await run(
+        `Buy for ${usd(toUsdc(quote))}`,
+        () => client.buy(user, id, shares, maxCostFor(quote)),
+        (r) => `Bought for ${usd(toUsdc(typeof r.value === 'bigint' ? r.value : BigInt(r.value ?? quote)))}.`,
+      );
       // The drawing is now priced in: start the next one from the new market odds.
       if (done) setBelief(null);
     } catch (e) {
-      await run('Quote', () => Promise.reject(e));
+      notify({ kind: 'error', text: `Could not get a quote. ${(e as Error).message}` });
     } finally {
       setBusy(false);
     }
@@ -278,8 +295,8 @@ export function MarketDetailPage({ id }: { id: number }) {
             {mode === 'draw' && !hasTrade && (
               <p className="small note">Your drawing matches the market. Drag a column above its outline to say the market is too low there.</p>
             )}
-            <button className="btn btn-brass btn-wide" onClick={() => void buy()} disabled={!hasTrade || busy || budgetNum <= 0}>
-              {busy ? 'Buying…' : !address ? 'Connect and buy' : 'Buy shares'}
+            <button className="btn btn-brass btn-wide" onClick={() => void buy()} disabled={!hasTrade || busy || budgetNum <= 0 || quote === null}>
+              {busy ? 'Buying…' : hasTrade && quote === null ? 'Quoting…' : !address ? `Connect and buy` : quote !== null ? `Buy for ${usd(toUsdc(quote))}` : 'Buy shares'}
             </button>
             <p className="muted small">
               Fully paid. You can lose what you pay and nothing more, and no one can liquidate you. The quote comes from the
@@ -293,7 +310,10 @@ export function MarketDetailPage({ id }: { id: number }) {
 
       <div className="lower-grid">
         <Ladder snap={snap} position={position} pending={plan && hasTrade ? plan.shares : null} />
-        <PositionPanel snap={snap} position={position} phase={phase!} />
+        <div className="side-stack">
+          <PositionPanel snap={snap} position={position} phase={phase!} />
+          <OracleView symbol={m.symbol} />
+        </div>
       </div>
 
       <p className="muted small detail-foot">

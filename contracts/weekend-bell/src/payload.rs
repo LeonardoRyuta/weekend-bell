@@ -67,6 +67,8 @@ pub struct FeedData {
     pub exponent: Option<i16>,
     /// Raw market session (0 = regular).
     pub market_session: Option<u16>,
+    /// Number of publishers aggregated into the price.
+    pub publisher_count: Option<u16>,
 }
 
 /// Header of a payload plus the one feed the caller asked for.
@@ -176,9 +178,7 @@ fn parse_feed(r: &mut Reader) -> Result<FeedData, ParseError> {
             1 | 2 | 5 | 10 | 11 => {
                 r.u64()?;
             }
-            3 => {
-                r.u16()?;
-            }
+            3 => feed.publisher_count = Some(r.u16()?),
             4 => feed.exponent = Some(r.u16()? as i16),
             6..=8 | 12 => r.skip_flagged(8)?,
             9 => feed.market_session = Some(r.u16()?),
@@ -217,6 +217,7 @@ mod tests {
         assert_eq!(f.price, Some(35_725_000));
         assert_eq!(f.exponent, Some(-5));
         assert_eq!(f.market_session, Some(0));
+        assert_eq!(f.publisher_count, Some(19));
     }
 
     #[test]

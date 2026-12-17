@@ -66,8 +66,8 @@ export function phaseOf(m: Market, nowMs: number): Phase {
 }
 
 /** A replay market reuses an archived weekend: its Monday open is already in the past. */
-/** Its trading window closes after the (archived) open it settles on. */
-export const isReplay = (m: Market) => openDate(m).getTime() < Number(m.close_ts) * 1000;
+/** Replay of an archived weekend: the contract's flag (v2), else trading closes after the open it settles on. */
+export const isReplay = (m: Market) => m.replay ?? openDate(m).getTime() < Number(m.close_ts) * 1000;
 
 export interface BucketRange {
   index: number;

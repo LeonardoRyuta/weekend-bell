@@ -1,9 +1,10 @@
 //! Public types and storage access.
 //!
 //! Instance storage holds the configuration (admin, token, Pyth verifier) and the
-//! market counter. Each market, each user position, each market's refund liability
-//! and the "latest market per symbol" index live in persistent storage, and their
-//! TTL is extended whenever they are written or read by a state-changing call.
+//! market counter. Markets, user positions, the symbol registry, the "latest market
+//! per symbol" index and the void snapshot (frozen prices and reserved refunds) live
+//! in persistent storage. Every write extends the entry's TTL, and every
+//! state-changing entrypoint extends the instance TTL.
 
 use soroban_sdk::{contracttype, panic_with_error, Address, Env, Symbol, Vec};
 
@@ -37,7 +38,7 @@ pub struct Market {
     pub ref_ts_us: u64,
     /// Reference price mantissa from the verified message.
     pub ref_price: i64,
-    /// Price exponent from the verified message (e.g. -5).
+    /// Price exponent of the reference (e.g. -5). `open_price` uses it too.
     pub exponent: i32,
     /// Timestamp (µs) the settlement message must carry exactly.
     pub open_ts_us: u64,
@@ -46,11 +47,11 @@ pub struct Market {
     /// LMSR liquidity parameter in token base units.
     pub b: i128,
     pub fee_bps: u32,
-    /// 10 strictly increasing gap edges in bps.
+    /// 10 strictly increasing gap edges in bps, each within ±10000.
     pub edges_bps: Vec<i32>,
     /// 11 prior probabilities in bps, summing to 10000.
     pub prior_bps: Vec<u32>,
-    /// Outstanding (unclaimed) shares per bucket, in token base units.
+    /// Outstanding (unclaimed / unrefunded) shares per bucket, in token base units.
     pub shares: Vec<i128>,
     /// Pool collateral: deposit + net trade cost - payouts (excludes fees).
     pub collateral: i128,
@@ -59,20 +60,18 @@ pub struct Market {
     /// Funder deposit made at creation (the maximum possible market-maker loss).
     pub deposit: i128,
     pub status: Status,
-    /// Verified opening price mantissa, 0 until settled.
+    /// Verified opening price mantissa (in `exponent`), 0 until settled.
     pub open_price: i64,
     /// Winning bucket, 99 until settled.
     pub winning: u32,
-}
-
-/// A user's holdings in one market.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Position {
-    /// Shares per bucket, in token base units.
-    pub shares: Vec<i128>,
-    /// Gross buy cost minus gross sell proceeds, fees excluded. Refunded if voided.
-    pub net_paid: i128,
+    /// v2: demo replay of a past weekend (outcome public; never feeds `lastprice`).
+    pub replay: bool,
+    /// v2: minimum `publisherCount` the open message must carry.
+    pub min_publishers: u32,
+    /// v2: ledger time of creation (unix seconds).
+    pub created_at: u64,
+    /// v2: ledger time of the last trade, or `created_at` (unix seconds).
+    pub last_trade_ts: u64,
 }
 
 /// SEP-40 price record.
@@ -99,11 +98,16 @@ enum DataKey {
     Pyth,
     Count,
     Market(u32),
+    /// A user's shares per bucket.
     Position(u32, Address),
-    /// Sum over users of max(0, net_paid): what a void would owe.
-    Liability(u32),
-    /// Newest market id for a symbol.
+    /// Symbol -> Pyth feed id registry (admin-managed).
+    Feed(Symbol),
+    /// Newest live (non-replay) market id for a symbol.
     Latest(Symbol),
+    /// Prices (1e18) frozen when a market is voided.
+    VoidPrices(u32),
+    /// Collateral still reserved for refunds of a voided market.
+    Reserved(u32),
 }
 
 /// Stores the configuration at deploy time.
@@ -126,7 +130,7 @@ fn instance_get<T: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(env: &Env, k:
     env.storage().instance().get(k).unwrap()
 }
 
-/// Admin set at deploy (informational; no function is admin-gated).
+/// Admin set at deploy. Creates markets, registers symbols, sets the verifier.
 pub fn admin(env: &Env) -> Address {
     instance_get(env, &DataKey::Admin)
 }
@@ -141,6 +145,11 @@ pub fn pyth(env: &Env) -> Address {
     instance_get(env, &DataKey::Pyth)
 }
 
+/// Replaces the Pyth Lazer verifier contract.
+pub fn set_pyth(env: &Env, pyth: &Address) {
+    env.storage().instance().set(&DataKey::Pyth, pyth);
+}
+
 /// Number of markets created so far; ids are `0..count`.
 pub fn count(env: &Env) -> u32 {
     env.storage().instance().get(&DataKey::Count).unwrap_or(0)
@@ -153,10 +162,10 @@ pub fn next_id(env: &Env) -> u32 {
     id
 }
 
-fn bump(env: &Env, k: &DataKey) {
-    env.storage()
-        .persistent()
-        .extend_ttl(k, TTL_THRESHOLD, TTL_EXTEND_TO);
+fn set_persistent<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, k: &DataKey, v: &V) {
+    let p = env.storage().persistent();
+    p.set(k, v);
+    p.extend_ttl(k, TTL_THRESHOLD, TTL_EXTEND_TO);
 }
 
 /// Loads a market or fails with `NotFound`.
@@ -169,27 +178,24 @@ pub fn market(env: &Env, id: u32) -> Market {
 
 /// Saves a market and extends its TTL.
 pub fn set_market(env: &Env, m: &Market) {
-    let k = DataKey::Market(m.id);
-    env.storage().persistent().set(&k, m);
-    bump(env, &k);
+    set_persistent(env, &DataKey::Market(m.id), m);
 }
 
-/// Returns the user's position, or an empty one.
-pub fn position(env: &Env, id: u32, user: &Address) -> Position {
+/// Returns the user's shares, or 11 zeros.
+pub fn position(env: &Env, id: u32, user: &Address) -> Vec<i128> {
     env.storage()
         .persistent()
         .get(&DataKey::Position(id, user.clone()))
-        .unwrap_or_else(|| Position {
-            shares: zeros(env),
-            net_paid: 0,
-        })
+        .unwrap_or_else(|| zeros(env))
 }
 
-/// Saves a position and extends its TTL.
-pub fn set_position(env: &Env, id: u32, user: &Address, p: &Position) {
-    let k = DataKey::Position(id, user.clone());
-    env.storage().persistent().set(&k, p);
-    bump(env, &k);
+/// Saves a position (extending its TTL), or deletes it when it is all zeros.
+pub fn set_position(env: &Env, id: u32, user: &Address, shares: &Vec<i128>) {
+    if shares.iter().all(|s| s == 0) {
+        remove_position(env, id, user);
+    } else {
+        set_persistent(env, &DataKey::Position(id, user.clone()), shares);
+    }
 }
 
 /// Deletes a position (after claim or refund).
@@ -199,33 +205,54 @@ pub fn remove_position(env: &Env, id: u32, user: &Address) {
         .remove(&DataKey::Position(id, user.clone()));
 }
 
-/// Refund liability of a market: sum over users of max(0, net_paid).
-pub fn liability(env: &Env, id: u32) -> i128 {
+/// Registered Pyth feed id for `symbol`.
+pub fn feed(env: &Env, symbol: &Symbol) -> Option<u32> {
     env.storage()
         .persistent()
-        .get(&DataKey::Liability(id))
-        .unwrap_or(0)
+        .get(&DataKey::Feed(symbol.clone()))
 }
 
-/// Saves the refund liability of a market.
-pub fn set_liability(env: &Env, id: u32, v: i128) {
-    let k = DataKey::Liability(id);
-    env.storage().persistent().set(&k, &v);
-    bump(env, &k);
+/// Registers `symbol -> feed_id`.
+pub fn set_feed(env: &Env, symbol: &Symbol, feed_id: u32) {
+    set_persistent(env, &DataKey::Feed(symbol.clone()), &feed_id);
 }
 
-/// Newest market id created for `symbol`.
+/// Newest live market id created for `symbol`.
 pub fn latest(env: &Env, symbol: &Symbol) -> Option<u32> {
     env.storage()
         .persistent()
         .get(&DataKey::Latest(symbol.clone()))
 }
 
-/// Records `id` as the newest market for `symbol`.
+/// Records `id` as the newest live market for `symbol`.
 pub fn set_latest(env: &Env, symbol: &Symbol, id: u32) {
-    let k = DataKey::Latest(symbol.clone());
-    env.storage().persistent().set(&k, &id);
-    bump(env, &k);
+    set_persistent(env, &DataKey::Latest(symbol.clone()), &id);
+}
+
+/// Prices (1e18) frozen at void time.
+pub fn void_prices(env: &Env, id: u32) -> Vec<i128> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::VoidPrices(id))
+        .unwrap_or_else(|| zeros(env))
+}
+
+/// Stores the frozen void prices.
+pub fn set_void_prices(env: &Env, id: u32, p: &Vec<i128>) {
+    set_persistent(env, &DataKey::VoidPrices(id), p);
+}
+
+/// Collateral still reserved for refunds of a voided market.
+pub fn reserved(env: &Env, id: u32) -> i128 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Reserved(id))
+        .unwrap_or(0)
+}
+
+/// Saves the reserved refund amount.
+pub fn set_reserved(env: &Env, id: u32, v: i128) {
+    set_persistent(env, &DataKey::Reserved(id), &v);
 }
 
 /// A vector of 11 zeros.

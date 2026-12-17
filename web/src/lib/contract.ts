@@ -17,7 +17,7 @@ import {
   xdr,
   type Transaction,
 } from '@stellar/stellar-sdk';
-import * as freighter from '@stellar/freighter-api';
+import { FreighterSigner, type Signer } from './signer';
 import { Buffer } from 'buffer';
 import * as L from './lmsr';
 import { pythToUsd } from './format';
@@ -27,6 +27,7 @@ import {
   type Deployments,
   type Market,
   type MarketSnapshot,
+  type OracleView,
   type Status,
   type TxResult,
   type WeekendBellClient,
@@ -88,6 +89,7 @@ function decodeMarket(raw: Record<string, unknown>): Market {
     status: decodeStatus(raw.status),
     open_price: big(raw.open_price),
     winning: Number(raw.winning),
+    ...(raw.replay !== undefined ? { replay: Boolean(raw.replay) } : {}),
   };
 }
 
@@ -105,7 +107,10 @@ export class StellarClient implements WeekendBellClient {
   private contract: Contract;
   private token: Contract;
 
-  constructor(readonly deployments: Deployments) {
+  constructor(
+    readonly deployments: Deployments,
+    private readonly signer: Signer = new FreighterSigner(),
+  ) {
     this.contractId = deployments.contractId;
     this.server = new rpc.Server(deployments.rpcUrl, { allowHttp: deployments.rpcUrl.startsWith('http://') });
     this.contract = new Contract(deployments.contractId);
@@ -196,6 +201,19 @@ export class StellarClient implements WeekendBellClient {
     return res.entries.length > 0;
   }
 
+  async oracle(symbol: string): Promise<OracleView> {
+    const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(symbol)]);
+    const [decimals, last] = await Promise.all([
+      this.read<unknown>(this.contract, 'decimals'),
+      this.read<{ price?: unknown; timestamp?: unknown } | null | undefined>(this.contract, 'lastprice', asset),
+    ]);
+    return {
+      decimals: Number(decimals),
+      price: last && last.price !== undefined ? big(last.price) : null,
+      timestamp: last && last.timestamp !== undefined ? big(last.timestamp) : null,
+    };
+  }
+
   async settleTxHash(id: number): Promise<string | null> {
     // RPC keeps about 7 days of events and scans a limited window per request, so start
     // near the market's trading cutoff (settlement always comes after it) and page forward.
@@ -220,22 +238,13 @@ export class StellarClient implements WeekendBellClient {
 
   // ---------- wallet + writes ----------
 
-  async connect(): Promise<string> {
-    const conn = await freighter.isConnected();
-    if (!conn.isConnected) throw new Error('Freighter is not installed. Get it at freighter.app, then switch it to Testnet.');
-    const access = await freighter.requestAccess();
-    if (access.error) throw new Error(access.error.message ?? 'Freighter refused access.');
-    const net = await freighter.getNetworkDetails();
-    if (!net.error && net.networkPassphrase && net.networkPassphrase !== this.deployments.networkPassphrase) {
-      throw new Error('Freighter is on the wrong network. Switch it to Testnet and connect again.');
-    }
-    return access.address;
+  connect(): Promise<string> {
+    return this.signer.connect(this.deployments.networkPassphrase);
   }
 
   private async signAndSend(user: string, tx: Transaction): Promise<rpc.Api.GetSuccessfulTransactionResponse & { hash: string }> {
-    const signed = await freighter.signTransaction(tx.toXDR(), { networkPassphrase: this.deployments.networkPassphrase, address: user });
-    if (signed.error) throw new Error(signed.error.message ?? 'Signing was cancelled in Freighter.');
-    const ready = TransactionBuilder.fromXDR(signed.signedTxXdr, this.deployments.networkPassphrase) as Transaction;
+    const signedXdr = await this.signer.sign(tx.toXDR(), this.deployments.networkPassphrase, user);
+    const ready = TransactionBuilder.fromXDR(signedXdr, this.deployments.networkPassphrase) as Transaction;
     const sent = await this.server.sendTransaction(ready);
     if (sent.status === 'ERROR') {
       let code = 'unknown error';
