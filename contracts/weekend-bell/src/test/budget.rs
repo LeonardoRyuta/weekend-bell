@@ -1,6 +1,6 @@
 //! CPU instruction budget, measured on the optimised Wasm so that guest
-//! instructions are metered. Build it first with `stellar contract build --optimize`;
-//! the test is skipped (with a message) if the Wasm is missing.
+//! instructions are metered. Uses the freshly built Wasm (`stellar contract build
+//! --optimize`) or else `dist/weekend_bell.wasm`; skipped with a note if neither exists.
 //!
 //! The mock verifier runs natively, so the real verifier's secp256k1 recovery and
 //! keccak (host functions, metered here too) are included but its own Wasm VM
@@ -18,14 +18,14 @@ use super::setup::*;
 const LIMIT: i64 = 50_000_000;
 
 fn wasm() -> Option<std::vec::Vec<u8>> {
-    let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../target/wasm32v1-none/release");
-    for name in ["weekend_bell.optimized.wasm", "weekend_bell.wasm"] {
-        if let Ok(b) = std::fs::read(base.join(name)) {
-            return Some(b);
-        }
-    }
-    None
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    // Freshly built Wasm first, then the committed release artifact.
+    [
+        root.join("../target/wasm32v1-none/release/weekend_bell.wasm"),
+        root.join("dist/weekend_bell.wasm"),
+    ]
+    .iter()
+    .find_map(|p| std::fs::read(p).ok())
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn wasm_instruction_costs() {
     env.ledger().set_timestamp(fx.open.ts_us / 1_000_000 + 100);
     let admin = Address::generate(&env);
     let sac = env.register_stellar_asset_contract_v2(admin.clone());
-    let pyth = env.register(MockPyth, (pyth_signer(&env),));
+    let pyth = env.register(MockPyth, (fixtures::signer(&env),));
     let id = env.register(code.as_slice(), (admin.clone(), sac.address(), pyth));
     let c = Ctx::finish(env, id, sac.address(), admin);
 

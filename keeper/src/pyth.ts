@@ -175,6 +175,7 @@ export function loadFixture(name: string): Fixture {
 export function fixtureIndex(): FixtureMeta[] {
   const idx = join(FIXTURES_DIR, "index.json");
   if (existsSync(idx)) return JSON.parse(readFileSync(idx, "utf8"));
+  if (!existsSync(FIXTURES_DIR)) return []; // fixtures are local-only (Pyth terms): fresh clones have none
   // index not written yet: scan files
   return readdirSync(FIXTURES_DIR)
     .filter((f) => f.endsWith(".json") && !f.startsWith("_") && f !== "index.json")

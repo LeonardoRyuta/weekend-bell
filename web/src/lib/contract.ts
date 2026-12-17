@@ -90,6 +90,9 @@ function decodeMarket(raw: Record<string, unknown>): Market {
     open_price: big(raw.open_price),
     winning: Number(raw.winning),
     ...(raw.replay !== undefined ? { replay: Boolean(raw.replay) } : {}),
+    ...(raw.min_publishers !== undefined ? { min_publishers: Number(raw.min_publishers) } : {}),
+    ...(raw.created_at !== undefined ? { created_at: big(raw.created_at) } : {}),
+    ...(raw.last_trade_ts !== undefined ? { last_trade_ts: big(raw.last_trade_ts) } : {}),
   };
 }
 
@@ -115,7 +118,19 @@ export class StellarClient implements WeekendBellClient {
     this.server = new rpc.Server(deployments.rpcUrl, { allowHttp: deployments.rpcUrl.startsWith('http://') });
     this.contract = new Contract(deployments.contractId);
     this.token = new Contract(deployments.token.contractId);
-    if (deployments.faucetUrl) {
+    if (deployments.faucet) {
+      const faucet = new Contract(deployments.faucet);
+      this.faucet = async (user: string) => {
+        try {
+          return await this.invoke(user, 'drip', [addr(user)], faucet);
+        } catch (e) {
+          if (e instanceof ContractError) {
+            throw new Error('The faucet sends 1,000 test USDC once every 24 hours per wallet. Try again later.');
+          }
+          throw e;
+        }
+      };
+    } else if (deployments.faucetUrl) {
       this.faucet = async (user: string) => {
         const res = await fetch(`${deployments.faucetUrl}${deployments.faucetUrl!.includes('?') ? '&' : '?'}addr=${user}`, { method: 'POST' });
         if (!res.ok) throw new Error(`Faucet said ${res.status}: ${await res.text()}`);
@@ -201,6 +216,26 @@ export class StellarClient implements WeekendBellClient {
     return res.entries.length > 0;
   }
 
+  async voidPrices(id: number): Promise<number[] | null> {
+    // No getter exists: read the contract's persistent entry DataKey::VoidPrices(id) directly.
+    const key = xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: new Address(this.contractId).toScAddress(),
+        key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('VoidPrices'), u32(id)]),
+        durability: xdr.ContractDataDurability.persistent,
+      }),
+    );
+    try {
+      const res = await this.server.getLedgerEntries(key);
+      const data = res.entries[0]?.val;
+      if (!data || data.type !== 'contractData') return null;
+      const val = scValToNative(data.contractData.val) as unknown[];
+      return val.map((x) => Number(big(x)) / 1e18);
+    } catch {
+      return null;
+    }
+  }
+
   async oracle(symbol: string): Promise<OracleView> {
     const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(symbol)]);
     const [decimals, last] = await Promise.all([
@@ -268,12 +303,12 @@ export class StellarClient implements WeekendBellClient {
     throw new Error(`Timed out waiting for ${hash}. Check it on stellar.expert.`);
   }
 
-  private async invoke(user: string, method: string, ...args: xdr.ScVal[]): Promise<TxResult> {
+  private async invoke(user: string, method: string, args: xdr.ScVal[], target: Contract = this.contract): Promise<TxResult> {
     const account = await this.server.getAccount(user).catch(() => {
       throw new Error('This wallet has no testnet XLM yet. Fund it with Friendbot first.');
     });
     const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.deployments.networkPassphrase })
-      .addOperation(this.contract.call(method, ...args))
+      .addOperation(target.call(method, ...args))
       .setTimeout(120)
       .build();
     let prepared: Transaction;
@@ -288,19 +323,19 @@ export class StellarClient implements WeekendBellClient {
   }
 
   buy(user: string, id: number, shares: bigint[], maxCost: bigint) {
-    return this.invoke(user, 'buy', addr(user), u32(id), vecI128(shares), i128(maxCost));
+    return this.invoke(user, 'buy', [addr(user), u32(id), vecI128(shares), i128(maxCost)]);
   }
   sell(user: string, id: number, shares: bigint[], minReturn: bigint) {
-    return this.invoke(user, 'sell', addr(user), u32(id), vecI128(shares), i128(minReturn));
+    return this.invoke(user, 'sell', [addr(user), u32(id), vecI128(shares), i128(minReturn)]);
   }
   claim(user: string, id: number) {
-    return this.invoke(user, 'claim', addr(user), u32(id));
+    return this.invoke(user, 'claim', [addr(user), u32(id)]);
   }
   refund(user: string, id: number) {
-    return this.invoke(user, 'refund', addr(user), u32(id));
+    return this.invoke(user, 'refund', [addr(user), u32(id)]);
   }
   settle(user: string, id: number, openPayloadHex: string) {
-    return this.invoke(user, 'settle', u32(id), bytes(openPayloadHex));
+    return this.invoke(user, 'settle', [u32(id), bytes(openPayloadHex)]);
   }
 
   async addTrustline(user: string): Promise<TxResult> {

@@ -1,10 +1,10 @@
-// MOCK mode: the same client interface as the testnet client, backed by an in-memory
-// LMSR and the real archived Pyth fixtures. Used with ?mock=1 or before deployment.
-// Nothing here touches a network. The UI labels mock mode on every page.
+// MOCK mode: the same client interface as the testnet client, backed by an in-memory LMSR
+// and SYNTHETIC markets (made-up symbols and round prices). It uses no Pyth data at all.
+// Used with ?mock=1 or before deployment. Nothing here touches a network; the UI labels it.
 
-import { FIXTURES, gapHistory, type FixtureMeta } from './fixtures';
 import * as L from './lmsr';
 import { fromUsdc, toUsdc } from './format';
+import { weekendWindow } from './nytime';
 import {
   ContractError,
   UNIT,
@@ -18,6 +18,25 @@ import {
 const MOCK_USER = 'GDMOCKWEEKENDBELLDEMOWALLETXXXXXXXXXXXXXXXXXXXXXXXXXXXXX';
 const B_USDC = 100;
 const FEE_BPS = 100;
+const EXP = -2; // synthetic prices in cents
+
+/** Synthetic instruments: invented names, round reference prices, typical gap sizes. */
+const SYNTH = [
+  { symbol: 'DEMO-A', price: 250, sigma: 230 },
+  { symbol: 'DEMO-B', price: 600, sigma: 110 },
+  { symbol: 'DEMO-C', price: 40, sigma: 320 },
+];
+
+export const SYNTHETIC_NOTE = 'Synthetic data: invented instruments and prices, not market data.';
+
+interface SynthWeekend {
+  symbol: string;
+  refTsUs: bigint;
+  openTsUs: bigint;
+  refPrice: bigint; // cents
+  openPrice: bigint; // cents
+  gapBps: number;
+}
 
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -32,61 +51,89 @@ const fakeHash = (r: () => number) =>
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
-function stdev(xs: number[]): number {
-  if (xs.length < 2) return 150;
-  const m = xs.reduce((a, x) => a + x, 0) / xs.length;
-  return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / (xs.length - 1));
-}
-
 export class MockClient implements WeekendBellClient {
   readonly mode = 'mock' as const;
   readonly contractId = 'MOCK';
   private markets: Market[] = [];
   private positions = new Map<string, bigint[]>(); // `${id}:${user}`
-  private paid = new Map<string, bigint>();
   private settleHashes = new Map<number, string>();
+  private frozen = new Map<number, number[]>();
+  private opens = new Map<number, bigint>(); // synthetic open price, revealed at settlement
   private balances = new Map<string, bigint>();
   private trust = new Set<string>([MOCK_USER]);
   private r = rng(20261218);
 
   constructor() {
     const now = Date.now();
-    const bySymbol = new Map<string, FixtureMeta[]>();
-    for (const f of FIXTURES) bySymbol.set(f.symbol, [...(bySymbol.get(f.symbol) ?? []), f]);
-    const closeIn: Record<string, number> = { TSLA: 2.2, QQQ: 5.7, VOO: 26.4 };
+    const week = 7 * 86400_000;
+    // Weekends: [3] voided, [2] settled, [1] waiting for settlement, [0] trading now.
+    const w0 = weekendWindow(new Date(now));
+    // An instant one hour into each earlier weekend, so weekendWindow returns that weekend.
+    const past = [1, 2, 3, 4].map((k) => weekendWindow(new Date(w0.fridayClose.getTime() - k * week + 3600_000)));
+    // During a weekend the trading market is live; on weekdays it replays last weekend.
+    const windows = w0.inWeekend ? [w0, ...past] : past;
+    const tradingIsReplay = !w0.inWeekend;
     let id = 0;
-    for (const [symbol, list] of bySymbol) {
-      const sigma = Math.min(400, Math.max(60, stdev(gapHistory(symbol))));
-      const prior = L.normalPriorBps(sigma, L.DEFAULT_EDGES_BPS);
-      const picks = list.slice(-3); // settled, closed, trading
-      picks.forEach((f, k) => {
-        const phase = k === picks.length - 1 ? 'trading' : k === picks.length - 2 ? 'closed' : 'settled';
+    SYNTH.forEach((inst, n) => {
+      const prior = L.normalPriorBps(inst.sigma, L.DEFAULT_EDGES_BPS);
+      const phases = ['trading', 'closed', 'settled', ...(n === 0 ? ['voided'] : [])] as const;
+      phases.forEach((phase, k) => {
+        const w = windows[k];
+        const gap = this.normalish() * inst.sigma;
+        const refPrice = BigInt(Math.round(inst.price * (1 + (this.r() - 0.5) * 0.04) * 100));
+        const wk: SynthWeekend = {
+          symbol: inst.symbol,
+          refTsUs: BigInt(w.fridayClose.getTime()) * 1000n - 200_000n,
+          openTsUs: BigInt(w.mondayBell.getTime()) * 1000n,
+          refPrice,
+          openPrice: BigInt(Math.round(Number(refPrice) * (1 + gap / 10_000))),
+          gapBps: gap,
+        };
         const close =
-          phase === 'trading' ? now + (closeIn[symbol] ?? 3) * 3600_000 : now - (phase === 'closed' ? 20 : 300) * 60_000;
-        const m = this.blank(id++, f, prior, Math.floor(close / 1000));
+          phase === 'trading'
+            ? now + (2.2 + n * 3.5) * 3600_000
+            : phase === 'closed'
+              ? now - 20 * 60_000
+              : w.sundayCutoff.getTime();
+        const m = this.blank(id++, wk, prior, Math.floor(close / 1000), phase !== 'trading' || tradingIsReplay);
         this.markets.push(m);
-        this.seedTrades(m, f, phase === 'trading' ? 6 : 10);
+        this.opens.set(m.id, wk.openPrice);
+        this.seedTrades(m, wk, phase === 'trading' ? 6 : 10);
         if (phase === 'settled') {
-          this.applySettle(m, f.open_price);
+          this.applySettle(m, wk.openPrice);
           this.positions.set(`${m.id}:${MOCK_USER}`, m.shares.map((_, i) => (i === m.winning ? 12n * UNIT : i === m.winning + 1 ? 5n * UNIT : 0n)));
         }
+        if (phase === 'voided') {
+          m.status = 'Voided';
+          this.frozen.set(m.id, this.snapshot(m).odds);
+          const pos = m.shares.map((_, i) => (i === 6 ? 8n * UNIT : i === 7 ? 4n * UNIT : 0n));
+          this.positions.set(`${m.id}:${MOCK_USER}`, pos);
+          m.shares = m.shares.map((x, i) => x + pos[i]);
+        }
       });
-    }
+    });
     this.markets.sort((a, b) => Number(b.close_ts - a.close_ts));
   }
 
-  private blank(id: number, f: FixtureMeta, prior: number[], closeTs: number): Market {
+  /** Roughly standard normal (sum of uniforms). */
+  private normalish() {
+    let x = 0;
+    for (let i = 0; i < 6; i++) x += this.r();
+    return (x - 3) / Math.sqrt(0.5);
+  }
+
+  private blank(id: number, w: SynthWeekend, prior: number[], closeTs: number, replay: boolean): Market {
     const b = BigInt(B_USDC) * UNIT;
     const deposit = fromUsdc(L.maxLoss(B_USDC, prior.map((p) => p / 10_000))) + 1n;
     return {
       id,
-      symbol: f.symbol,
-      feed_id: f.feed_id,
+      symbol: w.symbol,
+      feed_id: 0,
       funder: 'GMOCKFUNDER',
-      ref_ts_us: BigInt(f.ref_ts_us),
-      ref_price: BigInt(f.ref_price),
-      exponent: f.exponent,
-      open_ts_us: BigInt(f.open_ts_us),
+      ref_ts_us: w.refTsUs,
+      ref_price: w.refPrice,
+      exponent: EXP,
+      open_ts_us: w.openTsUs,
       close_ts: BigInt(closeTs),
       b,
       fee_bps: FEE_BPS,
@@ -99,14 +146,17 @@ export class MockClient implements WeekendBellClient {
       status: 'Open',
       open_price: 0n,
       winning: 99,
-      replay: true,
+      replay,
+      min_publishers: 3,
+      created_at: BigInt(Math.floor(Date.now() / 1000) - 3600),
+      last_trade_ts: BigInt(Math.floor(Date.now() / 1000) - 600),
     };
   }
 
-  /** A few bot trades around a noisy view of the real gap, so markets are not flat. */
-  private seedTrades(m: Market, f: FixtureMeta, n: number) {
+  /** A few bot trades around a noisy view of the (synthetic) gap, so markets are not flat. */
+  private seedTrades(m: Market, w: SynthWeekend, n: number) {
     for (let t = 0; t < n; t++) {
-      const view = f.gap_bps * (0.3 + this.r() * 0.6) + (this.r() - 0.5) * 220;
+      const view = w.gapBps * (0.3 + this.r() * 0.6) + (this.r() - 0.5) * 220;
       const k = L.bucketForGap(view, m.edges_bps);
       const delta = Array(11).fill(0n);
       delta[k] = fromUsdc(4 + this.r() * 18);
@@ -144,10 +194,10 @@ export class MockClient implements WeekendBellClient {
     return m;
   }
 
-  private applySettle(m: Market, openPrice: number) {
-    const gap = Number(L.gapBps(BigInt(openPrice), m.ref_price));
+  private applySettle(m: Market, openPrice: bigint) {
+    const gap = Number(L.gapBps(openPrice, m.ref_price));
     m.status = 'Settled';
-    m.open_price = BigInt(openPrice);
+    m.open_price = openPrice;
     m.winning = L.bucketForGap(gap, m.edges_bps);
     this.settleHashes.set(m.id, fakeHash(this.r));
   }
@@ -196,7 +246,6 @@ export class MockClient implements WeekendBellClient {
     const key = `${id}:${user}`;
     const pos = await this.position(id, user);
     this.positions.set(key, pos.map((p, i) => p + shares[i]));
-    this.paid.set(key, (this.paid.get(key) ?? 0n) + gross);
     return this.tx(total);
   }
 
@@ -235,23 +284,28 @@ export class MockClient implements WeekendBellClient {
     const m = this.get(id);
     if (m.status !== 'Voided') throw new ContractError(16, 'Not voided.');
     const key = `${id}:${user}`;
-    const amount = this.paid.get(key) ?? 0n;
+    const pos = await this.position(id, user);
+    const p = this.frozen.get(id) ?? [];
+    const amount = BigInt(Math.floor(pos.reduce((a, s, i) => a + Number(s) * (p[i] ?? 0), 0)));
     if (amount === 0n) throw new ContractError(12, 'Nothing to refund.');
-    this.paid.delete(key);
     this.positions.delete(key);
+    m.shares = m.shares.map((s, i) => s - pos[i]);
     this.balances.set(user, (this.balances.get(user) ?? 0n) + amount);
     return this.tx(amount);
   }
 
-  async settle(_user: string, id: number, openPayloadHex: string) {
+  async settle(_user: string, id: number, _openPayloadHex: string) {
     await sleep(900);
     const m = this.get(id);
     if (m.status === 'Settled') throw new ContractError(10, 'Already settled.');
     if (Date.now() < Number(m.close_ts) * 1000) throw new ContractError(11, 'Too early.');
-    const f = FIXTURES.find((x) => x.symbol === m.symbol && BigInt(x.open_ts_us) === m.open_ts_us);
-    if (!f || !openPayloadHex) throw new ContractError(5, 'Wrong timestamp.');
-    this.applySettle(m, f.open_price);
+    // Simulated: the synthetic open was drawn when the market was created.
+    this.applySettle(m, this.opens.get(id)!);
     return { hash: this.settleHashes.get(id)!, value: m.winning };
+  }
+
+  async voidPrices(id: number) {
+    return this.frozen.get(id) ?? null;
   }
 
   async oracle(symbol: string): Promise<OracleView> {

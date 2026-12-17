@@ -1,0 +1,18 @@
+[package]
+name = "wb_mock_verifier"
+version = "0.1.0"
+edition = "2021"
+description = "Drop-in stand-in for the Pyth Lazer Stellar verifier, trusting one configurable secp256k1 signer (demo synthetic mode and tests)"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+hex = "0.4"
+wb_pyth_sign = { path = "../pyth-sign" }

@@ -15,7 +15,7 @@ Explorer: `https://stellar.expert/explorer/testnet/tx/<hash>`. All on Stellar **
 | test USDC (SAC), verifier, accounts | unchanged, see the v1 table below |
 
 ### v2 replay: market 0, TSLA weekend of Mon 14 Dec 2026 (`replay=true`, funder `wb-funder` with admin co-auth)
-Reference Fri 11 Dec 15:59:59.800 ET $349.15 -> open Mon 14 Dec 09:30:00.000 ET $357.25 (+232 bps, bucket 7).
+Reference Fri 11 Dec 15:59:59.800 ET -> open Mon 14 Dec 09:30:00.000 ET (winning bucket 7).
 
 | Step | tx |
 |---|---|
@@ -36,6 +36,25 @@ Reference Fri 11 Dec 15:59:59.800 ET $349.15 -> open Mon 14 Dec 09:30:00.000 ET 
 - The real schedule passes the live time rules: on the 200 ms grid, close <= open, open - ref <= 4 days.
 - The past dates can only be simulated as `replay=true`, with close = now + 10 min.
 - The `create_market` simulation passed for TSLA, QQQ and VOO, using references fetched live from Pyth and checked by the real verifier.
+
+### faucet: `wb_faucet` (17 Dec 2026)
+Test-USDC faucet for the hosted web app. The recipient signs `drip` with their own wallet, so the web app holds no keys.
+- **Payout:** 1,000 USDC per drip, once per address per 24 h.
+- **Contract:** `CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM`
+- **Admin:** `wb-admin`
+- **Token:** `CD4KG7GW5FOMMHOLHCO5XQ7FLAXQ36EPYHQXKS23HG5CTHPOGXLW4LSS`
+- **Wasm:** `contracts/faucet/dist/wb_faucet.wasm`, sha256 `0d1c0c61f16d92a85dc01f51be2eed6aa91b86aa5d81e49c1a71e9fba8ff584a`
+
+| Step | tx |
+|---|---|
+| upload wasm | `9f8e86a8b2cb81457b87df9afad19eb5f21f78e7b8801c66b0be31626c35be1f` |
+| deploy (admin = wb-admin) | `7d1b797e4816c539defdc9c76d03a2764517193a0d79a277c0a77bd8e670e9e0` |
+| pre-fund: mint 10,000,000 USDC to the faucet | `f5727512173a668d1a9ca5efe3ed75b4b2318a30c378886a8a6e787c9c954f48` |
+| fresh account `wb-ftest` (`GA2YL5XX6ENF3GRWC3TYQ2UBP5SH4DTTHE7SLDN5HYUWVX4GK356CWIY`) USDC trustline | `6d7b0d9bbfc52e7ed9ff914550bf6ab6590af6529f6f547d5d9b188f440d10d7` |
+| `drip` to wb-ftest, 1,000 USDC received | `39535c64ed31ee70a7590a93c21529edff78dadff46a74734406404eab47c201` |
+| second `drip` straight away | rejected: #2 TooSoon |
+
+The faucet's balance afterwards was 9,999,000 USDC. `next_drip(wb-ftest)` = 1797633359, which is 24 h after the drip.
 
 ## Superseded: contract v1 (17 Dec 2026)
 v1 contract `CBC6DCBAFZUTG22AARCABYXBSJ6KBS6RW52J55BHM2DVHLT43BS4XKCF` (wasm `66d198d1...da5a`) was replaced by v2 after the security review.
@@ -59,7 +78,7 @@ Funding: funder 100,000 USDC (`bc019e3710420c2190d952ed4a855266ba184eef1dc4c385b
 (`c898d76c…`, `3cabb269…`, `c0adfd63…`), faucet test to alice 1,000 (`6f649b0667440c909ab691090f88afee38f5985cabfa1c2085ce20f2dd3e7d5e`).
 
 ### v1 replay: market 0, TSLA weekend of Mon 14 Dec 2026 (`npm run replay -- TSLA_2026-12-14 --minutes 3`)
-Reference: Fri 11 Dec 15:59:59.800 ET, $349.15. Open: Mon 14 Dec 09:30:00.000 ET, $357.25 (gap +232 bps -> bucket 7, +1.5%..+2.5%).
+Reference: Fri 11 Dec 15:59:59.800 ET. Open: Mon 14 Dec 09:30:00.000 ET (winning bucket 7, +1.5%..+2.5%).
 Both are real Pyth Pro signed messages, checked on chain by the real Pyth verifier.
 
 | Step | tx |
@@ -80,5 +99,19 @@ Both are real Pyth Pro signed messages, checked on chain by the real Pyth verifi
 | funder withdraw 405.0658 | `7049c85623a45bf9f8105be3659b51d9335fa86c1bd8a5943c03e0bbd525a083` |
 
 ### v1 dry run: open-weekend for Fri 11 Dec (`npm run open-weekend -- --symbols TSLA,QQQ,VOO --ref-ts 2026-12-11 --dry-run`)
-The references for TSLA ($349.15), QQQ ($640.55) and VOO ($648.45) at 15:59:59.800 ET were fetched live from Pyth.
+The references for TSLA, QQQ and VOO at 15:59:59.800 ET were fetched live from Pyth.
 All three were regular-session, so the keeper did not need to step back. The `create_market` simulation passed for each symbol with the real verifier.
+
+## web client e2e (2026-12-17 22:42 UTC, contract v2, faucet contract drip)
+`cd web && npm run e2e`: the web app's StellarClient with a throwaway Keypair signer, contract `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT`, market 1 (QQQ_2026-12-14), wallet `GDOYEW7LUU2RWDOID5H547U3VKDNC462L7ZSHWYSA5JP3HC7VVFDWAXJ`.
+All balance and position assertions passed. Winning bucket 5; net result for the test wallet 20.1601415 USDC (hindsight drawing, test only).
+
+| Step | tx |
+|---|---|
+| changeTrust USDC | `7b9c034e709f43d88b0f72f3f1a5165f64b7f5878b7f27c45e2f3cbcb27ec7c2` |
+| faucet drip | `57f6c2a17fa90f3e192210007423241e15ce1b1eeff58b01abb2b7237242cd20` |
+| keeper create_market #1 | `3c05a5a4b0a20305fe27455e77a2d652ef1d3aa9f3d3926300216b171d22dbf7` |
+| buy (drawing) quote 19.5729364 | `5db2c792dc2d0e9f8db37589582c241cb7cee863828cb00565eba27422313452` |
+| sell half of bucket 5 quote 10.5251590 | `d860c23113bc961822cfa60b3edbec8ddb7c35ecdc4360a61faf96c47405d070` |
+| settle #1 with signed 09:30:00.000 open | `89230b971fbaede92b8c9721676802737271d956f5cd0897d5fd8db0d5c53eb7` |
+| claim 29.2079189 | `e3f2abdc88c609873f5427a1468a9bc56b0baf7d7e04c6db2058d288a8a29f61` |

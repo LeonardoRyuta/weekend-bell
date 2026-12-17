@@ -30,7 +30,7 @@ winning = number of edges e with e ≤ gap_bps
 
 So range k holds e_{k−1} ≤ gap < e_k. Edges are bounded to ±10000 bps (v2).
 
-**Example.** On the TSLA weekend of 14 Dec 2026 the reference was $349.15 and the signed open $357.25. That is a gap of +232 bps, so the winner is range 7 (+1.5% to +2.5%).
+**Example (the synthetic demo).** The reference is $100.00 and the signed open $102.30. That is a gap of +230 bps, so the winner is range 7 (+1.5% to +2.5%).
 
 ## LMSR pricing
 
@@ -79,11 +79,7 @@ This is the most the market maker can ever lose.
 
 ### Prior
 
-The keeper fits a normal distribution to past weekend gaps of the same symbol (from `fixtures/pyth/index.json`). It floors each range at 1% and rounds to bps summing to 10000. For example, the keeper's test output for TSLA (50 gaps, sd 228 bps) is:
-
-```
-100, 346, 948, 1169, 1556, 1715, 1565, 1181, 965, 355, 100
-```
+The keeper fits a normal distribution to past weekend gaps of the same symbol. It reads them from the operator's local Pyth archive, which is not in the repo. Without that archive, it falls back to a standard deviation of 150 bps. It floors each range at 1% and rounds to bps summing to 10000.
 
 A sharper prior makes the centre cheap and the tails expensive. The 1% floor fixes the maximum loss at about 4.605·b.
 

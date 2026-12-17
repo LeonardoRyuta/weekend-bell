@@ -12,21 +12,28 @@ flowchart TB
     API[REST API<br/>/v1/price, /v1/latest_price<br/>needs API key]
   end
   subgraph repo[This repo]
-    FX[(fixtures/pyth<br/>archived signed messages)]
+    FX[(fixtures/pyth<br/>local archive, not in git)]
+    SY[Synthetic signer<br/>test key, demo default]
     K[keeper/<br/>TypeScript CLI]
     W[web/<br/>React + Freighter]
   end
   subgraph chain[Stellar testnet]
     WB[weekend_bell]
     V[Pyth Lazer verifier<br/>CAYFT5JE…RU52]
+    MV[wb_mock_verifier<br/>synthetic mode only]
     T[USDC SAC]
+    F[wb_faucet<br/>CAKVSSSX…QJEM]
     X[SEP-40 consumers]
   end
   API -->|signed leEcdsa bytes| K
-  FX -->|replay / demo| K
+  FX -->|operator replays| K
+  SY -->|npm run demo without a key| K
   K -->|create_market, settle,<br/>set_feed, bots| WB
   W -->|buy, sell, claim, refund<br/>simulate: quote_buy, odds, position| WB
   WB -->|verify_update| V
+  WB -.->|verify_update, synthetic deployments| MV
+  W -->|drip| F
+  F -->|transfer| T
   WB -->|transfer| T
   X -->|lastprice| WB
 ```
@@ -41,8 +48,12 @@ flowchart TB
 | `oracle.rs` | Cross-contract call to the verifier (`try_invoke_contract`), then field checks |
 | `storage.rs` | Instance (admin, token, verifier, count), persistent markets, positions, feed registry and latest market per symbol, with TTL extension |
 | `events.rs`, `errors.rs` | Events `("wb", name, id)` and error codes 1–18 |
-| `src/test/` | Unit, property, settlement (all 138 archived real opens), review regressions and a budget test, against a mock verifier that does the same secp256k1 recovery as the real one |
+| `src/test/` | Unit, property, settlement, review regressions and a budget test. On a fresh clone they run on synthetic signed payloads (`contracts/pyth-sign`). When the private local archive `fixtures/pyth/` exists, they also settle every archived real open. |
 
+- **Other contracts in `contracts/`:**
+  - `mock-verifier` (`wb_mock_verifier`): a stand-in for Pyth's verifier with the same envelope, the same hash and the same recovery. It trusts one test key and is used only for synthetic deployments.
+  - `faucet` (`wb_faucet`): drips 1,000 test USDC per address per 24 h. The recipient signs.
+  - `pyth-sign`: a host-side signer for tests.
 - The full v2 interface is in [`contracts/weekend-bell/INTERFACE.md`](../contracts/weekend-bell/INTERFACE.md).
 - The prebuilt Wasm (`dist/weekend_bell.wasm`, 38,872 bytes) has its sha256 in `dist/weekend_bell.wasm.sha256`. The demo checks it before deploying.
 
@@ -68,7 +79,7 @@ flowchart TB
 
 A TypeScript CLI on `@stellar/stellar-sdk`. Each command reads, simulates, signs and sends transactions and waits for the result.
 
-- `demo`: the fresh-clone judge path. It uses throwaway keys and needs no Stellar CLI.
+- `demo`: the fresh-clone judge path. It uses throwaway keys and needs no Stellar CLI. With `PYTH_API_KEY` it uses real Pyth data and Pyth's verifier; without one it uses the synthetic oracle.
 - `deploy`: creates the test USDC and deploys the contract.
 - `open-weekend`: computes the New York schedule (holidays, early closes) and fetches the Friday reference. It walks back 200 ms at a time if that message is not regular-session.
 - `settle`: uses the archived open message or fetches it.
@@ -92,7 +103,9 @@ Vite + React + TypeScript, `@stellar/stellar-sdk` and `@stellar/freighter-api`.
   - **How it works.**
 - **Reads:** reads are contract simulations. The settle transaction link comes from RPC `getEvents`. There is no off-chain indexer.
 - **Quotes:** a trade is planned locally with the same LMSR maths, then quoted exactly by `quote_buy`. It is submitted with a 1% slippage guard (`max_cost` / `min_return`).
-- **Client choice:** `src/lib/client.ts` picks the testnet client if `public/deployments.json` exists. Otherwise it picks the mock client, which can also be forced with `?mock=1`. The mock client is in-memory, labelled on every page, and never touches the network.
+- **Client choice:** `src/lib/client.ts` picks the testnet client for `public/deployments.json`, or for `public/deployments.demo.json` with `?deployment=demo` (your own `npm run demo` deployment). `?mock=1`, or a missing deployment, selects the mock client: synthetic instruments and prices, in-memory, labelled on every page, never touching the network.
+- **Faucet:** *Get test USDC* walks through friendbot XLM, the USDC trustline, then `drip` on the faucet contract.
+- **Attribution:** Pyth attribution is shown wherever Pyth-verified prices appear (`PythCredit`).
 
 ## Data flow for one weekend
 

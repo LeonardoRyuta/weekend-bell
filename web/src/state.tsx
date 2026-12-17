@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { TxResult, WeekendBellClient } from './lib/types';
+import type { DeploymentName } from './lib/client';
 
 export interface Toast {
   id: number;
@@ -11,6 +12,8 @@ export interface Toast {
 interface AppState {
   client: WeekendBellClient;
   mockReason: string | null;
+  deployment: DeploymentName;
+  demoAvailable: boolean;
   address: string | null;
   balance: bigint | null;
   connecting: boolean;
@@ -36,7 +39,19 @@ export function useApp(): AppState {
 
 let toastId = 0;
 
-export function AppProvider({ client, mockReason, children }: { client: WeekendBellClient; mockReason: string | null; children: ReactNode }) {
+export function AppProvider({
+  client,
+  mockReason,
+  deployment,
+  demoAvailable,
+  children,
+}: {
+  client: WeekendBellClient;
+  mockReason: string | null;
+  deployment: DeploymentName;
+  demoAvailable: boolean;
+  children: ReactNode;
+}) {
   const [address, setAddress] = useState<string | null>(null);
   const [balance, setBalance] = useState<bigint | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -95,8 +110,8 @@ export function AppProvider({ client, mockReason, children }: { client: WeekendB
   );
 
   const value = useMemo<AppState>(
-    () => ({ client, mockReason, address, balance, connecting, connect, refreshWallet, version, bump, toasts, notify, dismiss, run }),
-    [client, mockReason, address, balance, connecting, connect, refreshWallet, version, bump, toasts, notify, dismiss, run],
+    () => ({ client, mockReason, deployment, demoAvailable, address, balance, connecting, connect, refreshWallet, version, bump, toasts, notify, dismiss, run }),
+    [client, mockReason, deployment, demoAvailable, address, balance, connecting, connect, refreshWallet, version, bump, toasts, notify, dismiss, run],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -2110,12 +2110,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "wb_faucet"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
+name = "wb_mock_verifier"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "soroban-sdk",
+ "wb_pyth_sign",
+]
+
+[[package]]
+name = "wb_pyth_sign"
+version = "0.1.0"
+dependencies = [
+ "k256",
+ "sha3",
+]
+
+[[package]]
 name = "weekend_bell"
 version = "0.1.0"
 dependencies = [
  "hex",
  "serde_json",
  "soroban-sdk",
+ "wb_pyth_sign",
 ]
 
 [[package]]

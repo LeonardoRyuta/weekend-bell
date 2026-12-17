@@ -172,7 +172,7 @@ fn create_market_checks_reference() {
 fn payload_checks() {
     let env = Env::default();
     let base = "75d3c793002a6ce09862060003019b05000004\
-                00c81e210200000000\
+                00005a620200000000\
                 04fbff\
                 090000\
                 05e030000000000000";
@@ -186,13 +186,13 @@ fn payload_checks() {
         )
     };
     let ok = check(base).unwrap();
-    assert_eq!((ok.price, ok.exponent), (35_725_000, -5));
+    assert_eq!((ok.price, ok.exponent), (40_000_000, -5));
     assert_eq!(
         check(&base.replacen("0003019b", "0001019b", 1)),
         Err(Error::WrongChannel)
     );
     assert_eq!(
-        check(&base.replace("00c81e210200000000", "000000000000000000")),
+        check(&base.replace("00005a620200000000", "000000000000000000")),
         Err(Error::BadPayload)
     );
     assert_eq!(
@@ -209,7 +209,7 @@ fn payload_checks() {
     );
     // Negative price.
     assert_eq!(
-        check(&base.replace("00c81e210200000000", "00ffffffffffffffff")),
+        check(&base.replace("00005a620200000000", "00ffffffffffffffff")),
         Err(Error::BadPayload)
     );
     assert_eq!(check(&base[..base.len() - 2]), Err(Error::BadPayload));
@@ -248,8 +248,8 @@ fn exponent_change_is_normalised() {
         Some((-100, 990_000_000))
     );
     assert_eq!(
-        crate::gap_and_open(35_725_000, -5, 35_725_000, -5),
-        Some((0, 35_725_000))
+        crate::gap_and_open(40_000_000, -5, 40_000_000, -5),
+        Some((0, 40_000_000))
     );
     // Overflow is reported, not panicking.
     assert_eq!(crate::gap_and_open(i64::MAX, 0, i64::MAX, -18), None);

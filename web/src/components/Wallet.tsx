@@ -101,7 +101,11 @@ function FaucetDialog({ onClose }: { onClose: () => void }) {
         <li>
           <div>
             <strong>Receive 1,000 test USDC.</strong>{' '}
-            {client.faucet ? 'The faucet sends it straight to this wallet.' : 'The faucet runs from the keeper. Run this in the repo:'}
+            {client.deployments?.faucet
+              ? 'Freighter signs a claim from the faucet contract. It gives 1,000 once every 24 hours per wallet.'
+              : client.faucet
+                ? 'The faucet sends it straight to this wallet.'
+                : 'The faucet runs from the keeper. Run this in the repo:'}
           </div>
           {client.faucet ? (
             <button

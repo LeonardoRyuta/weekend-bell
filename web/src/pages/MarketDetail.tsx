@@ -4,6 +4,7 @@ import { BeliefSliders, DrawCanvas } from '../components/DrawCanvas';
 import { Ladder } from '../components/Ladder';
 import { PositionPanel } from '../components/PositionPanel';
 import { OracleView } from '../components/OracleView';
+import { PythCredit } from '../components/PythCredit';
 import { SettlementPanel } from '../components/SettlementPanel';
 import { planBundle, planDrawTrade, maxCostFor, type TradePlan } from '../lib/draw';
 import { DOWN_GROUP, FLAT_GROUP, UP_GROUP } from '../lib/lmsr';
@@ -169,8 +170,9 @@ export function MarketDetailPage({ id }: { id: number }) {
               Where will {m.symbol} open on {nyStamp(openDate(m)).replace(' ET', '')}:00.000 ET?
             </p>
             <p className="muted small">
-              Reference: Pyth price after the close of {weekendLabel(m)}.{' '}
-              {replay && <em className="chip chip-replay">Replay of an archived weekend</em>}
+              Reference: {client.mode === 'mock' ? 'synthetic price' : 'Pyth price'} after the close of {weekendLabel(m)}.{' '}
+              {replay && <em className="chip chip-replay">{client.mode === 'mock' ? 'Replay' : 'Replay of an archived weekend'}</em>}
+              {client.mode === 'mock' && <em className="chip chip-synth">Synthetic data</em>}
               <span className={`chip chip-${phase?.toLowerCase()}`}>{phase === 'Trading' ? 'Trading' : phase}</span>
             </p>
           </div>
@@ -208,6 +210,7 @@ export function MarketDetailPage({ id }: { id: number }) {
             <dd>{usd(toUsdc(m.deposit), 0)}</dd>
           </div>
         </dl>
+        <PythCredit what="Friday close and verified Monday open" />
       </header>
 
       {phase === 'Trading' ? (
@@ -325,7 +328,11 @@ export function MarketDetailPage({ id }: { id: number }) {
         ) : (
           'the mock client'
         )}
-        . Pyth feed {m.feed_id}. Liquidity b = {usd(toUsdc(m.b), 0)}. Pool holds {usd(toUsdc(m.collateral))}.
+        . Pyth feed {m.feed_id}
+        {m.min_publishers ? `, settles only on a price from at least ${m.min_publishers} publishers` : ''}. Liquidity b ={' '}
+        {usd(toUsdc(m.b), 0)}. Pool holds {usd(toUsdc(m.collateral))}.
+        {m.created_at ? ` Created ${nyStamp(new Date(Number(m.created_at) * 1000), false)}.` : ''}
+        {m.last_trade_ts && m.last_trade_ts > 0n ? ` Last trade ${nyStamp(new Date(Number(m.last_trade_ts) * 1000), false)}.` : ''}
       </p>
     </div>
   );

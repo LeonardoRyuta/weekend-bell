@@ -159,3 +159,15 @@ export function liveTimeProblems(refTsUs: bigint, openTsUs: bigint, closeTs: big
   if (closeTs > nowS + 30n * 86_400n) p.push("close more than 30 days ahead");
   return p;
 }
+
+/** The most recent gap of >= 3 calendar days (a weekend or holiday weekend) whose Monday open is in the past. */
+export function lastCompletedWeekend(nowMs = Date.now()): WeekendSchedule {
+  let d = nyDate(nowMs);
+  for (let i = 0; i < 30; i++, d = addDays(d, -1)) {
+    if (!isTradingDay(d)) continue;
+    const s = scheduleFromRefDate(d);
+    const gapDays = (Date.parse(s.openDate) - Date.parse(d)) / 86_400_000;
+    if (gapDays >= 3 && Number(s.openTsUs / 1000n) + 60_000 <= nowMs) return s;
+  }
+  throw new Error("no completed weekend in the last 30 days");
+}

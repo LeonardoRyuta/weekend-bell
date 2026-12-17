@@ -1,7 +1,8 @@
 // End-to-end test of the web client against Stellar testnet.
 // Drives the SAME StellarClient the app uses, with a throwaway Keypair signer instead of Freighter.
 //
-//   npm run e2e                       (uses ../.demo/deployment.json if present, else public/deployments.json)
+//   npm run e2e                       (public/deployments.json)
+//   E2E_DEPLOYMENT=demo npm run e2e   (public/deployments.demo.json, written by the keeper's `npm run demo`)
 //   E2E_FIXTURE=TSLA_2026-12-14 npm run e2e
 //   E2E_MARKET=<id> npm run e2e       (reuse an Open replay market instead of asking the keeper for one)
 //
@@ -20,7 +21,7 @@ import type { Deployments, Market } from '../src/lib/types';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const keeperDir = `${root}keeper`;
-const demoFile = `${root}.demo/deployment.json`;
+const demoFile = `${root}web/public/deployments.demo.json`;
 const webFile = `${root}web/public/deployments.json`;
 const logFile = `${root}docs/TESTNET_LOG.md`;
 
@@ -51,7 +52,8 @@ function keeper(args: string[], env: NodeJS.ProcessEnv): string {
 }
 
 async function main() {
-  const usingDemo = existsSync(demoFile);
+  const usingDemo = process.env.E2E_DEPLOYMENT === 'demo';
+  if (usingDemo && !existsSync(demoFile)) throw new Error('E2E_DEPLOYMENT=demo but web/public/deployments.demo.json is missing');
   const depFile = usingDemo ? demoFile : webFile;
   const dep = JSON.parse(readFileSync(depFile, 'utf8')) as Deployments;
   const keeperEnv: NodeJS.ProcessEnv = usingDemo ? { WB_DEPLOYMENTS_FILE: demoFile } : {};
@@ -74,13 +76,20 @@ async function main() {
   assert(await client.hasTrustline(user), 'trustline exists');
   assertEq((await client.balance(user))!, 0n, 'balance after trustline');
 
-  // 3. Test USDC from the keeper faucet (needs the admin identity).
-  console.log('3. faucet 200 USDC via keeper');
-  const fout = keeper(['faucet', '--', user, '--amount', '200'], keeperEnv);
-  const fhash = /[0-9a-f]{64}/.exec(fout)?.[0];
-  if (fhash) record('keeper faucet 200 USDC', fhash);
+  // 3. Test USDC: the faucet contract through the client (drip, signed by the wallet) when
+  //    deployed, otherwise the keeper faucet (needs the admin identity).
+  const funding = dep.faucet ? 1_000n : 200n;
+  if (client.faucet && dep.faucet) {
+    console.log('3. faucet contract drip');
+    record('faucet drip', (await client.faucet(user)).hash);
+  } else {
+    console.log('3. faucet 200 USDC via keeper');
+    const fout = keeper(['faucet', '--', user, '--amount', '200'], keeperEnv);
+    const fhash = /[0-9a-f]{64}/.exec(fout)?.[0];
+    if (fhash) record('keeper faucet 200 USDC', fhash);
+  }
   let balance = (await client.balance(user))!;
-  assertEq(balance, 200n * 10_000_000n, 'balance after faucet');
+  assertEq(balance, funding * 10_000_000n, 'balance after faucet');
 
   // 4. A replay market that settles on the archived signed open.
   console.log(`4. market for ${fixtureName}`);
@@ -98,6 +107,9 @@ async function main() {
   const market: Market = snap.market;
   assert(market.status === 'Open' && Number(market.close_ts) * 1000 > Date.now() + 30_000, `market ${id} is open for at least 30 s`);
   assert(BigInt(fixture.meta.open_ts_us) === market.open_ts_us, 'fixture open timestamp matches the market');
+  if (market.replay !== undefined) assert(market.replay === true, 'contract flags the market as a replay (v2)');
+  const oracle = await client.oracle(market.symbol);
+  if (market.replay) assert(oracle.decimals === 7, `oracle decimals() = 7; lastprice ${oracle.price === null ? 'None (replays never feed it)' : oracle.price}`);
   const expected = bucketForGap(Number(gapBps(BigInt(fixture.meta.open_price), market.ref_price)), market.edges_bps);
 
   // 5. Buy from a drawing. Test-only hindsight: the drawing leans on the bucket the archived
@@ -174,11 +186,11 @@ async function main() {
   assert(settleHash, `settle tx found from events: ${settleHash}`);
 
   // 9. Log.
-  const net = balance + win - 200n * 10_000_000n;
+  const net = balance + win - funding * 10_000_000n;
   const lines = [
     '',
     `## web client e2e (${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC)`,
-    `\`cd web && npm run e2e\`: the web app's StellarClient with a throwaway Keypair signer, contract \`${dep.contractId}\`${usingDemo ? ' (demo deployment)' : ''}, market ${id} (${fixtureName}), wallet \`${user}\`.`,
+    `\`cd web && npm run e2e\`${usingDemo ? ' (E2E_DEPLOYMENT=demo)' : ''}: the web app's StellarClient with a throwaway Keypair signer, contract \`${dep.contractId}\`${usingDemo ? ' (demo deployment)' : ''}, market ${id} (${fixtureName}), wallet \`${user}\`.`,
     `All balance and position assertions passed. Winning bucket ${expected}; net result for the test wallet ${usdc(net)} USDC (hindsight drawing, test only).`,
     '',
     '| Step | tx |',

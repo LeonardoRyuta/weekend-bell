@@ -1,4 +1,5 @@
 import { txUrl, contractUrl } from '../lib/format';
+import { PythCredit } from '../components/PythCredit';
 
 const ORACLE_TX = '8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e';
 const PYTH_TESTNET = 'CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52';
@@ -127,8 +128,8 @@ export function AboutPage() {
         <div className="proofcard">
           <p>
             Test on Stellar testnet: Pyth&rsquo;s verifier accepted TSLA&rsquo;s signed price for Monday 14 December 2026,
-            09:30:00.000 ET. It read <strong>$357.25</strong>; the official exchange open was <strong>$357.10</strong>. Changing a
-            single byte of the message made the verifier refuse it.
+            09:30:00.000 ET, in the transaction below, and anyone can inspect it on chain. Changing a single byte of the message
+            made the verifier refuse it.
           </p>
           <ul className="proof">
             <li>
@@ -142,6 +143,7 @@ export function AboutPage() {
               </a>
             </li>
           </ul>
+          <PythCredit what="Signed prices" real />
         </div>
       </section>
 
@@ -158,8 +160,9 @@ export function AboutPage() {
         <ul>
           <li>This runs on Stellar testnet only. The dollars are a test USDC token with no value.</li>
           <li>
-            Demo &ldquo;replay&rdquo; markets reuse past weekends. They settle on real signed Pyth messages archived in the repo,
-            so trading on them happens after the real open is already known.
+            Demo &ldquo;replay&rdquo; markets reuse past weekends. The keeper settles them with the real signed Pyth message for
+            that past open, so trading on them happens after the real open is already known. Pyth data is not stored in the
+            repo.
           </li>
           <li>
             Pyth&rsquo;s price at 09:30:00.000 is close to, but not the same as, the exchange&rsquo;s official opening auction
@@ -167,8 +170,8 @@ export function AboutPage() {
           </li>
           <li>Markets on stock prices raise regulatory questions. This is a hackathon prototype, not an offer to trade.</li>
           <li>
-            When the app shows &ldquo;Mock mode&rdquo;, nothing touches the network: markets and trades are simulated in your
-            browser with the same maths.
+            When the app shows &ldquo;Mock mode&rdquo;, nothing touches the network and the data is synthetic: DEMO-A, DEMO-B and
+            DEMO-C are invented instruments with made-up prices, traded with the same maths.
           </li>
         </ul>
       </section>

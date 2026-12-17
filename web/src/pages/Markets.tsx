@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp, useNow } from '../state';
 import { WeekendClock } from '../components/WeekendClock';
 import { OddsSpark } from '../components/OddsSpark';
+import { PythCredit } from '../components/PythCredit';
 import {
   closeDate,
   countdown,
@@ -55,6 +56,7 @@ export function MarketsPage() {
         <p className="notice">No markets exist on this contract yet. The keeper opens them with <code>npm run open-weekend</code> or <code>npm run replay</code>.</p>
       )}
 
+      {markets && markets.length > 0 && <PythCredit what="Friday closes and Monday opens" />}
       {markets &&
         GROUPS.map((g) => {
           const list = markets
@@ -80,7 +82,7 @@ export function MarketsPage() {
                     <span>Timing (New York)</span>
                   </div>
                   {list.map((s) => (
-                    <MarketRow key={s.market.id} s={s} now={now} phase={g.phase} />
+                    <MarketRow key={s.market.id} s={s} now={now} phase={g.phase} synthetic={client.mode === 'mock'} />
                   ))}
                 </div>
               )}
@@ -91,7 +93,7 @@ export function MarketsPage() {
   );
 }
 
-function MarketRow({ s, now, phase }: { s: MarketSnapshot; now: number; phase: Phase }) {
+function MarketRow({ s, now, phase, synthetic }: { s: MarketSnapshot; now: number; phase: Phase; synthetic: boolean }) {
   const m = s.market;
   const ref = refUsd(m);
   const shown = phase === 'Settled' ? openUsd(m) : s.impliedOpen;
@@ -107,6 +109,7 @@ function MarketRow({ s, now, phase }: { s: MarketSnapshot; now: number; phase: P
         <span className="muted small">
           After the close of {weekendLabel(m)}
           {replay && <em className="chip chip-replay">replay</em>}
+          {synthetic && <em className="chip chip-synth">synthetic</em>}
         </span>
       </span>
       <span className="row-num" data-label="Friday close">

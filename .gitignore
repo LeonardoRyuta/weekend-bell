@@ -7,6 +7,18 @@ dist/
 .stellar/
 # prebuilt contract wasm is committed for `npm run demo`
 !contracts/weekend-bell/dist/
+!contracts/faucet/dist/
+!contracts/mock-verifier/dist/
 # demo output (ephemeral testnet keys + deployment)
 .demo/
 web/public/deployments.demo.json
+
+# Pyth Pro signed data must not be redistributed (Douro Labs DaaS terms s1.4, s2.7): local only
+fixtures/pyth/
+
+# Soroban test snapshots can embed signed Pyth messages from local fixtures (Pyth terms: no redistribution)
+**/test_snapshots/
+
+# Raw third-party price downloads (Yahoo/Hyperliquid): regenerate with backtest/fetch.py
+backtest/y_*.json
+backtest/hl_*.json

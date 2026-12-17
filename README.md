@@ -4,8 +4,6 @@
 
 Status: working MVP on **Stellar testnet** for *Stellar Hacks: Full Orbit*. Test USDC only. Nothing here is live money. See [What's real vs mocked](#whats-real-vs-mocked).
 
-![Draw your prediction](docs/screenshots/draw-and-buy.jpg)
-
 ---
 
 ## The problem
@@ -63,9 +61,9 @@ Pyth Pro's `fixed_rate@200ms` channel signs a message on every 200 ms mark. `set
 - at least 3 publishers
 - price > 0
 
-The 09:29:59.800 message is still flagged pre-market and is rejected, so only one price can settle a market. No challenge window is needed, and anyone can call `settle`. Details and a byte-level walk-through: [docs/ORACLE.md](docs/ORACLE.md).
+The 09:29:59.800 message is still flagged pre-market and is rejected, so only one price can settle a market. No challenge window is needed, and anyone can call `settle`. Details and a byte-level walk-through (on a synthetic test vector, see [Pyth data](#pyth-data-what-is-and-isnt-in-this-repo)): [docs/ORACLE.md](docs/ORACLE.md).
 
-The oracle path was proven on testnet before any contract code existed. Tx [`8018b904…1421e`](https://stellar.expert/explorer/testnet/tx/8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e) passed Pyth's signed TSLA message for Mon 14 Dec 2026 09:30:00.000 ET to the testnet verifier, which returned **$357.25**. The official exchange open was $357.10, a 0.04% difference.
+The oracle path was proven on testnet before any contract code existed. Tx [`8018b904…1421e`](https://stellar.expert/explorer/testnet/tx/8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e) passed Pyth's signed TSLA message for Mon 14 Dec 2026 09:30:00.000 ET to Pyth's testnet verifier, and verification succeeded. It returned $357.25, against an official exchange open of $357.10.
 
 ### Weekend mark (SEP-40)
 
@@ -89,20 +87,25 @@ flowchart LR
   subgraph offchain[Off chain]
     PY[Pyth Pro API<br/>signed leEcdsa messages]
     K[Keeper<br/>TypeScript CLI]
-    FX[(fixtures/pyth<br/>archived signed messages)]
+    SY[Synthetic signer<br/>local test key, demo default]
     W[Web app<br/>Vite + React + Freighter]
   end
   subgraph stellar[Stellar testnet]
     WB[weekend_bell<br/>Soroban contract]
     V[Pyth Lazer verifier<br/>CAYFT5JE…RU52]
+    MV[wb_mock_verifier<br/>synthetic deployments only]
     T[Test USDC<br/>Stellar Asset Contract]
+    F[wb_faucet<br/>CAKVSSSX…QJEM]
     C[Any SEP-40 consumer]
   end
   PY -- Friday 15:59:59.800 and<br/>Monday 09:30:00.000 messages --> K
-  FX -- replay / demo --> K
+  SY -- npm run demo without a key --> K
   K -- create_market / settle --> WB
   W -- buy / sell / claim<br/>quote_buy / odds --> WB
   WB -- verify_update(bytes) --> V
+  WB -. synthetic mode .-> MV
+  W -- drip --> F
+  F -- transfer --> T
   WB -- transfer --> T
   C -- lastprice(symbol) --> WB
 ```
@@ -122,6 +125,7 @@ Explorer links go to [stellar.expert](https://stellar.expert/explorer/testnet). 
 | Wasm upload tx | [`133d29b8…922ea`](https://stellar.expert/explorer/testnet/tx/133d29b8d255bb9ec1792d2bae5f6be8a25b94159b9ba75495aa25bba58922ea) |
 | Contract deploy tx | [`5153006e…6e767`](https://stellar.expert/explorer/testnet/tx/5153006ebb50a004602cc2a403f0d62de10e1b85b7f91035a137b5acbdc6e767) |
 | Test USDC (SAC, classic `USDC`) | [`CD4KG7GW5FOMMHOLHCO5XQ7FLAXQ36EPYHQXKS23HG5CTHPOGXLW4LSS`](https://stellar.expert/explorer/testnet/contract/CD4KG7GW5FOMMHOLHCO5XQ7FLAXQ36EPYHQXKS23HG5CTHPOGXLW4LSS) |
+| Test-USDC faucet (`wb_faucet`, 1,000 USDC per address per 24 h) | [`CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM`](https://stellar.expert/explorer/testnet/contract/CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM) |
 | Pyth Lazer verifier (Pyth's, not ours) | [`CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52`](https://stellar.expert/explorer/testnet/contract/CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52) |
 | Admin / USDC issuer | `GBM42LKQIZN2TOWOM2C4FBU62GKDJAWIKMLOYQ6HVVMPUNUED6HYXFBU` |
 | Funder | `GBUCEY7DNA6JPX2DAPU44WB525UOERM2DE4C5FQ4QE3NOMZVYSPFOXJD` |
@@ -130,17 +134,32 @@ Explorer links go to [stellar.expert](https://stellar.expert/explorer/testnet). 
 
 | What | Tx |
 |---|---|
-| Oracle proof: Pyth verifier accepts the signed TSLA open of Mon 14 Dec, 09:30:00.000 ET ($357.25) | [`8018b904…1421e`](https://stellar.expert/explorer/testnet/tx/8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e) |
-| v2 replay, TSLA weekend of 14 Dec: `create_market` | TODO: from TESTNET_LOG v2 section |
-| v2 replay: `settle` with the signed 09:30:00.000 open | TODO |
-| v2 replay: winner `claim` | TODO |
+| Oracle proof: Pyth's verifier accepts the signed TSLA open of Mon 14 Dec, 09:30:00.000 ET | [`8018b904…1421e`](https://stellar.expert/explorer/testnet/tx/8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e) |
+| v2 `set_feed` TSLA→1435 / QQQ→1363 / VOO→1472 | [`21926361…89aec`](https://stellar.expert/explorer/testnet/tx/21926361e51a7bb7b30a123e6c685e020900f2f6a359123d8c3c1e4c77889aec) / [`da22231a…dc76b`](https://stellar.expert/explorer/testnet/tx/da22231a6e80e0b17bcfe4264c2eb0fdb064acafa7854a527a806ede54cdc76b) / [`2ec96aaa…181e7`](https://stellar.expert/explorer/testnet/tx/2ec96aaad78ce73e2cc3ddcdb0fa508bb3bf0bf81613ba115e691103e04181e7) |
+| v2 replay, TSLA weekend of 14 Dec: `create_market` (admin + funder auth, `replay=true`) | [`5bb72764…ecf21`](https://stellar.expert/explorer/testnet/tx/5bb727649a3b537fc5a45427f902b674e73f32e4cc5e25a0ec8a9205802ecf21) |
+| v2 replay: pre-market 09:29:59.800 message | rejected in simulation, #5 WrongTimestamp |
+| v2 replay: **`settle`** with Pyth's signed 09:30:00.000 open, through Pyth's verifier (winning range 7) | [`3ce19d67…4ab4c`](https://stellar.expert/explorer/testnet/tx/3ce19d67adda8a5c0093fd7c6e64ee5379602033e7ab80421f2d631d3894ab4c) |
+| v2 replay: `claim` 20.0000 (labelled demo hindsight trade) | [`9345ff57…8d2d6`](https://stellar.expert/explorer/testnet/tx/9345ff57ed73718e50b9710197110716e49c99889dad92742dccf0556678d2d6) |
+| v2 replay: funder `withdraw_funder` 456.7086 | [`6f402c14…eb139`](https://stellar.expert/explorer/testnet/tx/6f402c14b7b909e028a7c453c52b99d5a5789107e87b67ac291d74a2f8beb139) |
 | v2 smoke (throwaway contract `CDWQQU2L…R37Z`): `settle` with the real open, bucket 7 | [`06427cad…5a633`](https://stellar.expert/explorer/testnet/tx/06427cad09a61fb848d3786fedb93ac0cd41eceb8bddf9f228e0e1ddbd25a633) |
+| Faucet `drip` to a fresh account (a second drip is rejected with #2 TooSoon) | [`39535c64…7c201`](https://stellar.expert/explorer/testnet/tx/39535c64ed31ee70a7590a93c21529edff78dadff46a74734406404eab47c201) |
 | v2 smoke: `claim` 50.0000000 | [`a7ce55c3…3faac`](https://stellar.expert/explorer/testnet/tx/a7ce55c3e0f04725476ed2068ad4eeb3f548abd3c2e09e98d6ea3938fbd3faac) |
 | v1 replay, TSLA 14 Dec: `settle` (winning range +1.5%..+2.5%) | [`ad8e33cf…b7ce9`](https://stellar.expert/explorer/testnet/tx/ad8e33cfd52fb436d9e79eb08790e4c66dc80920f4bf856ba3b1881c8bab7ce9) |
 | v1 web-client e2e, QQQ 14 Dec: `settle` | [`2d6bb2ff…b8d93d`](https://stellar.expert/explorer/testnet/tx/2d6bb2ffcd8283e8d15a9f272a869b1b20edc7d800ef252b4660f3bc8fb8d93d) |
-| **Live weekend 18 → 21 Dec** (TSLA, QQQ, VOO): `create_market` ×3, `settle` ×3 | TODO after Mon 21 Dec 14:30 UTC |
 
 The v1 contract (`CBC6DCBA…XKCF`, wasm `66d198d1…`) was replaced by v2 after the security review. Its transactions are still on chain and listed in the log.
+
+### Live weekends
+
+Real, non-replay markets. The reference is fetched from Pyth on Friday after the close, and the open on Monday at 09:30:00.000 ET. Both are submitted on chain through Pyth's verifier. These rows are filled in as the weekends happen.
+
+| Weekend | Symbol | `create_market` tx | `settle` tx | Winning range |
+|---|---|---|---|---|
+| 18 → 21 Dec 2026 | TSLA | TODO | TODO | TODO |
+| 18 → 21 Dec 2026 | QQQ | TODO | TODO | TODO |
+| 18 → 21 Dec 2026 | VOO | TODO | TODO | TODO |
+
+Prices are not listed here: they are Pyth data (see [Pyth data](#pyth-data-what-is-and-isnt-in-this-repo)). Each settle transaction shows its own verified open on chain.
 
 ---
 
@@ -152,26 +171,40 @@ The v1 contract (`CBC6DCBA…XKCF`, wasm `66d198d1…`) was replaced by v2 after
 - Internet access to Stellar testnet (`soroban-testnet.stellar.org`, `horizon-testnet.stellar.org`, `friendbot.stellar.org`).
 - Optional: [Freighter](https://www.freighter.app/) to trade in the browser.
 - Optional: Rust and Stellar CLI 30.0.1, only to rebuild the contract or run its tests.
-- **Not needed:** a Pyth API key. The demo uses signed Pyth messages archived in `fixtures/pyth/`.
+- **Not needed:** a Stellar CLI or a Pyth API key. A free Pyth Terminal trial key is optional and switches the demo to real Pyth data (below).
 
-### 1. One-command judge demo (about 2–3 minutes, no wallet, no CLI, no key)
+### 1. One-command judge demo (about 3 minutes, no wallet, no Stellar CLI)
 
 ```bash
 git clone <REPO_URL> weekend-bell   # TODO: public repo URL
 cd weekend-bell
 npm install
-npm run demo
+npm run demo                              # synthetic oracle (default, no key)
+PYTH_API_KEY=<your key> npm run demo      # real Pyth data + Pyth's real testnet verifier
 ```
 
-What it does, printing a stellar.expert link for every transaction:
+**Two oracle modes:**
+- **Live Pyth (with your own key).** Get a free trial key from Pyth Terminal at app.pyth.com: no card needed, valid 7 days.
+  - The demo picks the most recent completed weekend for TSLA.
+  - It fetches the signed Friday-close reference and the signed Monday 09:30:00.000 ET open from Pyth with your key.
+  - It settles through **Pyth's real testnet verifier** `CAYFT5JE…RU52`.
+- **Synthetic (default, no key).** The output is labelled **SYNTHETIC ORACLE: not Pyth data**.
+  - The messages use Pyth's exact `leEcdsa` layout, but carry invented round prices ($100.00 → $102.30) for the symbol `SYNTH`.
+  - They are signed by a secp256k1 test key generated at demo time, and checked by our mock verifier (`contracts/mock-verifier`), which trusts only that key.
+  - `weekend_bell` is the same Wasm in both modes; only the verifier address differs.
 
-1. Checks the committed `contracts/weekend-bell/dist/weekend_bell.wasm` against its recorded sha256.
+**What it does** (it prints about 19 stellar.expert links):
+1. Checks the committed Wasm files against their recorded sha256.
 2. Creates 5 throwaway testnet accounts and funds them with friendbot.
 3. Creates your own test USDC (a classic asset plus its Stellar Asset Contract) and funds a funder and three bots.
-4. Uploads and deploys `weekend_bell`, wired to the **real Pyth testnet verifier**, and registers the TSLA, QQQ and VOO feeds.
-5. Replays the TSLA weekend of 14 Dec 2026. It creates the market from the real signed Friday-close message, the bots trade, and trading closes after 75 seconds. It shows the 09:29:59.800 pre-market message being **rejected**, settles with the real signed 09:30:00.000 message, and pays winners and the funder.
+4. Deploys `weekend_bell`, plus the mock verifier in synthetic mode, and registers the feed.
+5. Creates a `replay=true` market from the signed reference, and three bots trade. Trading closes after 75 seconds.
+6. Shows `settle` **rejecting** bad messages. In both modes this includes the pre-market message from 200 ms before the open. In synthetic mode it also includes a pre-market session flag at the exact open timestamp, and a tampered signature.
+7. Settles with the signed open; winners claim and the funder withdraws.
 
-Options: `npm run demo -- QQQ_2026-12-14 --close 120` picks another archived weekend or a longer trading window. Fixture names are in `fixtures/pyth/index.json`. Keys and the deployment are written to `.demo/` (gitignored, testnet only).
+**Options:** `--symbol TSLA|QQQ|VOO` (live mode), `--close <seconds>` and `--synthetic` (force synthetic mode even with a key), for example `npm run demo -- --close 120`.
+
+**Output:** keys and the deployment are written to `.demo/` (gitignored, testnet only) and to `web/public/deployments.demo.json`. Open the web app with `?deployment=demo` to see your own deployment.
 
 `npm run status` prints every market on the shared deployment with its odds ladder and weekend mark.
 
@@ -183,21 +216,23 @@ npm install
 npm run dev          # opens on http://localhost:5173
 ```
 
-- By default the app talks to the shared testnet deployment in `web/public/deployments.json`. You can browse markets, odds, settled results and the oracle view without a wallet.
-- `http://localhost:5173/?mock=1` runs a fully offline **mock mode**, labelled on every page. It uses an in-browser LMSR with the real archived Pyth prices and sends nothing to Stellar.
-- `npm run build && npm run preview` serves a production build.
+| URL | What you get |
+|---|---|
+| `http://localhost:5173/` | The shared testnet deployment (`web/public/deployments.json`). You can browse markets, odds, settled results and the oracle view without a wallet. |
+| `http://localhost:5173/?deployment=demo` | Your own `npm run demo` deployment (`web/public/deployments.demo.json`). |
+| `http://localhost:5173/?mock=1` | Fully offline **mock mode** with synthetic instruments and invented prices, labelled on every page. Nothing is sent to Stellar. |
+
+Wherever Pyth-verified prices are shown, the app shows Pyth attribution. `npm run build && npm run preview` serves a production build.
 
 **Freighter setup (to trade on testnet)**
 1. Install Freighter, create or import an account, and switch the network to **Testnet** in its settings.
-2. In the app, click **Connect Freighter**, then **Get test USDC**. The dialog walks through three steps, each needed once per wallet: get testnet XLM from friendbot, add the USDC trustline (one Freighter signature), and receive test USDC.
-3. Test USDC on the shared deployment is issued by the admin account, so the last step runs from the keeper (`cd keeper && npm run faucet -- <your G... address>`) and needs the admin's Stellar CLI key. **TODO: public faucet. Until then, ask us on the DoraHacks page for test USDC, or use option B below.**
+2. In the app, click **Connect Freighter**, then **Get test USDC**. The dialog has three steps, each needed once per wallet:
+   1. **friendbot:** testnet XLM for fees.
+   2. **trustline:** one Freighter signature to accept the test USDC.
+   3. **drip:** you sign a `drip` call to the faucet contract `CAKVSSSX…QJEM`, which sends 1,000 test USDC, once per address per 24 hours.
+3. Open a market that is still trading, draw your prediction or press Up / Flat / Down, and confirm in Freighter. After settlement, **Claim** appears on the market page.
 
-**Option B: trade on your own demo deployment.** *Not yet rehearsed end to end.*
-1. Run `npm run demo -- TSLA_2026-12-14 --close 600`. This keeps trading open for 10 minutes.
-2. While it waits, in a second terminal, run `cp web/public/deployments.demo.json web/public/deployments.json` and then `cd web && npm run dev`.
-3. Import one bot's secret (for example `wb-carol`) from `.demo/keys.json` into Freighter. It is a throwaway testnet key holding 200 test USDC.
-4. Trade in the browser before the close. The demo then settles the market and claims for the bot accounts, including the one you imported.
-5. Restore the shared deployment afterwards with `git checkout web/public/deployments.json`.
+On the shared deployment, a market is open for trading during live weekends (Friday evening to Sunday 18:00 ET). At other times, use `npm run demo -- --close 600`, which keeps trading open for 10 minutes, together with `?deployment=demo`.
 
 ### 3. Building the contract from source (optional)
 
@@ -224,16 +259,20 @@ To deploy your own build as the shared deployment, use `cd keeper && npm run dep
 
 | Suite | Command | What it covers |
 |---|---|---|
-| Contract (37 tests) | `cd contracts && cargo test` | LMSR maths against an f64 reference; property tests (solvency under random trading, buy-then-sell never profits, splitting a trade never helps); settlement with **every archived real signed open** (138 fixtures); pre-market, wrong timestamp, wrong feed and tampered-byte rejections; void and refund flows; regression tests for every review finding (`src/test/review.rs`); a CPU budget test (each call under 50M instructions; needs the optimized Wasm built first). |
-| Keeper (5 tests) | `npm test` (repo root) | New York calendar (holidays, early closes, reference/open/close times), payload decoding of a real fixture, prior fitting, v2 time rules. |
+| Contracts (47 + 5 + 3 tests) | `cd contracts && cargo test` | **`weekend_bell` (47):**<ul><li>LMSR maths against an f64 reference</li><li>property tests: solvency under random trading, buy-then-sell never profits, splitting a trade never helps</li><li>settlement on **synthetic signed payloads** in Pyth's format, including the pre-market, wrong-timestamp, wrong-feed, too-few-publishers and tampered-byte rejections</li><li>void and refund flows</li><li>regression tests for every review finding (`src/test/review.rs`)</li><li>a CPU budget test (each call under 50M instructions; needs the optimized Wasm built first)</li></ul>**Faucet (5)** and **mock verifier (3)**, including the published test vector. |
+| Keeper (7 tests) | `npm test` (repo root) | New York calendar (holidays, early closes, reference/open/close times), synthetic message round-trip and the test vector, prior fitting, v2 time rules. |
 | Web (12 tests) | `cd web && npm test` | LMSR maths and the draw-to-trade planner. |
-| Web e2e on testnet | `cd web && npm run e2e` | Drives the app's own `StellarClient` with a throwaway key: trustline, faucet, buy from a drawing, sell, settle, claim, with balance assertions. Needs the keeper's Stellar CLI identities. Last run is logged in `docs/TESTNET_LOG.md`. |
+| Web e2e on testnet | `cd web && npm run e2e` | Drives the app's own `StellarClient` with a throwaway key: trustline, faucet, buy from a drawing, sell, settle, claim, with balance assertions. Needs the keeper's Stellar CLI identities. The last run is logged in `docs/TESTNET_LOG.md`. |
 
-In the unit tests, the Pyth verifier is replaced by a mock contract (`src/test/mock_pyth.rs`). Like the real verifier, it parses the `leEcdsa` envelope, recovers the secp256k1 signer and accepts only Pyth's trusted key, so tampered bytes fail there too. On testnet the real verifier is always used.
+**Tests that need real Pyth data:**
+- The contract tests that settle every archived real Pyth open (`every_genuine_open_settles`) and the keeper test that decodes an archived message run **only locally**, where the operator's private `fixtures/pyth/` archive exists.
+- On a fresh clone those tests are skipped, and the same scenarios run on synthetic messages (`contracts/pyth-sign`). `WB_SYNTHETIC=1` forces synthetic mode.
+- In unit tests the verifier is a mock contract that does the same secp256k1 recovery as Pyth's, so tampered bytes fail there too.
+- On the shared testnet deployment, Pyth's real verifier is always used.
 
 ### Operator commands (keeper)
 
-`npm run deploy`, `open-weekend`, `settle`, `claim`, `bots`, `replay`, `fetch-pyth`, `faucet` and `status` are documented in [keeper/README.md](keeper/README.md). Commands that fetch fresh Pyth messages (`open-weekend` and `fetch-pyth` for live data, and `settle` when no archived message exists) need `PYTH_API_KEY`. A free trial key from Pyth Terminal covers TSLA, QQQ and VOO.
+`npm run deploy`, `open-weekend`, `settle`, `claim`, `bots`, `replay`, `fetch-pyth`, `faucet` and `status` are documented in [keeper/README.md](keeper/README.md). Commands that fetch Pyth messages (`open-weekend`, `fetch-pyth`, and `settle` when no local copy exists) need `PYTH_API_KEY`. `replay -- <fixture>` needs the local archive. A free trial key from Pyth Terminal covers TSLA, QQQ and VOO.
 
 ---
 
@@ -242,16 +281,22 @@ In the unit tests, the Pyth verifier is replaced by a mock contract (`src/test/m
 | Real | Mocked or simplified |
 |---|---|
 | The Soroban contract, deployed on Stellar **testnet** | Testnet only. No mainnet deployment. |
-| **Pyth's verifier contract** on testnet checks every reference and settlement message | Collateral is a **test USDC** we issue ourselves. It has no value. |
-| Signed Pyth Pro messages: the reference at Fri 15:59:59.800 ET and the open at Mon 09:30:00.000 ET, for TSLA, QQQ and VOO. 138 usable weekends from 5 Jan to 14 Dec 2026 are archived in `fixtures/pyth/`. | **Replay markets** reuse those past weekends: trading happens now, and settlement uses the archived open. The outcome is therefore already public. Replay markets are admin-only, flagged `replay = true` on chain, labelled "Replay of an archived weekend" in the UI, and never feed `lastprice`. |
-| Settlement, claims and funder withdrawals move real testnet tokens | The keeper's **demo hindsight trade**: in replays the bot `wb-alice` buys 20 shares of the known winning range so that the claim path always runs. It is labelled in the log and the console. |
-| LMSR odds and quotes come from the contract | The demo bots' trades are random. |
-| | The web app's `?mock=1` mode is fully simulated in the browser (labelled on every page). |
-| | A Pyth API key (free trial) is needed only to fetch **new** messages, for live weekends. Judges do not need one. |
+| **Pyth's verifier contract** on testnet checks every reference and settlement message on the shared deployment and in the keyed demo | Collateral is a **test USDC** we issue ourselves. It has no value. It is handed out by our faucet contract. |
+| Signed Pyth Pro messages (Fri 15:59:59.800 ET reference, Mon 09:30:00.000 ET open) for TSLA, QQQ and VOO, fetched with a Pyth key and submitted on chain | **Synthetic oracle**, the default `npm run demo` without a key. Invented prices for the symbol `SYNTH`, signed by a local test key, checked by our mock verifier. It is labelled SYNTHETIC on every line, and `deployment.json` has `"oracle": "synthetic"`. |
+| Settlement, claims and funder withdrawals move real testnet tokens | **Replay markets** reuse past weekends, so the outcome is already public. They are admin-only, flagged `replay = true` on chain, labelled in the UI, and never feed `lastprice`. |
+| LMSR odds and quotes come from the contract | The **demo hindsight trade**: in replays the bot `wb-alice` buys 20 shares of the known winning range so that the claim path always runs. It is labelled in the log and the console. |
+| | The demo bots' trades are random. |
+| | The web app's `?mock=1` mode uses synthetic instruments and prices, simulated in the browser and labelled on every page. |
 
-Also note:
-- The settlement price is Pyth's aggregate at 09:30:00.000, **not** the exchange's official opening-auction print. For TSLA on 14 Dec they were $357.25 and $357.10.
-- The signed messages in `fixtures/pyth/` were obtained with a Pyth Pro trial key. TODO: confirm the trial terms allow publishing them.
+Also note: the settlement price is Pyth's aggregate at 09:30:00.000, **not** the exchange's official opening-auction print.
+
+### Pyth data: what is and isn't in this repo
+
+- Pyth's data terms (Douro Labs, §1.4 and §2.7) allow using Pyth data on chain through Pyth's contracts. They do **not** allow redistributing the data itself.
+- So this repo contains **no Pyth signed messages, payload bytes or price tables**. `fixtures/pyth/`, the operator's local archive of past weekends used for replays and local tests, is gitignored.
+- Real Pyth data reaches the chain only by being fetched with a key and submitted to Pyth's verifier. You can see each settled open in its settle transaction.
+- Byte-level examples in the docs use a **synthetic test vector** signed by a public test key ([`contracts/mock-verifier/README.md`](contracts/mock-verifier/README.md)).
+- The web app shows Pyth attribution wherever Pyth-verified prices appear.
 
 ---
 
@@ -307,14 +352,14 @@ Method, full results and the fee bug: [docs/BACKTEST.md](docs/BACKTEST.md).
 - Testnet only, with test USDC and three symbols (TSLA, QQQ, VOO), the equities on our Pyth trial key.
 - Live markets need someone with a Pyth Pro key to submit the Friday and Monday messages. The trial key expires around 24 Dec 2026.
 - The keeper is a CLI run by hand. There is no scheduler yet.
-- There is no public faucet for the shared deployment (see How to run).
+- Judges without a Pyth key see the synthetic oracle in their own demo. The real-Pyth path is shown by the shared deployment's transactions and by the keyed demo.
 - The admin is trusted (see Security). Liquidity comes from one funder per market.
 - Trading closes Sunday 18:00 ET. Nasdaq now reopens on Sunday at 21:00 ET, so prices after the close are not used.
 - Prediction-style markets on stocks raise regulatory questions. This is a testnet prototype of a price-discovery and settlement mechanism.
 
 **Roadmap**
 1. Live weekends 18–21 Dec and 24–28 Dec on testnet (the Christmas reference is the Thu 24 Dec 12:59:59.800 early close).
-2. A scheduled keeper and a public test faucet.
+2. A scheduled keeper.
 3. Pooled liquidity: several funders per market.
 4. More symbols with a paid Pyth Pro plan; DTCC tokenized stocks on Stellar as the natural collateral and audience.
 5. Integrate the `lastprice` weekend mark with a Stellar lending or perp protocol.
@@ -328,13 +373,16 @@ Method, full results and the fee bug: [docs/BACKTEST.md](docs/BACKTEST.md).
 contracts/weekend-bell/   Soroban contract (Rust, soroban-sdk 30): lib.rs, math.rs (LMSR), payload.rs + oracle.rs (Pyth),
                           src/test/ (unit, property, settlement, review regression, budget), dist/ (prebuilt wasm + sha256),
                           INTERFACE.md (v2 interface), TESTNET_SMOKE.md
+contracts/mock-verifier/  wb_mock_verifier: Pyth-verifier stand-in for synthetic mode; README has the byte layout and test vector
+contracts/faucet/         wb_faucet: test-USDC drip, 1,000 per address per 24 h
+contracts/pyth-sign/      Host-side signer for synthetic Pyth-format messages (tests)
 keeper/                   TypeScript CLI: demo, deploy, open-weekend, settle, claim, replay, bots, faucet, status
 web/                      Vite + React app (Freighter): markets, odds ladder, draw-your-prediction, settlement, oracle view
-fixtures/pyth/            Archived signed Pyth messages (reference, open, pre-market) per symbol per weekend; index.json
 backtest/                 Python backtest (bt.py, bt2.py, fetch.py) and its data (rows.json, Yahoo daily files)
-deployments/testnet.json  Shared testnet deployment
+deployments/testnet.json  Shared testnet deployment (contract, token, verifier, faucet)
 docs/                     ARCHITECTURE, MECHANISM, ORACLE, BACKTEST, REVIEW_CONTRACT, TESTNET_LOG, SUBMISSION, screenshots
 SPEC.md                   Original engineering spec
+(fixtures/pyth/           local only, gitignored: Pyth data may not be redistributed)
 ```
 
 ## License

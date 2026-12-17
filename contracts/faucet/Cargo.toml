@@ -1,0 +1,16 @@
+[package]
+name = "wb_faucet"
+version = "0.1.0"
+edition = "2021"
+description = "Weekend Bell test-USDC faucet: 1,000 tokens per address per 24 h"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

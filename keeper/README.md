@@ -19,17 +19,37 @@ Secrets are never stored in the repo. Stellar identities (`wb-admin`, `wb-funder
 From the repo root:
 ```
 npm install
-npm run demo                       # default fixture TSLA_2026-12-14; or: npm run demo -- QQQ_2026-12-14 --close 60
+npm run demo                                   # synthetic oracle (no key needed)
+PYTH_API_KEY=<your key> npm run demo           # live Pyth: real signed data + the real Pyth testnet verifier
 ```
+Options: `--symbol TSLA|QQQ|VOO` (live mode), `--close 75` (seconds of trading), `--synthetic` (force synthetic mode).
+
+There are two oracle modes:
+- **Live Pyth.** Used when `PYTH_API_KEY` is set, with your own free Pyth Terminal trial key from app.pyth.com: no card, valid 7 days.
+  - The demo picks the most recent completed weekend for TSLA.
+  - It fetches the signed Friday-close reference and the signed Monday 09:30:00.000 ET open straight from Pyth with your key.
+  - It settles through the **real Pyth Lazer testnet verifier** `CAYFT5JE…RU52`.
+- **Synthetic.** The default, used when there is no key. **SYNTHETIC ORACLE: not Pyth data.**
+  - Messages use the exact Pyth Lazer layout, but carry fake round prices ($100.00 → $102.30) for the symbol `SYNTH`.
+  - They are signed by a secp256k1 test key generated at demo time.
+  - They are checked by `contracts/mock-verifier`, which trusts only that key.
+  - `weekend_bell` itself is identical in both modes; only the verifier address differs.
+  - The run is labelled synthetic throughout, and `deployment.json` gets `"oracle": "synthetic"`.
+
 The demo uses only the JS SDK:
-1. It checks `contracts/weekend-bell/dist/weekend_bell.wasm` against `dist/weekend_bell.wasm.sha256`.
+1. It checks the prebuilt wasm files against their recorded `.sha256`.
 2. It generates 5 throwaway testnet keypairs and funds them with friendbot.
 3. It creates your own test `USDC` (a classic asset plus its Stellar Asset Contract), then adds trustlines and funds the accounts.
-4. It uploads and deploys `weekend_bell`, wired to the **real Pyth Lazer testnet verifier**.
-5. It replays an archived weekend:
-   - The market is created from the real signed Friday-close message, and three bots trade.
-   - After the close (75 s by default) it shows the pre-market message being rejected.
-   - It then settles with the real signed Monday 09:30:00.000 ET message, and the winners claim and the funder withdraws.
+4. It deploys `weekend_bell` (plus the mock verifier in synthetic mode) and registers the feed.
+5. It creates a `replay=true` market from the signed reference, and three bots trade.
+6. After the close (75 s), settle is shown rejecting bad messages:
+   - a pre-market message
+   - in synthetic mode, also a pre-market session at the exact open timestamp, and a tampered signature
+7. It then settles with the signed open; the winners claim and the funder withdraws.
+
+**Pyth data policy.** Pyth's terms forbid redistributing signed updates as files. They allow submitting them on chain
+through the Pyth contracts. So `fixtures/pyth/` (our archived messages) is **local only and gitignored**.
+`npm run replay -- <fixture>` and the archived-fixture unit test work only where those files exist.
 
 Every transaction is printed as a stellar.expert link. The deployment is written to `.demo/deployment.json` and
 `web/public/deployments.demo.json`, so the web app can point at it. The throwaway keys are in `.demo/keys.json`.

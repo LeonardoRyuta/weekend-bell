@@ -1,0 +1,13 @@
+[package]
+name = "wb_pyth_sign"
+version = "0.1.0"
+edition = "2021"
+description = "Host-side builder/signer for Pyth Lazer leEcdsa messages (tests and tooling; test key only)"
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+k256 = { version = "0.13", default-features = false, features = ["ecdsa", "arithmetic"] }
+sha3 = { version = "0.10", default-features = false }

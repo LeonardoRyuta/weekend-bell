@@ -6,6 +6,7 @@
   "workspaces": ["keeper"],
   "scripts": {
     "demo": "npm run demo -w keeper --",
+    "demo:synthetic": "npm run demo -w keeper -- --synthetic",
     "status": "npm run status -w keeper --",
     "test": "npm test -w keeper"
   }

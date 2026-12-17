@@ -1,13 +1,13 @@
-//! A stand-in for the Pyth Lazer verifier (`CAYFT5JE…RU52` on testnet).
+//! In-test stand-in for the Pyth Lazer verifier: the same logic as the deployable
+//! `wb_mock_verifier` contract (that crate is a cdylib, which cannot be linked as a
+//! host test dependency on Windows/MinGW, hence the copy).
 //!
-//! It parses the `leEcdsa` envelope exactly like the real contract
-//! (`magic e4bd474d | sig r||s (64) | recovery_id (1) | payload_len u16 LE | payload`),
-//! recovers the secp256k1 signer of `keccak256(payload)`, and accepts only the
-//! trusted signer it was constructed with. So flipped bytes are rejected here too.
+//! Parses the `leEcdsa` envelope (`magic e4bd474d | r||s | recovery id | u16 LE len |
+//! payload`), recovers the secp256k1 signer of `keccak256(payload)` and accepts only
+//! the trusted signer it was constructed with. Error numbers follow Pyth's.
 
 use soroban_sdk::{contract, contracterror, contractimpl, contracttype, Bytes, BytesN, Env};
 
-/// Error numbers follow the real verifier.
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[repr(u32)]
@@ -16,6 +16,7 @@ pub enum MockError {
     TruncatedData = 4,
     InvalidPayloadLength = 5,
     SignerNotTrusted = 6,
+    InvalidRecoveryId = 13,
 }
 
 #[contracttype]
@@ -55,6 +56,9 @@ pub fn recover(env: &Env, data: &Bytes) -> Result<(Bytes, BytesN<33>), MockError
     data.slice(0..HEADER).copy_into_slice(&mut head);
     if head[0..4] != MAGIC {
         return Err(MockError::InvalidMagic);
+    }
+    if head[68] > 3 {
+        return Err(MockError::InvalidRecoveryId);
     }
     let len = u16::from_le_bytes([head[69], head[70]]) as u32;
     if HEADER + len != data.len() {

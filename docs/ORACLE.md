@@ -1,0 +1,136 @@
+# Oracle: settling on one signed Pyth message
+
+Weekend Bell settles each market on **Pyth Pro's signed price for the stock at exactly Monday 09:30:00.000 New York time, regular session**. Pyth's own verifier contract on Stellar checks the signature, and our contract checks the fields. This note shows the message format, the exact rule, and why exactly one message can settle a market.
+
+> **About the bytes shown here.** Pyth's terms allow submitting Pyth's signed updates on chain through the Pyth contracts. They do not allow redistributing the data itself (Douro Labs data terms §1.4 and §2.7). This repo therefore contains **no real Pyth payloads or prices**. The byte example below is a **synthetic test vector**: an invented price, signed by a public test key in Pyth's exact format. It comes from [`contracts/mock-verifier/README.md`](../contracts/mock-verifier/README.md).
+
+## Pyth Pro (Lazer) on Stellar
+
+| | |
+|---|---|
+| Verifier, testnet | `CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52` |
+| Verifier, mainnet | `CACZ3GBAKUPIAFRILUFO27J5RUH5GJ2VSJ46LP6GJYSKGDRTQ5MS3HCH` |
+| Function | `verify_update(data: Bytes) -> Result<Bytes, ContractError>`: checks the secp256k1 signature against the trusted signer and returns the inner payload |
+| Trusted signer | `03a4380f…155b` (the same on testnet and mainnet) |
+| Message format | `leEcdsa` (little-endian, ECDSA secp256k1), as Pyth's docs require for Stellar |
+| Feeds used | TSLA = 1435, QQQ = 1363, VOO = 1472, exponent −5 |
+
+Messages come from `POST https://pyth-lazer.dourolabs.app/v1/price` with an API key. The request body names the timestamp (µs), the feed ids, the properties, `"formats":["leEcdsa"]` and `"channel":"fixed_rate@200ms"`. The signed bytes are in `.leEcdsa.data`. The keeper's `fetch-pyth` command and `npm run demo` (with your own `PYTH_API_KEY`) do this.
+
+## Envelope (what `settle` receives)
+
+```
+offset  size  field
+0       4     magic            e4 bd 47 4d
+4       32    signature r      big-endian
+36      32    signature s      big-endian, low-s
+68      1     recovery id
+69      2     payload length   u16 little-endian
+71      n     payload          (returned by verify_update)
+```
+
+The verifier computes `keccak256(payload)`, recovers the signer from that hash and the signature, and accepts only the trusted key. If a single byte is changed, Pyth's verifier returns error #6 `SignerNotTrusted`. Our contract calls the verifier with `try_invoke_contract` and maps any verifier error to its own `BadPayload` (#4).
+
+**Synthetic test vector** (137 bytes; secret key 32 × `0x42`, a public test key that must never be used for anything real; compressed public key `0324653e…ab1c`):
+
+```
+e4bd474d                                                          magic
+3983cf90d2532edef5ed99aca903b71155445bf417d97940376c0a1222a89855  r
+5b945947ff10d6475e2db0959af3eef1e542c8f7c71bc4e6858116bff86111e8  s
+01                                                                recovery id
+4200                                                              payload length = 66
+75d3c793…                                                         payload (below)
+```
+
+## Inner payload
+
+All integers are little-endian. These are the 66 payload bytes of the synthetic vector: Mon 14 Dec 2026 09:30:00.000 ET, feed 1435, **invented price 400.00**.
+
+```
+75d3c793                 magic
+002a6ce098620600         timestamp_us u64 = 1797258600000000   (Mon 14 Dec 2026 14:30:00.000 UTC = 09:30:00.000 ET)
+03                       channel u8 = 3 (fixed_rate@200ms)
+01                       number of feeds
+9b050000                 feed id u32 = 1435
+08                       number of properties
+00 005a620200000000      price            i64 = 40000000  -> 400.00000 (synthetic)
+01 fb59620200000000      bestBidPrice     i64 = 39999995
+02 055a620200000000      bestAskPrice     i64 = 40000005
+04 fbff                  exponent         i16 = -5
+03 0a00                  publisherCount   u16 = 10
+09 0000                  marketSession    u16 = 0 (regular)
+0c 00                    feedUpdateTimestamp  Option<u64>: flag 0 = absent
+05 e803000000000000      confidence       u64 = 1000
+```
+
+A real Pyth message for our request has the same fields in the same order. The only difference is that `feedUpdateTimestamp` is present (flag `01` followed by a u64), so the real message is 145 bytes.
+
+Our parser (`contracts/weekend-bell/src/payload.rs`, pure Rust) accepts property ids 0–13 in any order, as Pyth's `pyth-lazer-protocol` defines them. It rejects:
+- an unknown id
+- a truncated value
+- trailing bytes
+- a payload over 1024 bytes
+
+We wrote our own parser and call the verifier with `invoke_contract`, because Pyth's `pyth-lazer-stellar-sdk` targets an older soroban-sdk than the 30.0 we use.
+
+## The settlement rule
+
+`settle(market_id, open_payload)` is permissionless. It needs the market to be `Open` and the ledger time to be at or after `close_ts`. Then, in this order:
+
+| # | Check | Error if not |
+|---|---|---|
+| 1 | `verify_update` accepts the message (Pyth's signature) | `BadPayload` (4) |
+| 2 | `timestamp_us == market.open_ts_us`, **exactly** | `WrongTimestamp` (5) |
+| 3 | `channel == 3` (`fixed_rate@200ms`) | `WrongChannel` (8) |
+| 4 | the payload contains `market.feed_id` | `WrongFeed` (6) |
+| 5 | `marketSession == 0` (regular) | `WrongSession` (7) |
+| 6 | `publisherCount ≥ market.min_publishers` (default 3) | `TooFewPublishers` (18) |
+| 7 | price present and > 0, exponent in [−18, 0] | `BadPayload` (4) |
+
+Then:
+- If the exponent differs from the reference's, both prices are compared in a common scale.
+- `open_price` is stored, `gap_bps = floor((open − ref)·10000/ref)`, and `winning` = the number of edges ≤ gap.
+
+The **reference** uses the same checks at `create_market`: timestamp `== ref_ts_us`, channel 3, the registered feed, session 0, price > 0. The keeper picks Friday 15:59:59.800 ET (12:59:59.800 on early-close days), the last 200 ms mark of the regular session. It steps back 200 ms at a time, for up to 5 s, if that message is not regular-session.
+
+Since v2:
+- both timestamps must sit on the 200 ms grid
+- the open must be at most 4 days after the reference
+- a live market must stop trading before the open
+
+## Why exactly one message can settle a market
+
+- **Fixed timestamps.** The `fixed_rate@200ms` channel publishes on exact 200 ms marks. There is a message for 09:30:00.000 and one for 09:29:59.800, and nothing in between. Requiring `timestamp == open_ts_us` picks one mark.
+- **Channel and feed are pinned.** A message from another channel (for example real-time) or another stock cannot be used.
+- **The session flag separates the pre-market.** When we fetched TSLA's messages for 14 Dec, the 09:29:59.800 message was flagged `preMarket` (session 1) and the 09:30:00.000 message `regular` (session 0). Requiring session 0 rules out every pre-market tick, including one stamped with the right time by mistake. The synthetic demo checks that case too.
+- **The signature fixes the content.** Pyth signs the price for that feed at that mark. Whoever submits it cannot change it, because any changed byte fails verification.
+
+So the submitter has nothing to choose: either the one valid message exists and anyone can submit it, or the market cannot settle and voids after 72 hours. This is why `settle` needs no challenge window and no trusted reporter. An earlier design accepted "the first regular message after 09:30" with a 10-minute challenge window. We replaced it once we saw that the 200 ms grid gives a single exact message.
+
+**Disclosure.** Pyth's 09:30:00.000 price is an aggregate of its publishers' prices. It is **not** the exchange's official opening-auction print. The two can differ slightly (see the proof below).
+
+## On-chain proof (17 Dec 2026)
+
+Before writing the contract, we passed Pyth's genuine signed TSLA message for Mon 14 Dec 2026 09:30:00.000 ET straight to Pyth's testnet verifier, in tx [`8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e`](https://stellar.expert/explorer/testnet/tx/8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e):
+- **Verification succeeded.** It returned the payload with timestamp 1797258600000000, channel 3 and feed 1435, and a price of $357.25, against the official exchange open of $357.10.
+- **The same message with one byte changed** returned `Error(Contract, #6)` SignerNotTrusted.
+
+The deployed contract then repeated this inside `settle` on testnet, against Pyth's real verifier:
+- the settle with the 09:30:00.000 message succeeded
+- the 09:29:59.800 pre-market message, the Friday reference used as an open, and a flipped byte were each rejected (`WrongTimestamp`, `WrongTimestamp`, `BadPayload`)
+
+The transactions are in [`TESTNET_LOG.md`](TESTNET_LOG.md) and [`contracts/weekend-bell/TESTNET_SMOKE.md`](../contracts/weekend-bell/TESTNET_SMOKE.md).
+
+## Real data vs synthetic data in this repo
+
+| | Real Pyth data | Synthetic |
+|---|---|---|
+| Where | Fetched with your own key at run time (`PYTH_API_KEY=… npm run demo`, `fetch-pyth`, `open-weekend`, `settle`), then submitted on chain to **Pyth's verifier** | Built and signed locally with a test key (`keeper/src/synthetic.ts`, `contracts/pyth-sign`), checked by our **mock verifier** `contracts/mock-verifier` |
+| In git | Never. `fixtures/pyth/` is a local archive and is gitignored. | The test vector, and the code that makes more |
+| Used by | Live weekend markets, the operator's replays, the demo with a key, and contract tests run on the operator's machine against the archive | `npm run demo` without a key (the default, labelled **SYNTHETIC ORACLE: not Pyth data**), `cargo test` on a fresh clone, the web app's `?mock=1` |
+
+The mock verifier matches Pyth's Stellar verifier in three ways: the same envelope, keccak256 over the payload only, and `secp256k1_recover` compared with a 33-byte compressed key. `weekend_bell` is the same Wasm in both modes; only the verifier address it was deployed with differs.
+
+## Dependency: a Pyth Pro key
+
+Verification is on chain and needs no key. **Fetching** a message needs a Pyth Pro API key. A free Pyth Terminal trial key (no card, 7 days) covers TSLA, QQQ and VOO among US equities. Keys are never committed. For live weekends, anyone holding a key can call `settle`, and the contract checks the rest.

@@ -31,6 +31,12 @@ export interface Market {
   winning: number;
   /** v2: set by the contract for markets that replay an archived weekend. */
   replay?: boolean;
+  /** v2: minimum Pyth publisher count the settlement message must carry. */
+  min_publishers?: number;
+  /** v2: ledger time (unix s) the market was created. */
+  created_at?: bigint;
+  /** v2: ledger time (unix s) of the last buy or sell. */
+  last_trade_ts?: bigint;
 }
 
 export interface Deployments {
@@ -43,6 +49,8 @@ export interface Deployments {
   admin: string;
   /** Optional HTTP faucet exposed by the keeper. */
   faucetUrl?: string;
+  /** Optional faucet contract: drip(to) -> i128, 1,000 test USDC once every 24 h, needs to.require_auth(). */
+  faucet?: string;
 }
 
 export interface TxResult {
@@ -90,6 +98,8 @@ export interface WeekendBellClient {
   settle(user: string, id: number, openPayloadHex: string): Promise<TxResult>;
   /** SEP-40 view: lastprice(Asset::Other(symbol)) and decimals(). */
   oracle(symbol: string): Promise<OracleView>;
+  /** Prices (probabilities, sum ~1) frozen when the market was voided; null if not voided or unknown. */
+  voidPrices(id: number): Promise<number[] | null>;
   /** Hash of the settle transaction, if it can be found. */
   settleTxHash(id: number): Promise<string | null>;
 
@@ -127,4 +137,6 @@ export const ERROR_TEXT: Record<number, string> = {
   14: 'You are selling more shares than you hold.',
   15: 'The trade would make the pool insolvent.',
   16: 'This market has not been voided.',
+  17: 'This symbol is not registered with the contract.',
+  18: 'Too few Pyth publishers contributed to that price to settle on it.',
 };

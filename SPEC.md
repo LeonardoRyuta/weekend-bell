@@ -31,22 +31,22 @@ deployments/testnet.json    Contract IDs, token ID, admin public key (written by
   - The signed message is in `.leEcdsa.data` (hex).
   - The latest message comes from `POST /v1/latest_price` with the same body minus the timestamp.
 - **Feeds:** TSLA = 1435, QQQ = 1363, VOO = 1472. All use exponent −5. The trial key covers only these three among equities.
-- **Inner payload layout:** all little-endian. This is a real example, TSLA at Mon 14 Dec 2026, 09:30:00.000 ET:
+- **Inner payload layout:** all little-endian. The example is the **synthetic** test vector from `contracts/mock-verifier/README.md`: invented price, signed by a public test key, not Pyth data. Pyth's terms do not allow publishing real signed payloads.
   ```
   75d3c793 | 002a6ce098620600 (ts µs = 1797258600000000) | 03 (channel: 3 = fixed_rate@200ms) | 01 (n feeds)
   9b050000 (feed id 1435) | 08 (n props)
-  00 c81e210200000000   price i64 = 35725000 (×10^-5 = 357.25)
-  01 400b210200000000   bestBidPrice i64
-  02 d845210200000000   bestAskPrice i64
+  00 005a620200000000   price i64 = 40000000 (×10^-5 = 400.00, synthetic)
+  01 fb59620200000000   bestBidPrice i64
+  02 055a620200000000   bestAskPrice i64
   04 fbff               exponent i16 = -5
-  03 1300               publisherCount u16 = 19
-  09 0000               marketSession i16: 0 = regular, 1 = preMarket (the 09:29:59.8 message has 0100), others = post/overnight/closed
-  0c 01 002a6ce098620600  feedUpdateTimestamp: Option<u64> (1 flag byte + u64)
-  05 e030000000000000   confidence u64
+  03 0a00               publisherCount u16 = 10
+  09 0000               marketSession u16: 0 = regular, 1 = preMarket, others = post/overnight/closed
+  0c 00                 feedUpdateTimestamp: Option<u64> (1 flag byte, then u64 if the flag is 1)
+  05 e803000000000000   confidence u64 = 1000
   ```
   - The parser must handle these 8 property ids in any order and reject unknown ids, returning `BadPayload`.
   - Pyth's open-source crate `pyth-lazer-protocol` (github.com/pyth-network/pyth-crosschain, `lazer/sdk/rust/protocol`) is the reference for property encodings.
-- **Fixtures:** `fixtures/pyth/<SYM>_<monday-date>.json`, each with keys `reference`, `open` and `premarket`. Each holds `timestamp_us`, `payload_hex` (the full signed leEcdsa message) and `parsed`. `index.json` lists the `meta` for each file: ref_ts_us, open_ts_us, ref_price, open_price, gap_bps.
+- **Fixtures (local only, gitignored; Pyth's terms forbid redistributing signed data):** `fixtures/pyth/<SYM>_<monday-date>.json`, each with keys `reference`, `open` and `premarket`. Each holds `timestamp_us`, `payload_hex` (the full signed leEcdsa message) and `parsed`. `index.json` lists the `meta` for each file: ref_ts_us, open_ts_us, ref_price, open_price, gap_bps.
 
 ## Contract `weekend_bell`
 

@@ -193,11 +193,12 @@ fn parse_feed(r: &mut Reader) -> Result<FeedData, ParseError> {
 mod tests {
     use super::*;
 
-    /// The real TSLA Mon 14 Dec 2026 09:30:00.000 ET payload quoted in SPEC.md.
+    /// A synthetic payload in the layout of SPEC.md's example (made-up prices; real
+    /// Pyth data is not redistributed).
     const TSLA_OPEN: &str = "75d3c793002a6ce09862060003019b05000008\
-        00c81e210200000000\
-        01400b210200000000\
-        02d845210200000000\
+        00005a620200000000\
+        01fb59620200000000\
+        02055a620200000000\
         04fbff\
         031300\
         090000\
@@ -214,7 +215,7 @@ mod tests {
         assert_eq!(u.timestamp_us, 1_797_258_600_000_000);
         assert_eq!(u.channel, 3);
         let f = u.feed.unwrap();
-        assert_eq!(f.price, Some(35_725_000));
+        assert_eq!(f.price, Some(40_000_000));
         assert_eq!(f.exponent, Some(-5));
         assert_eq!(f.market_session, Some(0));
         assert_eq!(f.publisher_count, Some(19));
@@ -227,7 +228,7 @@ mod tests {
 
     #[test]
     fn zero_price_is_absent() {
-        let h = TSLA_OPEN.replace("00c81e210200000000", "000000000000000000");
+        let h = TSLA_OPEN.replace("00005a620200000000", "000000000000000000");
         assert_eq!(parse(&bytes(&h), 1435).unwrap().feed.unwrap().price, None);
     }
 
@@ -263,10 +264,10 @@ mod tests {
             0c00\
             06010100000000000000\
             0d010000\
-            00c81e210200000000";
+            00005a620200000000";
         let f = parse(&bytes(h), 1435).unwrap().feed.unwrap();
         assert_eq!(f.market_session, Some(1));
         assert_eq!(f.exponent, Some(-5));
-        assert_eq!(f.price, Some(35_725_000));
+        assert_eq!(f.price, Some(40_000_000));
     }
 }

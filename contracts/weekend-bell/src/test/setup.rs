@@ -7,7 +7,7 @@ use soroban_sdk::{
 };
 
 use super::fixtures::{self, Fixture};
-use super::mock_pyth::{self, MockPyth};
+use super::mock_pyth::MockPyth;
 use crate::{WeekendBell, WeekendBellClient};
 
 /// One token in base units.
@@ -39,27 +39,21 @@ pub fn default_prior(env: &Env) -> Vec<u32> {
     ]
 }
 
-/// Recovers the Pyth trusted signer from a genuine archived message.
-pub fn pyth_signer(env: &Env) -> BytesN<33> {
-    let fx = fixtures::load("TSLA_2026-01-05");
-    let (_, key) = mock_pyth::recover(env, &fx.reference.bytes(env)).unwrap();
-    let h = hex::encode(key.to_array());
-    assert!(
-        h.starts_with("03a4380f") && h.ends_with("155b"),
-        "unexpected signer {h}"
-    );
-    key
-}
-
 impl Ctx {
-    /// Ledger time is set to `now` (seconds).
+    /// Ledger time is set to `now` (seconds). The mock verifier trusts the signer
+    /// of the active fixture source (Pyth for the real archive, else the test key).
     pub fn new(now: u64) -> Self {
+        Self::with_signer(now, fixtures::signer)
+    }
+
+    /// Like [`Ctx::new`] with an explicit trusted signer.
+    pub fn with_signer(now: u64, signer: impl Fn(&Env) -> BytesN<33>) -> Self {
         let env = Env::default();
         env.mock_all_auths();
         env.ledger().set_timestamp(now);
         let admin = Address::generate(&env);
         let sac = env.register_stellar_asset_contract_v2(admin.clone());
-        let pyth = env.register(MockPyth, (pyth_signer(&env),));
+        let pyth = env.register(MockPyth, (signer(&env),));
         let wb_id = env.register(WeekendBell, (admin.clone(), sac.address(), pyth));
         Self::finish(env, wb_id, sac.address(), admin)
     }

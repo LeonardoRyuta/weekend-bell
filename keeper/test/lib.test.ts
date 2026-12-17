@@ -1,7 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { currentWeekend, referenceUs, openUs, scheduleFromRefDate, fmtUs, liveTimeProblems } from "../src/time.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { keccak_256 } from "@noble/hashes/sha3.js";
 import { decodeSigned, loadFixture, fixtureIndex } from "../src/pyth.ts";
+import { FIXTURES_DIR } from "../src/config.ts";
+import { TestSigner, syntheticMessage, SYNTHETIC_FEED_ID } from "../src/synthetic.ts";
 import { priorFromGaps } from "../src/prior.ts";
 
 test("reference / open timestamps", () => {
@@ -32,7 +38,29 @@ test("weekend schedules", () => {
   console.log(fmtUs(s.refTsUs), "->", fmtUs(s.openTsUs));
 });
 
-test("decode fixture payload", () => {
+test("synthetic message: Pyth layout round-trip and recoverable signer", () => {
+  const signer = new TestSigner();
+  const ts = openUs("2026-12-14");
+  const buf = Buffer.from(syntheticMessage(signer, ts, 102.3), "hex");
+  const { signature, payload, payloadBytes } = decodeSigned(buf);
+  assert.equal(payload.timestampUs, ts);
+  assert.equal(payload.channel, 3);
+  const f = payload.feeds[0];
+  assert.equal(f.feedId, SYNTHETIC_FEED_ID);
+  assert.equal(f.price, 10230000n);
+  assert.equal(f.exponent, -5);
+  assert.equal(f.marketSession, 0);
+  assert.equal(f.feedUpdateTimestamp, ts);
+  // r||s||recid over keccak256(payload) recovers the test signer (what the mock verifier checks)
+  const sig = secp256k1.Signature.fromBytes(signature.subarray(0, 64), "compact").addRecoveryBit(signature[64]);
+  const pub = sig.recoverPublicKey(keccak_256(payloadBytes)).toBytes(true);
+  assert.equal(Buffer.from(pub).toString("hex"), signer.publicKey.toString("hex"));
+  const pre = decodeSigned(Buffer.from(syntheticMessage(signer, ts, 102.3, "preMarket"), "hex")).payload;
+  assert.equal(pre.feeds[0].marketSession, 1);
+});
+
+const haveFixtures = existsSync(join(FIXTURES_DIR, "TSLA_2026-01-05.json"));
+test("decode archived Pyth fixture (local only)", { skip: !haveFixtures && "fixtures/pyth is local-only (Pyth terms)" }, () => {
   const f = loadFixture("TSLA_2026-01-05");
   const { payload } = decodeSigned(Buffer.from(f.open.payload_hex, "hex"));
   assert.equal(payload.timestampUs, BigInt(f.meta.open_ts_us));
@@ -68,4 +96,16 @@ test("v2 live time rules", () => {
   const s = scheduleFromRefDate("2026-12-18");
   assert.ok(liveTimeProblems(s.refTsUs, s.openTsUs, s.closeTs + 86_400n, now).includes("close after open"));
   assert.ok(liveTimeProblems(s.refTsUs + 1n, s.openTsUs, s.closeTs, now).includes("timestamps not on the 200 ms grid"));
+});
+
+test("synthetic signer matches the mock-verifier published test vector", async () => {
+  const { encodePayload } = await import("../src/synthetic.ts");
+  const signer = new TestSigner(new Uint8Array(32).fill(0x42));
+  assert.equal(signer.publicKey.toString("hex"), "0324653eac434488002cc06bbfb7f10fe18991e35f9fe4302dbea6d2353dc0ab1c");
+  const payload = encodePayload(1797258600000000n, {
+    feedId: 1435, price: 40000000n, bestBidPrice: 39999995n, bestAskPrice: 40000005n, exponent: -5,
+    publisherCount: 10, marketSession: 0, feedUpdateTimestamp: null, confidence: 1000n,
+  });
+  assert.equal(payload.toString("hex"), "75d3c793002a6ce09862060003019b0500000800005a62020000000001fb5962020000000002055a62020000000004fbff030a000900000c0005e803000000000000");
+  assert.equal(signer.sign(payload).toString("hex"), "e4bd474d3983cf90d2532edef5ed99aca903b71155445bf417d97940376c0a1222a898555b945947ff10d6475e2db0959af3eef1e542c8f7c71bc4e6858116bff86111e801420075d3c793002a6ce09862060003019b0500000800005a62020000000001fb5962020000000002055a62020000000004fbff030a000900000c0005e803000000000000");
 });

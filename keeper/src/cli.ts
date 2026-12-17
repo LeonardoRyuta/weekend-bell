@@ -1,9 +1,9 @@
 // Weekend Bell keeper CLI. Usage: npm run <command> -- [args]
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { Address, Asset, Keypair, Operation } from "@stellar/stellar-sdk";
+import { Address, Asset, Keypair, Operation, xdr } from "@stellar/stellar-sdk";
 import {
   BOTS, CONTRACT_DIR, Deployments, FEEDS, IDENTITIES, NETWORK, NETWORK_PASSPHRASE,
   ONE, PYTH_VERIFIER_TESTNET, DEPLOYMENTS_FILE, WEB_DEPLOYMENTS_FILE, RPC_URL, HORIZON_URL, TOKEN_CODE, address, generateIdentity, identityExists,
@@ -12,15 +12,16 @@ import {
 } from "./config.ts";
 import {
   describe, fetchLatest, fetchPriceAt, fetchReference, findArchived, isRegularWithPrice, loadFixture,
-  saveLive, decodeSigned, feedIdOf, PythRecord,
+  saveLive, decodeSigned, feedIdOf, PythRecord, Fixture,
 } from "./pyth.ts";
 import { priorForSymbol } from "./prior.ts";
 import {
   accountExists, classicBalance, classicTx, contractExists, ensureTrustline, friendbot,
   latestLedgerCloseTime, submitOp, sv, ContractCallError, txLog,
 } from "./soroban.ts";
-import { currentWeekend, liveTimeProblems, fmtUs, parseTsArg, scheduleFromRefDate, nyDate, fmtNy } from "./time.ts";
+import { currentWeekend, lastCompletedWeekend, liveTimeProblems, fmtUs, parseTsArg, scheduleFromRefDate, nyDate, fmtNy } from "./time.ts";
 import { WeekendBell, bucketLabels, bucketOf, Market } from "./wb.ts";
+import { SYNTHETIC_BANNER, SYNTHETIC_FEED_ID, SYNTHETIC_SYMBOL, TestSigner, syntheticMessage } from "./synthetic.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const usdc = (base: bigint) => (Number(base) / Number(ONE)).toFixed(4);
@@ -252,11 +253,11 @@ async function cmdSettle(argv: string[]) {
   for (const id of ids) await settleOne(wb, id, values["payload-file"], !!values.wait);
 }
 
-async function settleOne(wb: WeekendBell, id: number, payloadFile?: string, wait = false) {
+async function settleOne(wb: WeekendBell, id: number, payloadFile?: string, wait = false, openRec?: PythRecord) {
   const m = await wb.getMarket(id);
   if (m.status !== "Open") { console.log(`market ${id}: already ${m.status}`); return; }
   if (wait) await waitForLedgerTime(m.close_ts);
-  const rec: PythRecord = payloadFile ? JSON.parse(readFileSync(payloadFile, "utf8")) : await openPayloadFor(m);
+  const rec: PythRecord = openRec ?? (payloadFile ? JSON.parse(readFileSync(payloadFile, "utf8")) : await openPayloadFor(m));
   console.log(`market ${id} ${m.symbol}: open msg ${describe(rec)}`);
   if (!isRegularWithPrice(rec)) console.warn("  WARNING: open message is not regular-session with a price; contract will reject (or void after 72h)");
   const r = await wb.settle(keypair("wb-admin"), id, rec.payload_hex);
@@ -384,75 +385,160 @@ async function cmdClaim(argv: string[]) {
 }
 
 // ------------------------------------------------------------------ replay
-async function cmdReplay(argv: string[]) {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    minutes: { type: "string", default: "3" }, b: { type: "string", default: "100" }, fee: { type: "string", default: "100" },
-    rounds: { type: "string", default: "2" }, "no-bots": { type: "boolean" }, "no-settle": { type: "boolean" },
-    "min-publishers": { type: "string" },
-  } });
-  if (!positionals[0]) throw new Error("usage: replay <fixture-name e.g. TSLA_2026-12-14> [--minutes 3]");
-  const fx = loadFixture(positionals[0]);
+export interface ReplayOpts {
+  minutes: number; b: number; fee: number; rounds: number; bots: boolean; settle: boolean;
+  minPublishers?: number;
+  /** messages that settle must reject, shown before the real settlement */
+  rejects?: { label: string; hex: string }[];
+}
+
+/** Build fixture-shaped data from signed records (live Pyth fetch or synthetic). */
+export function fixtureFromRecords(name: string, reference: PythRecord, open: PythRecord, premarket?: PythRecord): Fixture {
+  const r = decodeSigned(Buffer.from(reference.payload_hex, "hex")).payload;
+  const o = decodeSigned(Buffer.from(open.payload_hex, "hex")).payload;
+  const rp = Number(r.feeds[0].price ?? 0n), op = Number(o.feeds[0].price ?? 0n);
+  return {
+    reference, open, premarket,
+    meta: {
+      name, symbol: reference.symbol, feed_id: r.feeds[0].feedId, ref_date: "", open_date: "",
+      ref_ts_us: Number(r.timestampUs), open_ts_us: Number(o.timestampUs), ref_price: rp, open_price: op,
+      exponent: r.feeds[0].exponent ?? -5, gap_bps: Math.round((op / rp - 1) * 100000) / 10, open_session: "regular",
+    },
+  };
+}
+
+/** Demo lifecycle: create (replay=true) -> bots -> close -> rejected messages -> settle -> claims. */
+async function replayFixture(fx: Fixture, o: ReplayOpts) {
   const sym = fx.meta.symbol;
-  const closeTs = BigInt(Math.floor(Date.now() / 1000) + Math.round(Number(values.minutes) * 60));
+  const closeTs = BigInt(Math.floor(Date.now() / 1000) + Math.round(o.minutes * 60));
   const prior = priorForSymbol(sym);
   // the contract's default min_publishers is 3; archived opens with fewer publishers (e.g. QQQ_2026-01-12) need a lower bar
   const openPubs = decodeSigned(Buffer.from(fx.open.payload_hex, "hex")).payload.feeds[0].publisherCount ?? 3;
-  const minPubs = openPubs < 3 ? openPubs : undefined;
+  const minPubs = o.minPublishers ?? (openPubs < 3 ? openPubs : undefined);
   const px = (p: number) => (p * 10 ** fx.meta.exponent).toFixed(2);
   console.log(`replay ${fx.meta.name}: ref ${fmtUs(fx.meta.ref_ts_us)} $${px(fx.meta.ref_price)}, open ${fmtUs(fx.meta.open_ts_us)} $${px(fx.meta.open_price)} (gap ${fx.meta.gap_bps} bps)`);
   const wb = contract();
   const cr = await wb.createMarket({
     funder: keypair("wb-funder"), symbol: sym, feedId: fx.meta.feed_id, refPayloadHex: fx.reference.payload_hex,
-    refTsUs: BigInt(fx.meta.ref_ts_us), openTsUs: BigInt(fx.meta.open_ts_us), closeTs, b: toBase(values.b),
-    feeBps: Number(values.fee), prior: prior.bps, admin: keypair("wb-admin"), replay: true,
-    minPublishers: values["min-publishers"] ? Number(values["min-publishers"]) : minPubs,
+    refTsUs: BigInt(fx.meta.ref_ts_us), openTsUs: BigInt(fx.meta.open_ts_us), closeTs, b: toBase(o.b),
+    feeBps: o.fee, prior: prior.bps, admin: keypair("wb-admin"), replay: true, minPublishers: minPubs,
   });
   const id = Number(cr.value);
   console.log(`created market ${id} tx ${cr.hash}; trading closes ${new Date(Number(closeTs) * 1000).toISOString()}`);
-  if (!values["no-bots"]) await botTrades(wb, id, Number(values.rounds));
+  if (o.bots) await botTrades(wb, id, o.rounds);
   const m = await wb.getMarket(id);
   const expected = bucketOf(m.ref_price, BigInt(fx.meta.open_price), m.edges_bps);
   console.log(`expected winning bucket ${expected}`);
-  if (!values["no-bots"]) {
-    // demo only: the outcome is known for an archived weekend, so make sure the claim path is exercised
+  if (o.bots) {
+    // demo only: the outcome of a past weekend is known, so make sure the claim path is exercised
     const shares = Array<bigint>(11).fill(0n);
     shares[expected] = toBase(20);
     const q = await wb.quoteBuy(id, shares);
     const t = await wb.buy(keypair("wb-alice"), id, shares, (q * 102n) / 100n + 1n);
     console.log(`  wb-alice (demo hindsight trade) bought 20.0000@${expected} for ${usdc(BigInt(t.value))} tx ${t.hash}`);
   }
-  if (values["no-settle"]) return;
+  if (!o.settle) return id;
   await waitForLedgerTime(closeTs);
   console.log("");
-  if (fx.premarket) {
-    try { await wb.settle(keypair("wb-admin"), id, fx.premarket.payload_hex); console.log("  !! premarket payload was ACCEPTED (unexpected)"); }
-    catch (e: any) { console.log(`  pre-market 09:29:59.800 payload rejected as expected: ${e.message}`); }
+  const rejects = o.rejects ?? (fx.premarket ? [{ label: "pre-market 09:29:59.800 message", hex: fx.premarket.payload_hex }] : []);
+  for (const r of rejects) {
+    try { await wb.settle(keypair("wb-admin"), id, r.hex); console.log(`  !! ${r.label} was ACCEPTED (unexpected)`); }
+    catch (e: any) { console.log(`  ${r.label}: rejected as expected (${e.message})`); }
   }
-  await settleOne(wb, id, undefined);
+  await settleOne(wb, id, undefined, false, fx.open);
   await claimAll(wb, id);
+  return id;
+}
+
+async function cmdReplay(argv: string[]) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
+    minutes: { type: "string", default: "3" }, b: { type: "string", default: "100" }, fee: { type: "string", default: "100" },
+    rounds: { type: "string", default: "2" }, "no-bots": { type: "boolean" }, "no-settle": { type: "boolean" },
+    "min-publishers": { type: "string" },
+  } });
+  if (!positionals[0]) throw new Error("usage: replay <fixture-name e.g. TSLA_2026-12-14> [--minutes 3]  (needs local fixtures/pyth)");
+  await replayFixture(loadFixture(positionals[0]), {
+    minutes: Number(values.minutes), b: Number(values.b), fee: Number(values.fee), rounds: Number(values.rounds),
+    bots: !values["no-bots"], settle: !values["no-settle"],
+    minPublishers: values["min-publishers"] ? Number(values["min-publishers"]) : undefined,
+  });
 }
 
 // ------------------------------------------------------------------ main
 // ------------------------------------------------------------------ demo (fresh clone, no CLI, no Pyth key)
-export const DIST_WASM = join(CONTRACT_DIR, "dist", "weekend_bell.wasm");
-export const DIST_WASM_SHA256 = join(CONTRACT_DIR, "dist", "weekend_bell.wasm.sha256");
+/** Reads a committed prebuilt wasm and checks it against its recorded `.sha256`. */
+function checkedWasm(dir: string): { wasm: Buffer; hash: Buffer; path: string } {
+  const f = readdirSync(dir).find((x) => x.endsWith(".wasm"));
+  if (!f) throw new Error(`no prebuilt wasm in ${dir}`);
+  const path = join(dir, f);
+  const wasm = readFileSync(path);
+  const want = readFileSync(`${path}.sha256`, "utf8").trim().split(/\s+/)[0];
+  const hash = createHash("sha256").update(wasm).digest();
+  if (hash.toString("hex") !== want) throw new Error(`${f}: sha256 ${hash.toString("hex")} != recorded ${want}`);
+  return { wasm, hash, path };
+}
+
+async function deployWasm(admin: Keypair, wasm: Buffer, hash: Buffer, label: string, ctorArgs: xdr.ScVal[]) {
+  await submitOp(Operation.uploadContractWasm({ wasm }), admin, `upload ${label}`);
+  const cr = await submitOp(Operation.createCustomContract({
+    address: new Address(admin.publicKey()), wasmHash: hash, salt: randomBytes(32), constructorArgs: ctorArgs,
+  }), admin, `deploy ${label}`);
+  return String(cr.value);
+}
 
 async function cmdDemo(argv: string[]) {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
+  const { values } = parseArgs({ args: argv, options: {
     close: { type: "string", default: "75" }, rounds: { type: "string", default: "1" },
+    synthetic: { type: "boolean" }, symbol: { type: "string", default: "TSLA" },
   } });
-  const fixture = positionals[0] ?? "TSLA_2026-12-14";
+  const live = !!process.env.PYTH_API_KEY?.trim() && !values.synthetic;
   const t0 = Date.now();
-  const step = (m: string) => console.log(`\n[${((Date.now() - t0) / 1000).toFixed(0).padStart(3)}s] ${m}`);
+  const tag = live ? "" : ` [${SYNTHETIC_BANNER}]`;
+  const step = (m: string) => console.log(`\n[${((Date.now() - t0) / 1000).toFixed(0).padStart(3)}s] ${m}${tag}`);
   const link = (kind: string, id: string) => `https://stellar.expert/explorer/testnet/${kind}/${id}`;
+  const BANNER_LINES = [SYNTHETIC_BANNER, "Prices are fake round numbers signed by a local test key and checked",
+    "by a MOCK verifier. Set PYTH_API_KEY (free trial key from app.pyth.com)", "to run against real Pyth data and the real Pyth testnet verifier."];
+  const banner = () => { if (!live) console.log(["", "!".repeat(78), ...BANNER_LINES.map((l) => `!!  ${l.padEnd(72)}!!`), "!".repeat(78)].join("\n")); };
 
-  // 1. prebuilt wasm, checked against the recorded hash
-  const wasm = readFileSync(DIST_WASM);
-  const want = readFileSync(DIST_WASM_SHA256, "utf8").trim().split(/\s+/)[0];
-  const wasmHash = createHash("sha256").update(wasm).digest();
-  if (wasmHash.toString("hex") !== want) throw new Error(`wasm sha256 ${wasmHash.toString("hex")} != recorded ${want}`);
-  loadFixture(fixture); // fail fast on a bad fixture name
-  step(`Weekend Bell demo on Stellar testnet: replaying ${fixture} (wasm sha256 ${want.slice(0, 16)}… verified)`);
+  const wb = checkedWasm(join(CONTRACT_DIR, "dist"));
+  banner();
+  step(`Weekend Bell demo on Stellar testnet, oracle: ${live ? "LIVE Pyth Pro (your key) + real Pyth Lazer verifier" : "synthetic"}; weekend_bell wasm sha256 ${wb.hash.toString("hex").slice(0, 16)}… verified`);
+
+  // 1. the weekend to replay: the most recent completed one
+  const sched = lastCompletedWeekend();
+  let fx: Fixture;
+  let rejects: { label: string; hex: string }[] = [];
+  let signer: TestSigner | undefined;
+  if (live) {
+    const sym = values.symbol!.toUpperCase();
+    step(`fetching signed ${sym} messages from Pyth for the weekend ${sched.refDate} -> ${sched.openDate}`);
+    const { rec: ref, steppedBackMs } = await fetchReference(sym, sched.refTsUs);
+    if (steppedBackMs) console.log(`  reference stepped back ${steppedBackMs} ms to the last regular-session message`);
+    const open = await fetchPriceAt(sym, sched.openTsUs, "open");
+    if (!open || !isRegularWithPrice(open)) throw new Error(`${sym}: no regular-session open message at ${fmtUs(sched.openTsUs)}`);
+    const pre = await fetchPriceAt(sym, sched.openTsUs - 200_000n, "premarket");
+    console.log(`  reference ${describe(ref)}\n  open      ${describe(open)}`);
+    fx = fixtureFromRecords(`${sym}_${sched.openDate}`, ref, open, pre ?? undefined);
+    if (pre) rejects = [{ label: "pre-market 09:29:59.800 message (real Pyth)", hex: pre.payload_hex }];
+  } else {
+    signer = new TestSigner();
+    step(`signing synthetic messages with a local test key (${signer.publicKey.toString("hex").slice(0, 16)}…), timestamps of the weekend ${sched.refDate} -> ${sched.openDate}`);
+    const rec = (kind: string, ts: bigint, dollars: number, session: "regular" | "preMarket" = "regular"): PythRecord => ({
+      symbol: SYNTHETIC_SYMBOL, feed_id: SYNTHETIC_FEED_ID, kind, timestamp_us: Number(ts), channel: "fixed_rate@200ms",
+      properties: [], parsed: { synthetic: true }, payload_hex: syntheticMessage(signer!, ts, dollars, session),
+    });
+    const ref = rec("reference", sched.refTsUs, 100.0);
+    const open = rec("open", sched.openTsUs, 102.3);
+    fx = fixtureFromRecords(`${SYNTHETIC_SYMBOL}_${sched.openDate}`, ref, open);
+    const tampered = Buffer.from(open.payload_hex, "hex");
+    tampered[tampered.length - 40] ^= 0x01; // flip a bit inside the signed payload
+    rejects = [
+      { label: "pre-market message 200 ms before the open", hex: syntheticMessage(signer, sched.openTsUs - 200_000n, 102.1, "preMarket") },
+      { label: "pre-market session AT the open timestamp", hex: syntheticMessage(signer, sched.openTsUs, 102.3, "preMarket") },
+      { label: "open message with one flipped bit (bad signature)", hex: tampered.toString("hex") },
+    ];
+    console.log(`  reference $100.00 at ${fmtUs(sched.refTsUs)}\n  open      $102.30 at ${fmtUs(sched.openTsUs)} (+230 bps)`);
+  }
 
   // 2. ephemeral identities, kept only in .demo/ (gitignored, testnet only)
   setDeploymentsFiles(join(DEMO_DIR, "deployment.json"), join(ROOT, "web", "public", "deployments.demo.json"));
@@ -474,37 +560,48 @@ async function cmdDemo(argv: string[]) {
   ], "fund funder + bots");
   console.log(`  USDC SAC ${sac}; funder 1000 USDC, bots 200 USDC each`);
 
-  // 4. upload + deploy the contract with the real Pyth testnet verifier
-  step("uploading and deploying weekend_bell (pyth = real Pyth Lazer testnet verifier)");
+  // 4. verifier: the real Pyth Lazer testnet verifier, or a mock trusting the local test signer
   const admin = kps["wb-admin"];
-  await submitOp(Operation.uploadContractWasm({ wasm }), admin, "upload wasm");
-  const cr = await submitOp(Operation.createCustomContract({
-    address: new Address(admin.publicKey()), wasmHash, salt: randomBytes(32),
-    constructorArgs: [sv.addr(admin.publicKey()), sv.addr(sac), sv.addr(PYTH_VERIFIER_TESTNET)],
-  }), admin, "deploy weekend_bell");
-  const contractId = String(cr.value);
+  let verifier = PYTH_VERIFIER_TESTNET;
+  if (!live) {
+    step("deploying the MOCK verifier (trusts only the local test signer)");
+    const mv = checkedWasm(process.env.WB_MOCK_VERIFIER_DIR ?? join(CONTRACT_DIR, "..", "mock-verifier", "dist"));
+    verifier = await deployWasm(admin, mv.wasm, mv.hash, "mock verifier", [xdr.ScVal.scvBytes(signer!.publicKey)]);
+    console.log(`  mock verifier ${verifier}`);
+  }
+  step(`uploading and deploying weekend_bell (pyth = ${live ? "real Pyth Lazer testnet verifier" : "mock verifier"})`);
+  const contractId = await deployWasm(admin, wb.wasm, wb.hash, "weekend_bell", [sv.addr(admin.publicKey()), sv.addr(sac), sv.addr(verifier)]);
   writeDeployments({
     network: NETWORK, rpcUrl: RPC_URL, horizonUrl: HORIZON_URL, networkPassphrase: NETWORK_PASSPHRASE, contractId,
-    wasmHash: wasmHash.toString("hex"), token: { contractId: sac, code: TOKEN_CODE, issuer: admin.publicKey(), decimals: 7 },
-    pythVerifier: PYTH_VERIFIER_TESTNET, admin: admin.publicKey(), funder: kps["wb-funder"].publicKey(),
-    deployedAt: new Date().toISOString(),
-  });
+    wasmHash: wb.hash.toString("hex"), token: { contractId: sac, code: TOKEN_CODE, issuer: admin.publicKey(), decimals: 7 },
+    pythVerifier: verifier, admin: admin.publicKey(), funder: kps["wb-funder"].publicKey(), deployedAt: new Date().toISOString(),
+    oracle: live ? "pyth" : "synthetic", ...(live ? {} : { oracleNote: SYNTHETIC_BANNER }),
+  } as any);
   console.log(`  contract ${contractId}`);
-  await setFeeds(new WeekendBell(contractId));
+  const wbc = new WeekendBell(contractId);
+  if (live) await setFeeds(wbc);
+  else {
+    const r = await wbc.setFeed(admin, SYNTHETIC_SYMBOL, SYNTHETIC_FEED_ID);
+    console.log(`  set_feed ${SYNTHETIC_SYMBOL} -> ${SYNTHETIC_FEED_ID} tx ${r.hash}`);
+  }
 
-  // 5. replay: real signed reference -> trading -> settle with the real signed open -> claims
-  step(`replay: market with the archived signed reference, trading closes in ${values.close}s`);
-  await cmdReplay([fixture, "--minutes", String(Number(values.close) / 60), "--rounds", values.rounds!]);
+  // 5. replay: signed reference -> trading -> close -> rejected messages -> settle with the signed open -> claims
+  step(`replay: market from the signed reference, trading closes in ${values.close}s`);
+  await replayFixture(fx, {
+    minutes: Number(values.close) / 60, b: 100, fee: 100, rounds: Number(values.rounds), bots: true, settle: true, rejects,
+  });
 
   step("done");
-  const m = await new WeekendBell(contractId).getMarket(0);
+  banner();
+  const m = await wbc.getMarket(0);
   console.log(`
+  oracle    ${live ? "Pyth Pro signed messages, verified on chain by the Pyth Lazer verifier" : SYNTHETIC_BANNER + " (mock verifier, local test signer)"}
   market 0 ${m.symbol}: ${m.status}, open price $${(Number(m.open_price) * 10 ** m.exponent).toFixed(2)}, winning bucket ${m.winning} (${bucketLabels(m.edges_bps)[m.winning]})
   contract  ${link("contract", contractId)}
   USDC SAC  ${link("contract", sac)}
-  verifier  ${link("contract", PYTH_VERIFIER_TESTNET)}
+  verifier  ${link("contract", verifier)}${live ? "" : "  (MOCK)"}
   transactions:`);
-  for (const t of txLog) console.log(`   ${t.label.padEnd(20)} ${link("tx", t.hash)}`);
+  for (const t of txLog) console.log(`   ${t.label.padEnd(22)} ${link("tx", t.hash)}`);
   console.log(`
   deployment written to .demo/deployment.json and web/public/deployments.demo.json
   (ephemeral testnet keys in .demo/keys.json). Total ${((Date.now() - t0) / 1000).toFixed(0)}s.`);

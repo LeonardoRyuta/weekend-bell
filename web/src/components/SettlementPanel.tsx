@@ -1,10 +1,66 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../state';
-import { findFixture, loadOpenPayload } from '../lib/fixtures';
-import { bucketRanges, contractUrl, nyStamp, openDate, openUsd, refUsd, signedPct, toUsdc, txUrl, usd } from '../lib/format';
+import { PythCredit } from './PythCredit';
+import { bucketRanges, contractUrl, num, nyStamp, openDate, openUsd, refUsd, signedPct, toUsdc, txUrl, usd } from '../lib/format';
 import type { MarketSnapshot, Phase } from '../lib/types';
 
 const PYTH_TESTNET = 'CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52';
+
+function VoidedPanel({ snap, position, busy, onRefund }: { snap: MarketSnapshot; position: bigint[] | null; busy: boolean; onRefund: () => void }) {
+  const { client, address, connect } = useApp();
+  const m = snap.market;
+  const [frozen, setFrozen] = useState<number[] | null>(null);
+  useEffect(() => {
+    void client.voidPrices(m.id).then(setFrozen);
+  }, [client, m.id]);
+  const ranges = bucketRanges(m);
+  const held = (position ?? []).map((s, i) => ({ i, s })).filter((x) => x.s > 0n);
+  const value = frozen && position ? position.reduce((a, s, i) => a + toUsdc(s) * frozen[i], 0) : null;
+
+  return (
+    <section className="panel settle" aria-labelledby="settle-h">
+      <h2 id="settle-h">This market was voided</h2>
+      <p>
+        No valid opening price arrived within 72 hours, so the market stopped at its final odds. Each share is refunded at
+        the price it had then: refund value = Σ shares × frozen odds.
+      </p>
+      {!address ? (
+        <button className="btn btn-quiet" onClick={() => void connect()}>
+          Connect to check for a refund
+        </button>
+      ) : held.length === 0 ? (
+        <p className="muted small">This wallet holds no shares in this market.</p>
+      ) : (
+        <>
+          <table className="pos-table">
+            <thead>
+              <tr>
+                <th scope="col">Range</th>
+                <th scope="col">Shares</th>
+                <th scope="col">Frozen odds</th>
+                <th scope="col">Refund</th>
+              </tr>
+            </thead>
+            <tbody>
+              {held.map(({ i, s }) => (
+                <tr key={i}>
+                  <th scope="row">{ranges[i].priceLabel}</th>
+                  <td>{num(toUsdc(s))}</td>
+                  <td>{frozen ? `${(frozen[i] * 100).toFixed(2)}%` : '…'}</td>
+                  <td>{frozen ? usd(toUsdc(s) * frozen[i]) : '…'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <button className="btn btn-brass settle-action" disabled={busy || value === 0} onClick={onRefund}>
+            {busy ? 'Refunding…' : value !== null ? `Refund ${usd(Math.floor(value * 1e7) / 1e7)}` : 'Refund'}
+          </button>
+          {!frozen && <p className="muted small">Frozen odds could not be read; the contract still pays at the frozen odds.</p>}
+        </>
+      )}
+    </section>
+  );
+}
 
 export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapshot; phase: Phase; position: bigint[] | null }) {
   const { client, address, connect, run } = useApp();
@@ -12,7 +68,6 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
   const [settleHash, setSettleHash] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const ranges = bucketRanges(m);
-  const fixture = findFixture(m.symbol, m.open_ts_us);
   const bellPassed = openDate(m).getTime() <= Date.now();
   const verifier = client.deployments?.pythVerifier ?? PYTH_TESTNET;
 
@@ -37,31 +92,25 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
         <h2 id="settle-h">Trading is closed. Waiting for the bell.</h2>
         <p>
           This market settles on the Pyth price signed at exactly {nyStamp(openDate(m)).replace(' ET', '')}:00.000 New York time,
-          regular session. Only one message in the world matches that feed, channel, timestamp and session, and the contract checks
+          regular session{m.min_publishers ? `, with at least ${m.min_publishers} publishers` : ''}. Only one message in the world matches that feed, channel, timestamp and session, and the contract checks
           its signature with Pyth&rsquo;s verifier on Stellar. Anyone can submit it.
         </p>
-        {bellPassed && fixture ? (
+        {bellPassed && client.mode === 'mock' ? (
           <>
-            <p className="muted small">
-              The signed message for this open is archived in the repo ({fixture.name}). Submitting it settles the market for
-              everyone.
-            </p>
+            <p className="muted small">In mock mode settlement is simulated with the synthetic opening price.</p>
             <button
               className="btn btn-brass"
               disabled={busy}
-              onClick={() =>
-                void withWallet(async (user) => {
-                  const hex = await loadOpenPayload(fixture.name);
-                  await run('Settle with the signed Pyth open', () => client.settle(user, m.id, hex));
-                })
-              }
+              onClick={() => void withWallet((user) => run('Settle (simulated)', () => client.settle(user, m.id, '')))}
             >
-              {busy ? 'Settling…' : 'Settle with the signed Pyth open'}
+              {busy ? 'Settling…' : 'Settle (simulated)'}
             </button>
           </>
         ) : (
           <p className="muted small">
-            {bellPassed ? 'The keeper submits the signed opening message shortly after the bell.' : 'The keeper submits the signed opening message right after the bell.'}
+            {bellPassed
+              ? 'The keeper submits the signed opening message shortly after the bell. Anyone with a Pyth Pro key can submit it too.'
+              : 'The keeper submits the signed opening message right after the bell.'}
           </p>
         )}
       </section>
@@ -69,15 +118,7 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
   }
 
   if (phase === 'Voided') {
-    return (
-      <section className="panel settle" aria-labelledby="settle-h">
-        <h2 id="settle-h">This market was voided</h2>
-        <p>No valid opening message arrived within 72 hours of the planned open, so every trader can take back what they paid, minus fees.</p>
-        <button className="btn btn-brass" disabled={busy} onClick={() => void withWallet((u) => run('Refund', () => client.refund(u, m.id)))}>
-          {busy ? 'Refunding…' : 'Refund my payment'}
-        </button>
-      </section>
-    );
+    return <VoidedPanel snap={snap} position={position} busy={busy} onRefund={() => void withWallet((u) => run('Refund', () => client.refund(u, m.id), (r) => `Refunded ${usd(toUsdc(BigInt(r.value ?? 0)))}.`))} />;
   }
 
   // Settled
@@ -95,13 +136,14 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
         <span className={gap >= 0 ? 'up' : 'down'}>
           {signedPct(gap)} from Friday&rsquo;s {usd(ref)}
         </span>
+        <PythCredit what="Verified price" />
       </div>
       <div className="settle-body">
         <h2 id="settle-h">
           Winning range: {win.priceLabel} <span className="muted">({win.label})</span>
         </h2>
         <p className="muted">
-          Pyth price signed at {nyStamp(openDate(m)).replace(' ET', '')}:00.000 ET, regular session, checked on-chain by Pyth&rsquo;s
+          {client.mode === 'mock' ? 'In the real app: the ' : ''}Pyth price signed at {nyStamp(openDate(m)).replace(' ET', '')}:00.000 ET, regular session, checked on-chain by Pyth&rsquo;s
           Stellar verifier before the contract accepted it. Each winning share pays 1 test USDC.
         </p>
         <ul className="proof">

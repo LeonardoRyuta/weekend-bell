@@ -1270,3 +1270,40 @@ tr.is-mark th {
   margin: 0;
   font-weight: 600;
 }
+.settle-action {
+  margin-top: 14px;
+}
+.demo-banner {
+  background: #12283a;
+  border-bottom: 1px solid #24506e;
+  color: #cfe6f5;
+  padding: 8px 24px;
+  font-size: 13px;
+}
+.credit {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--mute);
+}
+.credit-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mute);
+  text-decoration: none;
+}
+.credit-link:hover {
+  color: var(--paper);
+}
+.credit-link img,
+.credit-link svg {
+  border-radius: 4px;
+}
+.credit-synth {
+  color: #e6c878;
+}
+.chip-synth {
+  border-color: #5a4a20;
+  color: #e6c878;
+  border-style: dashed;
+}

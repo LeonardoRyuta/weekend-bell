@@ -9,7 +9,7 @@ import { BellMark } from './components/BellMark';
 
 export function App() {
   const route = useRoute();
-  const { client, mockReason } = useApp();
+  const { client, mockReason, deployment, demoAvailable } = useApp();
   const page = route[0] ?? '';
 
   return (
@@ -19,8 +19,14 @@ export function App() {
       </a>
       {client.mode === 'mock' && (
         <div className="mock-banner" role="status">
-          <strong>Mock mode.</strong> {mockReason} Prices, trades and balances are simulated in your browser with the real
-          archived Pyth prices. Nothing is sent to Stellar.
+          <strong>Mock mode with synthetic data.</strong> {mockReason} The instruments (DEMO-A, DEMO-B, DEMO-C), prices, trades
+          and balances are invented and simulated in your browser. Nothing is sent to Stellar.
+        </div>
+      )}
+      {deployment === 'demo' && client.mode === 'testnet' && (
+        <div className="demo-banner" role="status">
+          <strong>Your demo deployment.</strong> Reading contract {client.contractId.slice(0, 6)}…{client.contractId.slice(-4)} from
+          deployments.demo.json on Stellar testnet. <a href="./">Back to the main deployment</a>
         </div>
       )}
       <header className="topbar">
@@ -49,6 +55,7 @@ export function App() {
       </main>
       <footer className="foot">
         <span>Stellar testnet only. Test USDC has no value.</span>
+        {demoAvailable && deployment !== 'demo' && <a href="?deployment=demo">View your own demo deployment</a>}
         {client.mode === 'testnet' ? (
           <a href="?mock=1">Try the offline mock demo</a>
         ) : mockReason?.includes('mock=1') ? (
