@@ -7,7 +7,7 @@ This is research done before the build (17 Dec 2026). It is not a forecast of pr
 ## Data
 
 - **Weekend prices:** Hyperliquid trade.xyz stock and index perps, hourly candles, from the public Hyperliquid API (`backtest/fetch.py`). The history starts on 23 May 2026.
-- **Friday close and Monday open:** Yahoo Finance daily data (`backtest/y_*.json`).
+- **Friday close and Monday open:** Yahoo Finance daily data (`backtest/y_*.json`, downloaded by `fetch.py`, not committed).
 - **Markets (11):** NVDA, TSLA, AAPL, MSFT, AMZN, GOOGL, META, AVGO, AMD, Nasdaq 100, S&P 500.
 - **Sample:** **318 market-weekends** over **29 weekends**, Fridays from 29 May to 11 Dec 2026. AVGO has 28 weekends, the others 29.
 - **Times:**
@@ -66,7 +66,10 @@ What this says:
 - Against a trader using the best public weekend signal we tested, the market maker roughly broke even before fees. It made a small average gain, but lost in about a third of markets.
 - The casual flow helped, but that flow is made up (see caveats).
 
-To reproduce the table from the committed data, run `cd backtest && python bt2.py`. `bt.py` needs the hourly Hyperliquid files, so run `python fetch.py` first. That fetch downloads Hyperliquid's current window, which may no longer reach back to May 2026.
+**Reproducing**
+- The table comes from the committed `rows.json`: run `cd backtest && python bt2.py`.
+- The raw third-party price downloads (`y_*.json` from Yahoo, `hl_*.json` from Hyperliquid) are **not committed**. Regenerate them with `python fetch.py`, then run `python bt.py` to rebuild `rows.json`.
+- Hyperliquid's API serves a limited window of hourly candles, so a fresh fetch may no longer reach back to May 2026.
 
 ## The fee-modelling bug
 

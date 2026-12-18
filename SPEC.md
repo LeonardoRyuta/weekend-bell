@@ -2,7 +2,7 @@
 
 Weekend Bell lets people trade where a US stock or ETF will **open on Monday**, during the weekend. Each market is fully paid: there is no leverage and nothing can be liquidated. A contract-run LMSR market maker with a known maximum loss quotes every trade. Settlement uses the **Pyth Pro signed price at exactly Monday 09:30:00.000 New York time, regular session**, and Pyth's on-chain verifier on Stellar checks it.
 
-- **Toolchain:** soroban-sdk 30.0.0, Stellar CLI 30.0.1 (`~/tools/stellar-cli-30.0.1/stellar.exe`), JS `@stellar/stellar-sdk` 17.4.x, Node 22.12 or later.
+- **Toolchain:** soroban-sdk 30.0.0, Stellar CLI 30.0.1 (path set via the `STELLAR_CLI` env var if it is not on `PATH`), JS `@stellar/stellar-sdk` 17.4.x, Node 22.12 or later.
 - **Network:** Stellar testnet only.
 
 ## Repo layout
@@ -15,7 +15,7 @@ backtest/                   Research backtest (python), already done
 docs/                       Architecture, mechanism and oracle notes
 deployments/testnet.json    Contract IDs, token ID, admin public key (written by the keeper deploy)
 ```
-- Secrets are never committed. The Pyth key lives at `~/.wbsecrets/pyth.key`, and code reads it from the env var `PYTH_API_KEY`.
+- Secrets are never committed. The Pyth key is kept outside the repo, and code reads it from the env var `PYTH_API_KEY`.
 - Stellar identities are kept by the Stellar CLI (`wb-admin`, `wb-funder`, `wb-alice`, `wb-bob`).
 
 ## Pyth facts (verified 17 Dec 2026)

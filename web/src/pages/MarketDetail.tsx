@@ -5,6 +5,7 @@ import { Ladder } from '../components/Ladder';
 import { PositionPanel } from '../components/PositionPanel';
 import { OracleView } from '../components/OracleView';
 import { PythCredit } from '../components/PythCredit';
+import { oracleKind } from '../lib/oracle';
 import { SettlementPanel } from '../components/SettlementPanel';
 import { planBundle, planDrawTrade, maxCostFor, type TradePlan } from '../lib/draw';
 import { DOWN_GROUP, FLAT_GROUP, UP_GROUP } from '../lib/lmsr';
@@ -166,13 +167,25 @@ export function MarketDetailPage({ id }: { id: number }) {
         <div className="detail-title">
           <h1 className="display sym">{m.symbol}</h1>
           <div>
-            <p className="detail-sub">
-              Where will {m.symbol} open on {nyStamp(openDate(m)).replace(' ET', '')}:00.000 ET?
-            </p>
+            {replay ? (
+              <p className="detail-sub">
+                Replay of the {nyDate(openDate(m), { weekday: 'short', day: 'numeric', month: 'short' })} open: where did {m.symbol}{' '}
+                open at {nyStamp(openDate(m)).replace(' ET', '').split(', ').pop()}:00.000 ET?{' '}
+                <span className="muted">
+                  {phase === 'Trading' ? 'Trading closes' : 'Trading closed'} {nyStamp(closeDate(m), false)}.
+                </span>
+              </p>
+            ) : (
+              <p className="detail-sub">
+                Where {toOpen > 0 ? 'will' : 'did'} {m.symbol} open on {nyStamp(openDate(m)).replace(' ET', '')}:00.000 ET?
+              </p>
+            )}
             <p className="muted small">
-              Reference: {client.mode === 'mock' ? 'synthetic price' : 'Pyth price'} after the close of {weekendLabel(m)}.{' '}
-              {replay && <em className="chip chip-replay">{client.mode === 'mock' ? 'Replay' : 'Replay of an archived weekend'}</em>}
+              Reference:{' '}
+              {oracleKind(client) === 'pyth' ? 'Pyth price' : oracleKind(client) === 'synthetic' ? 'synthetic-oracle price' : 'synthetic price'} after the close of {weekendLabel(m)}.{' '}
+              {replay && <em className="chip chip-replay">Replay: the open already happened</em>}
               {client.mode === 'mock' && <em className="chip chip-synth">Synthetic data</em>}
+              {oracleKind(client) === 'synthetic' && <em className="chip chip-synth">Synthetic oracle</em>}
               <span className={`chip chip-${phase?.toLowerCase()}`}>{phase === 'Trading' ? 'Trading' : phase}</span>
             </p>
           </div>
@@ -184,7 +197,7 @@ export function MarketDetailPage({ id }: { id: number }) {
           </div>
           {phase === 'Settled' ? (
             <div>
-              <dt>Monday open, verified</dt>
+              <dt>{oracleKind(client) === 'pyth' ? 'Monday open, verified' : 'Monday open (synthetic)'}</dt>
               <dd>
                 {usd(openUsd(m))} <span className={openUsd(m) >= ref ? 'up' : 'down'}>{signedPct(((openUsd(m) - ref) / ref) * 10_000)}</span>
               </dd>
@@ -202,7 +215,7 @@ export function MarketDetailPage({ id }: { id: number }) {
             <dd>{phase === 'Trading' ? countdown(toClose) : nyStamp(closeDate(m), false).replace(' ET', '')}</dd>
           </div>
           <div>
-            <dt>{toOpen > 0 ? 'Bell in' : 'Monday bell'}</dt>
+            <dt>{replay ? 'Replays the open of' : toOpen > 0 ? 'Bell in' : 'Monday bell'}</dt>
             <dd>{toOpen > 0 ? countdown(toOpen) : nyDate(openDate(m), { weekday: 'short', day: 'numeric', month: 'short' })}</dd>
           </div>
           <div>
@@ -328,7 +341,7 @@ export function MarketDetailPage({ id }: { id: number }) {
         ) : (
           'the mock client'
         )}
-        . Pyth feed {m.feed_id}
+        . {oracleKind(client) === 'pyth' ? 'Pyth feed' : 'Synthetic feed'} {m.feed_id}
         {m.min_publishers ? `, settles only on a price from at least ${m.min_publishers} publishers` : ''}. Liquidity b ={' '}
         {usd(toUsdc(m.b), 0)}. Pool holds {usd(toUsdc(m.collateral))}.
         {m.created_at ? ` Created ${nyStamp(new Date(Number(m.created_at) * 1000), false)}.` : ''}

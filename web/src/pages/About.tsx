@@ -1,10 +1,13 @@
 import { txUrl, contractUrl } from '../lib/format';
 import { PythCredit } from '../components/PythCredit';
+import { OFFICIAL_PYTH_VERIFIER, SYNTHETIC_ORACLE_LABEL, oracleKind } from '../lib/oracle';
+import { useApp } from '../state';
 
 const ORACLE_TX = '8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e';
-const PYTH_TESTNET = 'CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52';
+const PYTH_TESTNET = OFFICIAL_PYTH_VERIFIER;
 
 export function AboutPage() {
+  const { client } = useApp();
   return (
     <article className="page about">
       <header className="about-head">
@@ -125,6 +128,12 @@ export function AboutPage() {
           &ldquo;pre-market&rdquo; and is rejected. The contract checks the signature through Pyth&rsquo;s verifier on Stellar,
           then the timestamp, channel, feed and session. Nobody needs to trust whoever submits it.
         </p>
+        {oracleKind(client) === 'synthetic' && (
+          <p className="credit">
+            <strong className="synthetic-oracle">{SYNTHETIC_ORACLE_LABEL}</strong> The deployment you are viewing uses a mock
+            verifier. The proof below is for the official Pyth verifier used by the main deployment.
+          </p>
+        )}
         <div className="proofcard">
           <p>
             Test on Stellar testnet: Pyth&rsquo;s verifier accepted TSLA&rsquo;s signed price for Monday 14 December 2026,

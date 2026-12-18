@@ -51,6 +51,9 @@ export interface Deployments {
   faucetUrl?: string;
   /** Optional faucet contract: drip(to) -> i128, 1,000 test USDC once every 24 h, needs to.require_auth(). */
   faucet?: string;
+  /** "synthetic" for keeper demo/sandbox deployments whose verifier is a mock, not Pyth. */
+  oracle?: string;
+  oracleNote?: string;
 }
 
 export interface TxResult {

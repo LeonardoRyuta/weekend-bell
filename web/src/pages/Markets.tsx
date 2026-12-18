@@ -3,6 +3,7 @@ import { useApp, useNow } from '../state';
 import { WeekendClock } from '../components/WeekendClock';
 import { OddsSpark } from '../components/OddsSpark';
 import { PythCredit } from '../components/PythCredit';
+import { oracleKind } from '../lib/oracle';
 import {
   closeDate,
   countdown,
@@ -82,7 +83,7 @@ export function MarketsPage() {
                     <span>Timing (New York)</span>
                   </div>
                   {list.map((s) => (
-                    <MarketRow key={s.market.id} s={s} now={now} phase={g.phase} synthetic={client.mode === 'mock'} />
+                    <MarketRow key={s.market.id} s={s} now={now} phase={g.phase} synthetic={oracleKind(client) !== 'pyth'} />
                   ))}
                 </div>
               )}

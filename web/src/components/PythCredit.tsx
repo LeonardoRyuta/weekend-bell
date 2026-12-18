@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../state';
 import { SYNTHETIC_NOTE } from '../lib/mock';
+import { SYNTHETIC_ORACLE_LABEL, oracleKind } from '../lib/oracle';
 
 /**
  * Attribution required by Pyth's terms (§2.5) wherever Pyth-verified prices are shown.
@@ -10,7 +11,15 @@ import { SYNTHETIC_NOTE } from '../lib/mock';
 export function PythCredit({ what = 'Price data', real = false }: { what?: string; /** Content is real Pyth data even in mock mode. */ real?: boolean }) {
   const { client } = useApp();
   const [official, setOfficial] = useState(true);
-  if (client.mode === 'mock' && !real) {
+  const kind = oracleKind(client);
+  if (kind === 'synthetic' && !real) {
+    return (
+      <p className="credit">
+        <strong className="synthetic-oracle">{SYNTHETIC_ORACLE_LABEL}</strong>
+      </p>
+    );
+  }
+  if (kind === 'mock' && !real) {
     return <p className="credit credit-synth">{SYNTHETIC_NOTE}</p>;
   }
   return (

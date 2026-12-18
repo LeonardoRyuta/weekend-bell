@@ -70,9 +70,10 @@ export class MockClient implements WeekendBellClient {
     const w0 = weekendWindow(new Date(now));
     // An instant one hour into each earlier weekend, so weekendWindow returns that weekend.
     const past = [1, 2, 3, 4].map((k) => weekendWindow(new Date(w0.fridayClose.getTime() - k * week + 3600_000)));
-    // During a weekend the trading market is live; on weekdays it replays last weekend.
-    const windows = w0.inWeekend ? [w0, ...past] : past;
-    const tradingIsReplay = !w0.inWeekend;
+    // Trading markets ask about the coming (or current) weekend's Monday open, so dates read
+    // coherently: the Monday is in the future and trading closes before it. Earlier weekends
+    // hold the waiting, settled and voided markets. None are replays.
+    const windows = [w0, ...past];
     let id = 0;
     SYNTH.forEach((inst, n) => {
       const prior = L.normalPriorBps(inst.sigma, L.DEFAULT_EDGES_BPS);
@@ -91,11 +92,9 @@ export class MockClient implements WeekendBellClient {
         };
         const close =
           phase === 'trading'
-            ? now + (2.2 + n * 3.5) * 3600_000
-            : phase === 'closed'
-              ? now - 20 * 60_000
-              : w.sundayCutoff.getTime();
-        const m = this.blank(id++, wk, prior, Math.floor(close / 1000), phase !== 'trading' || tradingIsReplay);
+            ? Math.min(now + (2.2 + n * 3.5) * 3600_000, Math.max(w.sundayCutoff.getTime(), now + 600_000))
+            : w.sundayCutoff.getTime();
+        const m = this.blank(id++, wk, prior, Math.floor(close / 1000), false);
         this.markets.push(m);
         this.opens.set(m.id, wk.openPrice);
         this.seedTrades(m, wk, phase === 'trading' ? 6 : 10);

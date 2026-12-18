@@ -1,0 +1,50 @@
+{
+  "network": "testnet",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "horizonUrl": "https://horizon-testnet.stellar.org",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "token": {
+    "contractId": "CD4KG7GW5FOMMHOLHCO5XQ7FLAXQ36EPYHQXKS23HG5CTHPOGXLW4LSS",
+    "code": "USDC",
+    "issuer": "GBM42LKQIZN2TOWOM2C4FBU62GKDJAWIKMLOYQ6HVVMPUNUED6HYXFBU",
+    "decimals": 7
+  },
+  "pythVerifier": "CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4",
+  "admin": "GBM42LKQIZN2TOWOM2C4FBU62GKDJAWIKMLOYQ6HVVMPUNUED6HYXFBU",
+  "funder": "GBUCEY7DNA6JPX2DAPU44WB525UOERM2DE4C5FQ4QE3NOMZVYSPFOXJD",
+  "contractId": "CD25AXV332BTH76O6CRBCST5TJNMB74F2S7WGAQPUCOHBO7BVYZMXU5B",
+  "wasmHash": "2a12c48da3047a0edc84ff1ac2d313e63ed4bef42296efb224ec30e891843171",
+  "deployedAt": "2026-12-17T23:13:17.412Z",
+  "faucet": "CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM",
+  "oracle": "synthetic",
+  "oracleNote": "SYNTHETIC ORACLE: not Pyth data. Shared judge sandbox: fake round prices signed by a sandbox test key, checked by a mock verifier.",
+  "markets": [
+    {
+      "id": 0,
+      "symbol": "SYNTH_A",
+      "feedId": 990101,
+      "refPrice": 100,
+      "refTsUs": "1797022799800000",
+      "openTsUs": "1797258600000000",
+      "closeTs": "1800054812"
+    },
+    {
+      "id": 1,
+      "symbol": "SYNTH_B",
+      "feedId": 990102,
+      "refPrice": 200,
+      "refTsUs": "1797022799800000",
+      "openTsUs": "1797258600000000",
+      "closeTs": "1800054833"
+    },
+    {
+      "id": 2,
+      "symbol": "SYNTH_C",
+      "feedId": 990103,
+      "refPrice": 50,
+      "refTsUs": "1797022799800000",
+      "openTsUs": "1797258600000000",
+      "closeTs": "1800054852"
+    }
+  ]
+}

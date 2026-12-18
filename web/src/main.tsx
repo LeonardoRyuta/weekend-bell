@@ -13,10 +13,10 @@ import { chooseClient } from './lib/client';
 
 const root = createRoot(document.getElementById('root')!);
 
-chooseClient().then(({ client, mockReason, deployment, demoAvailable }) => {
+chooseClient().then(({ client, mockReason, deployment, available }) => {
   root.render(
     <StrictMode>
-      <AppProvider client={client} mockReason={mockReason} deployment={deployment} demoAvailable={demoAvailable}>
+      <AppProvider client={client} mockReason={mockReason} deployment={deployment} available={available}>
         <App />
       </AppProvider>
     </StrictMode>,

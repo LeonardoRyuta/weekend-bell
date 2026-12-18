@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../state';
 import { PythCredit } from './PythCredit';
+import { OFFICIAL_PYTH_VERIFIER, SYNTHETIC_ORACLE_LABEL, oracleKind } from '../lib/oracle';
 import { bucketRanges, contractUrl, num, nyStamp, openDate, openUsd, refUsd, signedPct, toUsdc, txUrl, usd } from '../lib/format';
 import type { MarketSnapshot, Phase } from '../lib/types';
 
-const PYTH_TESTNET = 'CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52';
 
 function VoidedPanel({ snap, position, busy, onRefund }: { snap: MarketSnapshot; position: bigint[] | null; busy: boolean; onRefund: () => void }) {
   const { client, address, connect } = useApp();
@@ -69,7 +69,8 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
   const [busy, setBusy] = useState(false);
   const ranges = bucketRanges(m);
   const bellPassed = openDate(m).getTime() <= Date.now();
-  const verifier = client.deployments?.pythVerifier ?? PYTH_TESTNET;
+  const verifier = client.deployments?.pythVerifier ?? OFFICIAL_PYTH_VERIFIER;
+  const synthetic = oracleKind(client) === 'synthetic';
 
   useEffect(() => {
     if (phase === 'Settled') void client.settleTxHash(m.id).then(setSettleHash);
@@ -90,11 +91,19 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
     return (
       <section className="panel settle" aria-labelledby="settle-h">
         <h2 id="settle-h">Trading is closed. Waiting for the bell.</h2>
+        {synthetic ? (
+          <p>
+            <strong className="synthetic-oracle">{SYNTHETIC_ORACLE_LABEL}.</strong> This deployment settles on a price signed by
+            a mock verifier at {nyStamp(openDate(m)).replace(' ET', '')}:00.000 New York time. It shows the contract mechanics
+            only; the price is not Pyth data.
+          </p>
+        ) : (
         <p>
           This market settles on the Pyth price signed at exactly {nyStamp(openDate(m)).replace(' ET', '')}:00.000 New York time,
           regular session{m.min_publishers ? `, with at least ${m.min_publishers} publishers` : ''}. Only one message in the world matches that feed, channel, timestamp and session, and the contract checks
           its signature with Pyth&rsquo;s verifier on Stellar. Anyone can submit it.
         </p>
+        )}
         {bellPassed && client.mode === 'mock' ? (
           <>
             <p className="muted small">In mock mode settlement is simulated with the synthetic opening price.</p>
@@ -109,7 +118,9 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
         ) : (
           <p className="muted small">
             {bellPassed
-              ? 'The keeper submits the signed opening message shortly after the bell. Anyone with a Pyth Pro key can submit it too.'
+              ? synthetic
+                ? 'The keeper submits the mock-signed opening message shortly after the bell.'
+                : 'The keeper submits the signed opening message shortly after the bell. Anyone with a Pyth Pro key can submit it too.'
               : 'The keeper submits the signed opening message right after the bell.'}
           </p>
         )}
@@ -131,7 +142,7 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
   return (
     <section className="panel settle settled" aria-labelledby="settle-h">
       <div className="settle-open">
-        <span className="muted small">Opened at</span>
+        <span className="muted small">{synthetic ? 'Opened at (synthetic)' : 'Opened at'}</span>
         <span className="display settle-price">{usd(open)}</span>
         <span className={gap >= 0 ? 'up' : 'down'}>
           {signedPct(gap)} from Friday&rsquo;s {usd(ref)}
@@ -142,10 +153,18 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
         <h2 id="settle-h">
           Winning range: {win.priceLabel} <span className="muted">({win.label})</span>
         </h2>
-        <p className="muted">
-          {client.mode === 'mock' ? 'In the real app: the ' : ''}Pyth price signed at {nyStamp(openDate(m)).replace(' ET', '')}:00.000 ET, regular session, checked on-chain by Pyth&rsquo;s
-          Stellar verifier before the contract accepted it. Each winning share pays 1 test USDC.
-        </p>
+        {synthetic ? (
+          <p className="muted">
+            <strong className="synthetic-oracle">{SYNTHETIC_ORACLE_LABEL}.</strong> Price signed by a mock verifier for{' '}
+            {nyStamp(openDate(m)).replace(' ET', '')}:00.000 ET and checked on-chain by that mock verifier. Each winning share pays
+            1 test USDC.
+          </p>
+        ) : (
+          <p className="muted">
+            {client.mode === 'mock' ? 'In the real app: the ' : ''}Pyth price signed at {nyStamp(openDate(m)).replace(' ET', '')}:00.000 ET, regular session, checked on-chain by Pyth&rsquo;s
+            Stellar verifier before the contract accepted it. Each winning share pays 1 test USDC.
+          </p>
+        )}
         <ul className="proof">
           <li>
             {settleHash && client.mode === 'testnet' ? (
@@ -162,7 +181,7 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
           </li>
           <li>
             <a href={contractUrl(verifier)} target="_blank" rel="noreferrer">
-              Pyth verifier contract
+              {synthetic ? 'Mock verifier contract (not Pyth)' : 'Pyth verifier contract'}
             </a>
           </li>
         </ul>

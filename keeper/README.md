@@ -10,6 +10,11 @@ npm install
 export PYTH_API_KEY="$(cat /path/to/pyth.key)"   # only needed for commands that fetch from Pyth
 ```
 
+All commands take `--deployment testnet|sandbox|demo` (or `WB_DEPLOYMENT`); the default is testnet.
+- `demo` uses `.demo/` and its throwaway keys, so it needs no Stellar CLI.
+- `npm run faucet` switches to the demo deployment automatically when the CLI is missing and `.demo/keys.json` exists.
+- The Stellar CLI is `stellar` on PATH, unless `STELLAR_CLI` is set.
+
 Secrets are never stored in the repo. Stellar identities (`wb-admin`, `wb-funder`, `wb-alice`,
 `wb-bob`, `wb-carol`) live in the Stellar CLI keystore and are read at runtime with
 `stellar keys show`. Set `STELLAR_CLI` if the CLI is not at the default path.
@@ -21,6 +26,7 @@ From the repo root:
 npm install
 npm run demo                                   # synthetic oracle (no key needed)
 PYTH_API_KEY=<your key> npm run demo           # live Pyth: real signed data + the real Pyth testnet verifier
+npm run demo:synthetic                         # force synthetic mode even if PYTH_API_KEY is set
 ```
 Options: `--symbol TSLA|QQQ|VOO` (live mode), `--close 75` (seconds of trading), `--synthetic` (force synthetic mode).
 
@@ -64,6 +70,10 @@ Both files are gitignored and testnet only.
 | Command | What it does |
 |---|---|
 | `npm run deploy [-- --wasm <path>] [--token-only] [--keep-contract]` | Creates/funds identities (friendbot), creates classic `USDC` issued by `wb-admin` and its SAC, adds trustlines and funds `wb-funder` (100k) and bots (10k each), uploads + deploys `weekend_bell` with `(admin, token, pyth verifier)`, writes `deployments/testnet.json` and `web/public/deployments.json`. Idempotent for identities/token. |
+| `npm run sandbox` | Creates the shared judge sandbox. **Synthetic oracle.** It has its own `weekend_bell` on a mock verifier, whose signer key lives outside the repo in `~/.wbsecrets/sandbox-signer.key` (override with `WB_SECRETS_DIR`). It uses the official USDC and faucet, registers SYNTH_A/B/C, and opens 3 `replay=true` markets for about 29 days. Writes `deployments/sandbox.json` and `web/public/deployments.sandbox.json`. |
+| `npm run sandbox:settle [-- --wait]` | After the sandbox close: settles each market with the synthetic open signed by the sandbox key, then withdraws the funder's leftover. |
+| `npm run extend-ttl` | Extends to the network maximum (about 180 days): the instance and code TTLs of official and sandbox `weekend_bell`, the USDC SAC, the faucet, the mock verifier and the Pyth testnet verifier, plus the USDC balance entries held by those contracts. |
+| `npm run withdraw -- <id>...` | Funder withdraws a settled or voided market's leftover. |
 | `npm run set-feeds` | Admin registers TSLA->1435, QQQ->1363, VOO->1472 (v2 needs this before `create_market`; `deploy` does it automatically). |
 | `npm run faucet -- <G...\|identity> [--amount 1000]` | Sends test USDC. Adds the trustline automatically for CLI identities; other accounts must add the trustline first (e.g. in Freighter). |
 | `npm run fetch-pyth -- <SYM> [<ts>\|latest] [--step-back] [--kind reference]` | Fetches a signed `leEcdsa` message (`/v1/price` or `/v1/latest_price`) and saves it to `fixtures/pyth/live/<SYM>_<ts_us>.json`. `<ts>` accepts µs, ms, s or ISO. `--step-back` walks back 200 ms until a regular-session message with a price is found (max 5 s). |

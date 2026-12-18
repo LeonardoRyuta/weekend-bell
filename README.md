@@ -4,6 +4,12 @@
 
 Status: working MVP on **Stellar testnet** for *Stellar Hacks: Full Orbit*. Test USDC only. Nothing here is live money. See [What's real vs mocked](#whats-real-vs-mocked).
 
+| Draw your prediction | Markets | A voided market refunds at frozen odds |
+|---|---|---|
+| ![Draw your prediction](docs/screenshots/draw-and-buy.jpg) | ![Markets list](docs/screenshots/mock-synthetic-markets.jpg) | ![Voided market refund](docs/screenshots/mock-voided-refund.jpg) |
+
+*Screenshots are from the web app's mock mode (`?mock=1`). The instruments DEMO-A/B/C and all prices are synthetic; none of them is market data.*
+
 ---
 
 ## The problem
@@ -170,10 +176,12 @@ Prices are not listed here: they are Pyth data (see [Pyth data](#pyth-data-what-
 - **Node.js 22.12 or later** and npm.
 - Internet access to Stellar testnet (`soroban-testnet.stellar.org`, `horizon-testnet.stellar.org`, `friendbot.stellar.org`).
 - Optional: [Freighter](https://www.freighter.app/) to trade in the browser.
-- Optional: Rust and Stellar CLI 30.0.1, only to rebuild the contract or run its tests.
+- Optional: Rust stable, only to run the contract tests. Building the Wasm also needs the `wasm32v1-none` target and Stellar CLI 30.0.1.
 - **Not needed:** a Stellar CLI or a Pyth API key. A free Pyth Terminal trial key is optional and switches the demo to real Pyth data (below).
 
-### 1. One-command judge demo (about 3 minutes, no wallet, no Stellar CLI)
+There are two ways to try it. Option 1 runs the whole lifecycle, settlement included. Option 2 lets you trade in the browser.
+
+### Option 1: one-command demo (about 3 minutes, no wallet, no Stellar CLI)
 
 ```bash
 git clone <REPO_URL> weekend-bell   # TODO: public repo URL
@@ -208,7 +216,17 @@ PYTH_API_KEY=<your key> npm run demo      # real Pyth data + Pyth's real testnet
 
 `npm run status` prints every market on the shared deployment with its odds ladder and weekend mark.
 
-### 2. Web app
+### Option 2: try it in the browser (shared synthetic sandbox)
+
+A shared sandbox deployment on testnet is open for trading at any time through January 2027. It uses the synthetic oracle: invented prices, labelled as such.
+
+1. Start the web app (below) and open `http://localhost:5173/?deployment=sandbox`. TODO: add the hosted URL and the sandbox contract ID once the keeper publishes them.
+2. Connect Freighter (testnet), then click **Get test USDC**: friendbot → trustline → faucet drip.
+3. Open a market that is trading. Draw your prediction or press Up / Flat / Down and buy, then sell part of the position back.
+
+Sandbox markets stay open for trading, so you will not see them settle in the browser. Option 1 shows settlement, claims and the funder's withdrawal end to end.
+
+### Web app
 
 ```bash
 cd web
@@ -216,10 +234,13 @@ npm install
 npm run dev          # opens on http://localhost:5173
 ```
 
+If port 5173 is taken, Vite picks the next free port (5174, …) and prints the URL it uses. Use that port in the links below.
+
 | URL | What you get |
 |---|---|
 | `http://localhost:5173/` | The shared testnet deployment (`web/public/deployments.json`). You can browse markets, odds, settled results and the oracle view without a wallet. |
 | `http://localhost:5173/?deployment=demo` | Your own `npm run demo` deployment (`web/public/deployments.demo.json`). |
+| `http://localhost:5173/?deployment=sandbox` | The shared synthetic sandbox (Option 2). |
 | `http://localhost:5173/?mock=1` | Fully offline **mock mode** with synthetic instruments and invented prices, labelled on every page. Nothing is sent to Stellar. |
 
 Wherever Pyth-verified prices are shown, the app shows Pyth attribution. `npm run build && npm run preview` serves a production build.
@@ -232,9 +253,9 @@ Wherever Pyth-verified prices are shown, the app shows Pyth attribution. `npm ru
    3. **drip:** you sign a `drip` call to the faucet contract `CAKVSSSX…QJEM`, which sends 1,000 test USDC, once per address per 24 hours.
 3. Open a market that is still trading, draw your prediction or press Up / Flat / Down, and confirm in Freighter. After settlement, **Claim** appears on the market page.
 
-On the shared deployment, a market is open for trading during live weekends (Friday evening to Sunday 18:00 ET). At other times, use `npm run demo -- --close 600`, which keeps trading open for 10 minutes, together with `?deployment=demo`.
+On the main deployment, markets are open for trading during live weekends (Friday evening to Sunday 18:00 ET). At any other time, use the sandbox (`?deployment=sandbox`). Or run `npm run demo -- --close 600`, which keeps trading open for 10 minutes, and open `?deployment=demo`.
 
-### 3. Building the contract from source (optional)
+### Building the contract from source (optional)
 
 The prebuilt Wasm is committed so the demo needs no Rust. To rebuild:
 
@@ -255,18 +276,26 @@ RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu stellar contract build --optimize
 
 To deploy your own build as the shared deployment, use `cd keeper && npm run deploy`, which needs Stellar CLI identities. See [keeper/README.md](keeper/README.md). The committed hash was produced on Windows with the GNU toolchain. A bit-identical rebuild on other platforms has not been checked.
 
-### 4. Tests
+### Tests
+
+The contract tests need only Rust stable; the Wasm target and Stellar CLI are not needed. A cold run (compiling dependencies) takes about 5.5 minutes.
+
+```bash
+cd contracts
+cargo test                                                    # Linux / macOS / Windows with MSVC
+RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test      # Windows without MSVC link.exe
+```
 
 | Suite | Command | What it covers |
 |---|---|---|
-| Contracts (47 + 5 + 3 tests) | `cd contracts && cargo test` | **`weekend_bell` (47):**<ul><li>LMSR maths against an f64 reference</li><li>property tests: solvency under random trading, buy-then-sell never profits, splitting a trade never helps</li><li>settlement on **synthetic signed payloads** in Pyth's format, including the pre-market, wrong-timestamp, wrong-feed, too-few-publishers and tampered-byte rejections</li><li>void and refund flows</li><li>regression tests for every review finding (`src/test/review.rs`)</li><li>a CPU budget test (each call under 50M instructions; needs the optimized Wasm built first)</li></ul>**Faucet (5)** and **mock verifier (3)**, including the published test vector. |
+| Contracts (47 + 5 + 3 tests) | `cd contracts && cargo test` | **`weekend_bell` (47):**<ul><li>LMSR maths against an f64 reference</li><li>property tests: solvency under random trading, buy-then-sell never profits, splitting a trade never helps</li><li>settlement on **synthetic signed payloads** in Pyth's format: `every_genuine_open_settles` runs over a synthetic set of weekends on a fresh clone, plus the pre-market, wrong-timestamp, wrong-feed, too-few-publishers and tampered-byte rejections</li><li>void and refund flows</li><li>regression tests for every review finding (`src/test/review.rs`)</li><li>a CPU budget test (each call under 50M instructions), run on the freshly built optimized Wasm if there is one, otherwise on the committed `dist/weekend_bell.wasm`</li></ul>**Faucet (5)** and **mock verifier (3)**, including the published test vector. |
 | Keeper (7 tests) | `npm test` (repo root) | New York calendar (holidays, early closes, reference/open/close times), synthetic message round-trip and the test vector, prior fitting, v2 time rules. |
 | Web (12 tests) | `cd web && npm test` | LMSR maths and the draw-to-trade planner. |
 | Web e2e on testnet | `cd web && npm run e2e` | Drives the app's own `StellarClient` with a throwaway key: trustline, faucet, buy from a drawing, sell, settle, claim, with balance assertions. Needs the keeper's Stellar CLI identities. The last run is logged in `docs/TESTNET_LOG.md`. |
 
 **Tests that need real Pyth data:**
-- The contract tests that settle every archived real Pyth open (`every_genuine_open_settles`) and the keeper test that decodes an archived message run **only locally**, where the operator's private `fixtures/pyth/` archive exists.
-- On a fresh clone those tests are skipped, and the same scenarios run on synthetic messages (`contracts/pyth-sign`). `WB_SYNTHETIC=1` forces synthetic mode.
+- When the operator's private `fixtures/pyth/` archive exists, `every_genuine_open_settles` settles every archived **real** Pyth open, and a keeper test decodes an archived message. That happens **only locally**.
+- On a fresh clone the contract tests run the same scenarios on synthetic messages (`contracts/pyth-sign`), and the keeper's archive test is skipped. `WB_SYNTHETIC=1` forces synthetic mode.
 - In unit tests the verifier is a mock contract that does the same secp256k1 recovery as Pyth's, so tampered bytes fail there too.
 - On the shared testnet deployment, Pyth's real verifier is always used.
 
@@ -378,7 +407,7 @@ contracts/faucet/         wb_faucet: test-USDC drip, 1,000 per address per 24 h
 contracts/pyth-sign/      Host-side signer for synthetic Pyth-format messages (tests)
 keeper/                   TypeScript CLI: demo, deploy, open-weekend, settle, claim, replay, bots, faucet, status
 web/                      Vite + React app (Freighter): markets, odds ladder, draw-your-prediction, settlement, oracle view
-backtest/                 Python backtest (bt.py, bt2.py, fetch.py) and its data (rows.json, Yahoo daily files)
+backtest/                 Python backtest (bt.py, bt2.py, fetch.py) and rows.json; raw price downloads are regenerated with fetch.py
 deployments/testnet.json  Shared testnet deployment (contract, token, verifier, faucet)
 docs/                     ARCHITECTURE, MECHANISM, ORACLE, BACKTEST, REVIEW_CONTRACT, TESTNET_LOG, SUBMISSION, screenshots
 SPEC.md                   Original engineering spec

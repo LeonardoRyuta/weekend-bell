@@ -6,10 +6,13 @@ import { MarketDetailPage } from './pages/MarketDetail';
 import { AboutPage } from './pages/About';
 import { contractUrl } from './lib/format';
 import { BellMark } from './components/BellMark';
+import { DEPLOYMENT_FILES } from './lib/client';
+import { SYNTHETIC_ORACLE_LABEL, oracleKind } from './lib/oracle';
 
 export function App() {
   const route = useRoute();
-  const { client, mockReason, deployment, demoAvailable } = useApp();
+  const { client, mockReason, deployment, available } = useApp();
+  const synthetic = oracleKind(client) === 'synthetic';
   const page = route[0] ?? '';
 
   return (
@@ -23,10 +26,17 @@ export function App() {
           and balances are invented and simulated in your browser. Nothing is sent to Stellar.
         </div>
       )}
-      {deployment === 'demo' && client.mode === 'testnet' && (
+      {synthetic && (
+        <div className="synthetic-banner" role="alert">
+          <strong>{SYNTHETIC_ORACLE_LABEL}.</strong> This deployment settles on prices signed by a mock verifier, not on Pyth.
+          Prices and settlements here only demonstrate the contract. {client.deployments?.oracleNote && client.deployments.oracleNote !== SYNTHETIC_ORACLE_LABEL ? client.deployments.oracleNote : ''}
+        </div>
+      )}
+      {deployment !== 'main' && client.mode === 'testnet' && (
         <div className="demo-banner" role="status">
-          <strong>Your demo deployment.</strong> Reading contract {client.contractId.slice(0, 6)}…{client.contractId.slice(-4)} from
-          deployments.demo.json on Stellar testnet. <a href="./">Back to the main deployment</a>
+          <strong>{deployment === 'demo' ? 'Your demo deployment.' : 'Sandbox deployment.'}</strong> Reading contract{' '}
+          {client.contractId.slice(0, 6)}…{client.contractId.slice(-4)} from {DEPLOYMENT_FILES[deployment]} on Stellar testnet.{' '}
+          <a href="./">Back to the main deployment</a>
         </div>
       )}
       <header className="topbar">
@@ -55,7 +65,8 @@ export function App() {
       </main>
       <footer className="foot">
         <span>Stellar testnet only. Test USDC has no value.</span>
-        {demoAvailable && deployment !== 'demo' && <a href="?deployment=demo">View your own demo deployment</a>}
+        {available.includes('demo') && deployment !== 'demo' && <a href="?deployment=demo">View your own demo deployment</a>}
+        {available.includes('sandbox') && deployment !== 'sandbox' && <a href="?deployment=sandbox">View the sandbox deployment</a>}
         {client.mode === 'testnet' ? (
           <a href="?mock=1">Try the offline mock demo</a>
         ) : mockReason?.includes('mock=1') ? (

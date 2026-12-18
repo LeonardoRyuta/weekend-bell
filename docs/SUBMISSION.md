@@ -21,6 +21,7 @@ Deadline: Tue 29 Dec 2026, 20:00 UTC. Fill the TODO links before submitting.
 - **Contract (testnet):** [`CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT`](https://stellar.expert/explorer/testnet/contract/CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT)
 - **Settle tx with the real Pyth-signed open:** [`3ce19d67…94ab4c`](https://stellar.expert/explorer/testnet/tx/3ce19d67adda8a5c0093fd7c6e64ee5379602033e7ab80421f2d631d3894ab4c)
 - **Oracle proof tx:** [`8018b904…1421e`](https://stellar.expert/explorer/testnet/tx/8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e)
+- **Browser sandbox (synthetic oracle, trade any time through January):** web app with `?deployment=sandbox`. TODO: hosted URL
 - **Faucet:** [`CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM`](https://stellar.expert/explorer/testnet/contract/CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM)
 - **Live weekend 18–21 Dec settle txs:** TODO
 

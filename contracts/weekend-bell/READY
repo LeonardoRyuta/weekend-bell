@@ -1,14 +1,12 @@
-weekend_bell contract READY v2 (17 Dec 2026), security review fixes applied
+weekend_bell contract: v2 (security-review fixes applied)
 
-wasm:      ~/Desktop/stellar-hack/weekend-bell/contracts/weekend-bell/dist/weekend_bell.wasm
-sha256:    2a12c48da3047a0edc84ff1ac2d313e63ed4bef42296efb224ec30e891843171 (38872 bytes, optimized; also dist/weekend_bell.wasm.sha256)
-build:     cd contracts/weekend-bell && RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu stellar contract build --optimize
-tests:     cd contracts && cargo test   -> 37 passed (incl. review regressions in src/test/review.rs)
-deploy:    stellar contract deploy --wasm <wasm> --source wb-admin --network testnet -- \
-             --admin <G...> --token <SAC C...> --pyth CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52
-then:      set_feed TSLA 1435, QQQ 1363, VOO 1472 (admin)
-BREAKING:  create_market(... , prior_bps, replay: bool, min_publishers: Option<u32>) needs ADMIN auth (funder = admin is simplest);
-           live markets: --replay false, close_ts <= open_ts_us/1e6, open-ref <= 4 days; timestamps on the 200 ms grid;
-           demos: --replay true; new error codes 17 UnknownSymbol, 18 TooFewPublishers; Market has 4 new fields.
-interface: contracts/weekend-bell/INTERFACE.md ("Keeper checklist (v2)" and "v2 changes")
-smoke:     contracts/weekend-bell/TESTNET_SMOKE.md (v1 + v2 sections, real verifier)
+wasm:      contracts/weekend-bell/dist/weekend_bell.wasm
+sha256:    see dist/weekend_bell.wasm.sha256 (2a12c48da3047a0edc84ff1ac2d313e63ed4bef42296efb224ec30e891843171)
+build:     cd contracts/weekend-bell && stellar contract build --optimize
+           (Windows without MSVC: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu stellar contract build --optimize)
+tests:     cd contracts && cargo test   -> weekend_bell 47, faucet 5, mock verifier 3
+           (synthetic signed payloads on a fresh clone; the real Pyth archive is local only)
+deploy:    keeper `npm run deploy` (shared) or `npm run demo` (throwaway); constructor (admin, token, pyth verifier),
+           then set_feed TSLA 1435, QQQ 1363, VOO 1472 (admin)
+interface: contracts/weekend-bell/INTERFACE.md
+smoke:     contracts/weekend-bell/TESTNET_SMOKE.md

@@ -13,7 +13,7 @@ interface AppState {
   client: WeekendBellClient;
   mockReason: string | null;
   deployment: DeploymentName;
-  demoAvailable: boolean;
+  available: DeploymentName[];
   address: string | null;
   balance: bigint | null;
   connecting: boolean;
@@ -43,13 +43,13 @@ export function AppProvider({
   client,
   mockReason,
   deployment,
-  demoAvailable,
+  available,
   children,
 }: {
   client: WeekendBellClient;
   mockReason: string | null;
   deployment: DeploymentName;
-  demoAvailable: boolean;
+  available: DeploymentName[];
   children: ReactNode;
 }) {
   const [address, setAddress] = useState<string | null>(null);
@@ -110,8 +110,8 @@ export function AppProvider({
   );
 
   const value = useMemo<AppState>(
-    () => ({ client, mockReason, deployment, demoAvailable, address, balance, connecting, connect, refreshWallet, version, bump, toasts, notify, dismiss, run }),
-    [client, mockReason, deployment, demoAvailable, address, balance, connecting, connect, refreshWallet, version, bump, toasts, notify, dismiss, run],
+    () => ({ client, mockReason, deployment, available, address, balance, connecting, connect, refreshWallet, version, bump, toasts, notify, dismiss, run }),
+    [client, mockReason, deployment, available, address, balance, connecting, connect, refreshWallet, version, bump, toasts, notify, dismiss, run],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

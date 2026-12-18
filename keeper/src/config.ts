@@ -15,6 +15,26 @@ export let DEPLOYMENTS_FILE = process.env.WB_DEPLOYMENTS_FILE ?? join(ROOT, "dep
 export let WEB_DEPLOYMENTS_FILE: string | undefined = process.env.WB_DEPLOYMENTS_FILE ? undefined : join(ROOT, "web", "public", "deployments.json");
 export const DEMO_DIR = join(ROOT, ".demo");
 
+export const DEMO_KEYS_FILE = join(DEMO_DIR, "keys.json");
+
+/**
+ * Select which deployment the commands act on:
+ *  - testnet (default): deployments/testnet.json, CLI identities
+ *  - sandbox:           deployments/sandbox.json (shared synthetic sandbox), CLI identities
+ *  - demo:              .demo/deployment.json, throwaway keys from .demo/keys.json (no CLI needed)
+ */
+export function selectDeployment(name: string) {
+  if (name === "testnet") return;
+  if (name === "sandbox") {
+    setDeploymentsFiles(join(ROOT, "deployments", "sandbox.json"), join(ROOT, "web", "public", "deployments.sandbox.json"));
+  } else if (name === "demo") {
+    if (!existsSync(DEMO_KEYS_FILE)) throw new Error("no .demo/keys.json: run `npm run demo` first");
+    setDeploymentsFiles(join(DEMO_DIR, "deployment.json"), join(ROOT, "web", "public", "deployments.demo.json"));
+    const keys = JSON.parse(readFileSync(DEMO_KEYS_FILE, "utf8")) as Record<string, { secret: string }>;
+    for (const [n, k] of Object.entries(keys)) registerKeypair(n, Keypair.fromSecret(k.secret));
+  } else throw new Error(`unknown deployment ${name} (testnet | sandbox | demo)`);
+}
+
 /** Point reads/writes of the deployments file elsewhere (used by `demo`). */
 export function setDeploymentsFiles(file: string, webCopy?: string) {
   DEPLOYMENTS_FILE = file;
@@ -29,8 +49,12 @@ export const FRIENDBOT_URL = "https://friendbot.stellar.org";
 export const NETWORK_PASSPHRASE = Networks.TESTNET;
 export const PYTH_VERIFIER_TESTNET = "CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52";
 
-export const STELLAR_CLI =
-  process.env.STELLAR_CLI ?? "~/tools/stellar-cli-30.0.1/stellar.exe";
+/** Stellar CLI binary: `stellar` on PATH unless STELLAR_CLI is set. Only operator commands need it. */
+export const STELLAR_CLI = process.env.STELLAR_CLI ?? "stellar";
+
+export function cliAvailable(): boolean {
+  try { execFileSync(STELLAR_CLI, ["--version"], { stdio: "pipe" }); return true; } catch { return false; }
+}
 
 export const TOKEN_CODE = "USDC";
 export const TOKEN_DECIMALS = 7;
@@ -90,7 +114,14 @@ export function keypair(name: string): Keypair {
   const n = cliName(name);
   const cached = kpCache.get(n);
   if (cached) return cached;
-  const secret = execFileSync(STELLAR_CLI, ["keys", "show", n], { encoding: "utf8" }).trim();
+  let secret: string;
+  try {
+    secret = execFileSync(STELLAR_CLI, ["keys", "show", n], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  } catch (e: any) {
+    throw new Error(e?.code === "ENOENT"
+      ? `Stellar CLI not found ("${STELLAR_CLI}"); install it or set STELLAR_CLI. For the demo deployment use --deployment demo.`
+      : `Stellar CLI identity ${n} not found (stellar keys generate ${n} --network testnet --fund)`);
+  }
   const kp = Keypair.fromSecret(secret);
   kpCache.set(n, kp);
   return kp;

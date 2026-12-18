@@ -56,6 +56,40 @@ Test-USDC faucet for the hosted web app. The recipient signs `drip` with their o
 
 The faucet's balance afterwards was 9,999,000 USDC. `next_drip(wb-ftest)` = 1797633359, which is 24 h after the drip.
 
+## Shared judge sandbox (synthetic oracle, 18 Dec 2026)
+**SYNTHETIC ORACLE: not Pyth data.**
+- Fake round prices are signed by a sandbox test key, which is kept outside the repo, and checked by a mock verifier.
+- The sandbox runs its own `weekend_bell`, built from the same committed v2 wasm.
+- It uses the official test USDC and faucet.
+- Config is in `deployments/sandbox.json` and `web/public/deployments.sandbox.json`.
+
+| Item | Value / tx |
+|---|---|
+| weekend_bell (sandbox) | `CD25AXV332BTH76O6CRBCST5TJNMB74F2S7WGAQPUCOHBO7BVYZMXU5B` |
+| mock verifier | `CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4` (wasm sha256 `857207a5…`) |
+| set_feed SYNTH_A -> 990101 | `1fc43092f2da723fcd24ee59b8169aea65817ade156f996f94d9f35e6337545a` |
+| set_feed SYNTH_B -> 990102 | `dbe5a63340fcf4a8204573a6256415b24b3a365489b9cff9de4a090cef5ad848` |
+| set_feed SYNTH_C -> 990103 | `aa79edc5003c63dba5a233823877d47638492e9f1e5abd9abcbc766e23ebd993` |
+| market 0 SYNTH_A (ref $100.00), replay=true | `e6fafacca28e1f6fab50b8c5609844d90b4a98168357bce7106eeeef8863707a` |
+| market 1 SYNTH_B (ref $200.00), replay=true | `da44b131e2364aed6adf558ddd74c61dc2afb6f0a23c038c6ffe8eee444d417c` |
+| market 2 SYNTH_C (ref $50.00), replay=true | `c65d41803da13a5951e808049bdb494dd0ef6f609fb2f79e1ad43e12c1b37b39` |
+
+- Trading is open until about 15 Jan 2027 23:13 UTC, with 9 seed bot trades.
+- After the close, settle with `npm run sandbox:settle`.
+- The outcomes stay private until then, in `~/.wbsecrets/sandbox-plan.json`.
+
+## Maintenance (18 Dec 2026)
+| Action | tx |
+|---|---|
+| withdraw_funder, official market 1 (QQQ replay), 440.3569 USDC | `ba5692137cea0f6926d16fb54f79f9aeded21407fac1c157edfa3cb82b0062d6` |
+| extend-ttl weekend_bell official (instance + code), 59.8 d -> 180 d | `561c2dadc9e2d90df9ec53e76d1718b0f4136f02a2711d0240e61c2774af27af` |
+| extend-ttl weekend_bell sandbox (instance), 60 d -> 180 d | `78eeb389445e69bc4d63916d981fc0ebb4f182bbc9fd240bf17b7408ec2619e9` |
+| extend-ttl USDC SAC (instance), 6.8 d -> 180 d | `50f1a90ab365e6d33bb3994f0ec5862446d7bc015473e2c5d2a02716ae41eb6d` |
+| extend-ttl faucet (instance + code), 60 d -> 180 d | `c25ba000a85ae4d4f2bc2e59dd8bf3895f8c0bab39010cea13b7156d16c3b6ff` |
+| extend-ttl mock verifier (instance + code), 60 d -> 180 d | `fc0c06658cc3aedf06c23ccc4c5a9051981974f3fdd9eb27c614a204cb6673d9` |
+| extend-ttl Pyth Lazer verifier (instance + code), 6.0 d -> 180 d | `b5b378a360b29221acaaa87727ae131a611e7766bb614500550f9fa6c73f7721` |
+| extend-ttl USDC balance entries (official contract, sandbox contract, faucet) | `46be518966620d50a4d2fb16fe14116a4248e949ed68597e86e4348865304067` |
+
 ## Superseded: contract v1 (17 Dec 2026)
 v1 contract `CBC6DCBAFZUTG22AARCABYXBSJ6KBS6RW52J55BHM2DVHLT43BS4XKCF` (wasm `66d198d1...da5a`) was replaced by v2 after the security review.
 The record below is kept for history.

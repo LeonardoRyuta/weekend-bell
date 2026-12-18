@@ -1307,3 +1307,23 @@ tr.is-mark th {
   color: #e6c878;
   border-style: dashed;
 }
+.synthetic-banner {
+  background: repeating-linear-gradient(135deg, #3a1b22 0 14px, #44202a 14px 28px);
+  border-bottom: 2px solid #ec7584;
+  color: #ffd9de;
+  padding: 10px 24px;
+  font-size: 14px;
+}
+.synthetic-banner strong,
+.synthetic-oracle {
+  color: #ff9aa6;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+}
+.credit .synthetic-oracle {
+  display: inline-block;
+  border: 1px solid #ec7584;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+}

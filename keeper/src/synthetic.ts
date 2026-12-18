@@ -48,10 +48,10 @@ export class TestSigner {
 const SESSION = { regular: 0, preMarket: 1 } as const;
 
 /** A synthetic signed message; `dollars` is a fake round price, exponent -5. */
-export function syntheticMessage(signer: TestSigner, tsUs: bigint, dollars: number, session: keyof typeof SESSION = "regular") {
+export function syntheticMessage(signer: TestSigner, tsUs: bigint, dollars: number, session: keyof typeof SESSION = "regular", feedId = SYNTHETIC_FEED_ID) {
   const price = BigInt(Math.round(dollars * 1e5));
   const payload = encodePayload(tsUs, {
-    feedId: SYNTHETIC_FEED_ID, price, bestBidPrice: price - 1000n, bestAskPrice: price + 1000n, exponent: -5,
+    feedId, price, bestBidPrice: price - 1000n, bestAskPrice: price + 1000n, exponent: -5,
     publisherCount: 10, marketSession: SESSION[session], feedUpdateTimestamp: tsUs, confidence: 1000n,
   });
   return signer.sign(payload).toString("hex");
