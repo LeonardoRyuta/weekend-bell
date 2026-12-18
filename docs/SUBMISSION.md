@@ -21,7 +21,7 @@ Deadline: Tue 29 Dec 2026, 20:00 UTC. Fill the TODO links before submitting.
 - **Contract (testnet):** [`CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT`](https://stellar.expert/explorer/testnet/contract/CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT)
 - **Settle tx with the real Pyth-signed open:** [`3ce19d67…94ab4c`](https://stellar.expert/explorer/testnet/tx/3ce19d67adda8a5c0093fd7c6e64ee5379602033e7ab80421f2d631d3894ab4c)
 - **Oracle proof tx:** [`8018b904…1421e`](https://stellar.expert/explorer/testnet/tx/8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e)
-- **Browser sandbox (synthetic oracle, trade any time through January):** web app with `?deployment=sandbox`. TODO: hosted URL
+- **Browser sandbox (synthetic oracle, `SYNTH_A/B/C`, trading until about 15 Jan 2027 23:13 UTC):** contract [`CD25AXV332BTH76O6CRBCST5TJNMB74F2S7WGAQPUCOHBO7BVYZMXU5B`](https://stellar.expert/explorer/testnet/contract/CD25AXV332BTH76O6CRBCST5TJNMB74F2S7WGAQPUCOHBO7BVYZMXU5B), mock verifier [`CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4`](https://stellar.expert/explorer/testnet/contract/CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4). Open the web app with `?deployment=sandbox`. Hosted URL: TODO
 - **Faucet:** [`CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM`](https://stellar.expert/explorer/testnet/contract/CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM)
 - **Live weekend 18–21 Dec settle txs:** TODO
 
@@ -57,6 +57,7 @@ Deadline: Tue 29 Dec 2026, 20:00 UTC. Fill the TODO links before submitting.
 - Testnet only, with test USDC.
 - The default demo uses a **synthetic oracle**: invented prices signed by a local test key and checked by our mock verifier, labelled SYNTHETIC throughout. The repo contains no Pyth data, because Pyth's terms allow using it on chain but not redistributing it.
 - Replay markets reuse past weekends, so their outcome is public. They are flagged on chain, labelled in the UI, and excluded from `lastprice`. The keeper's labelled "demo hindsight trade" makes sure the claim path always runs.
+- The shared browser sandbox (`?deployment=sandbox`) also uses the synthetic oracle, with a mock verifier and the symbols `SYNTH_A/B/C`.
 - The web app's `?mock=1` mode is synthetic and offline.
 - A Pyth Pro key is only needed to fetch new messages for live weekends.
 
@@ -82,7 +83,7 @@ Record at 1080p. Use a terminal with a large font and the web app in a browser w
 **Before recording**
 - Run `PYTH_API_KEY=<key> npm run demo` once to warm npm and friendbot. Record the keyed (real Pyth) run; if you record a synthetic run, say so on screen.
 - Open three tabs: the settled TSLA replay market in the web app, the settle tx [`3ce19d67…`](https://stellar.expert/explorer/testnet/tx/3ce19d67adda8a5c0093fd7c6e64ee5379602033e7ab80421f2d631d3894ab4c) on stellar.expert, and the Pyth verifier contract page.
-- Have a Freighter testnet account with test USDC (Get test USDC → friendbot → trustline → drip) and an Open market to trade on: a live weekend market, or your own demo with `--close 600` opened with `?deployment=demo`.
+- Have a Freighter testnet account with test USDC (Get test USDC → friendbot → trustline → drip) and an Open market to trade on: a live weekend market, the sandbox (`?deployment=sandbox`), or your own demo with `npm run demo -- --close 900` opened with `?deployment=demo` (the demo deploys its own faucet).
 
 | # | Time | Shot | Narration (voice-over) |
 |---|---|---|---|

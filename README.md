@@ -218,13 +218,24 @@ PYTH_API_KEY=<your key> npm run demo      # real Pyth data + Pyth's real testnet
 
 ### Option 2: try it in the browser (shared synthetic sandbox)
 
-A shared sandbox deployment on testnet is open for trading at any time through January 2027. It uses the synthetic oracle: invented prices, labelled as such.
+A shared sandbox on testnet is open for trading until about **15 Jan 2027, 23:13 UTC**. It uses the **synthetic oracle**: invented round prices, signed by a sandbox test key and checked by a mock verifier, and labelled as such. It runs its own `weekend_bell`, built from the same committed v2 Wasm, with the official test USDC and faucet. It has three `replay=true` markets: `SYNTH_A`, `SYNTH_B` and `SYNTH_C`. Soroban symbols cannot contain "-", hence the underscores.
 
-1. Start the web app (below) and open `http://localhost:5173/?deployment=sandbox`. TODO: add the hosted URL and the sandbox contract ID once the keeper publishes them.
+| Sandbox item | Value |
+|---|---|
+| `weekend_bell` (sandbox) | [`CD25AXV332BTH76O6CRBCST5TJNMB74F2S7WGAQPUCOHBO7BVYZMXU5B`](https://stellar.expert/explorer/testnet/contract/CD25AXV332BTH76O6CRBCST5TJNMB74F2S7WGAQPUCOHBO7BVYZMXU5B) |
+| Mock verifier | [`CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4`](https://stellar.expert/explorer/testnet/contract/CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4) |
+| Config | `deployments/sandbox.json`, `web/public/deployments.sandbox.json` |
+
+1. Start the web app (see "Web app" below) and open `http://localhost:5173/?deployment=sandbox`. TODO: hosted URL.
 2. Connect Freighter (testnet), then click **Get test USDC**: friendbot → trustline → faucet drip.
-3. Open a market that is trading. Draw your prediction or press Up / Flat / Down and buy, then sell part of the position back.
+3. Open a market. Draw your prediction or press Up / Flat / Down and buy, then sell part of the position back.
 
-Sandbox markets stay open for trading, so you will not see them settle in the browser. Option 1 shows settlement, claims and the funder's withdrawal end to end.
+The sandbox markets close around 15 Jan 2027, and after that our keeper settles them (`npm run sandbox:settle`). Until then you will not see them settle in the browser. Option 1 shows settlement, claims and the funder's withdrawal end to end. The sandbox transactions are in [`docs/TESTNET_LOG.md`](docs/TESTNET_LOG.md).
+
+**Trading on your own demo deployment.** The demo also deploys its own faucet, so you can trade on it in the browser while it waits for the close:
+1. Run `npm run demo -- --close 900`. This keeps trading open for 15 minutes.
+2. Open `?deployment=demo` and click **Get test USDC**.
+3. Buy before the close. The demo then settles the market and you can claim.
 
 ### Web app
 
@@ -240,7 +251,7 @@ If port 5173 is taken, Vite picks the next free port (5174, …) and prints the 
 |---|---|
 | `http://localhost:5173/` | The shared testnet deployment (`web/public/deployments.json`). You can browse markets, odds, settled results and the oracle view without a wallet. |
 | `http://localhost:5173/?deployment=demo` | Your own `npm run demo` deployment (`web/public/deployments.demo.json`). |
-| `http://localhost:5173/?deployment=sandbox` | The shared synthetic sandbox (Option 2). |
+| `http://localhost:5173/?deployment=sandbox` | The shared synthetic sandbox (Option 2): `SYNTH_A/B/C`, trading until about 15 Jan 2027. |
 | `http://localhost:5173/?mock=1` | Fully offline **mock mode** with synthetic instruments and invented prices, labelled on every page. Nothing is sent to Stellar. |
 
 Wherever Pyth-verified prices are shown, the app shows Pyth attribution. `npm run build && npm run preview` serves a production build.
@@ -253,7 +264,7 @@ Wherever Pyth-verified prices are shown, the app shows Pyth attribution. `npm ru
    3. **drip:** you sign a `drip` call to the faucet contract `CAKVSSSX…QJEM`, which sends 1,000 test USDC, once per address per 24 hours.
 3. Open a market that is still trading, draw your prediction or press Up / Flat / Down, and confirm in Freighter. After settlement, **Claim** appears on the market page.
 
-On the main deployment, markets are open for trading during live weekends (Friday evening to Sunday 18:00 ET). At any other time, use the sandbox (`?deployment=sandbox`). Or run `npm run demo -- --close 600`, which keeps trading open for 10 minutes, and open `?deployment=demo`.
+On the main deployment, markets are open for trading during live weekends (Friday evening to Sunday 18:00 ET). At any other time, use the sandbox (`?deployment=sandbox`) or your own demo (`npm run demo -- --close 900`, then `?deployment=demo`).
 
 ### Building the contract from source (optional)
 
@@ -301,7 +312,7 @@ RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test      # Windows without 
 
 ### Operator commands (keeper)
 
-`npm run deploy`, `open-weekend`, `settle`, `claim`, `bots`, `replay`, `fetch-pyth`, `faucet` and `status` are documented in [keeper/README.md](keeper/README.md). Commands that fetch Pyth messages (`open-weekend`, `fetch-pyth`, and `settle` when no local copy exists) need `PYTH_API_KEY`. `replay -- <fixture>` needs the local archive. A free trial key from Pyth Terminal covers TSLA, QQQ and VOO.
+`npm run deploy`, `open-weekend`, `settle`, `claim`, `bots`, `replay`, `fetch-pyth`, `faucet`, `status`, `sandbox`, `sandbox:settle` and `extend-ttl` are documented in [keeper/README.md](keeper/README.md). `npm run extend-ttl` keeps the testnet contracts alive. On 18 Dec 2026 all of them were extended to about 180 days: official and sandbox `weekend_bell`, the USDC SAC, the faucet, the mock verifier and Pyth's testnet verifier. Commands that fetch Pyth messages (`open-weekend`, `fetch-pyth`, and `settle` when no local copy exists) need `PYTH_API_KEY`. `replay -- <fixture>` needs the local archive. A free trial key from Pyth Terminal covers TSLA, QQQ and VOO.
 
 ---
 
@@ -311,7 +322,7 @@ RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test      # Windows without 
 |---|---|
 | The Soroban contract, deployed on Stellar **testnet** | Testnet only. No mainnet deployment. |
 | **Pyth's verifier contract** on testnet checks every reference and settlement message on the shared deployment and in the keyed demo | Collateral is a **test USDC** we issue ourselves. It has no value. It is handed out by our faucet contract. |
-| Signed Pyth Pro messages (Fri 15:59:59.800 ET reference, Mon 09:30:00.000 ET open) for TSLA, QQQ and VOO, fetched with a Pyth key and submitted on chain | **Synthetic oracle**, the default `npm run demo` without a key. Invented prices for the symbol `SYNTH`, signed by a local test key, checked by our mock verifier. It is labelled SYNTHETIC on every line, and `deployment.json` has `"oracle": "synthetic"`. |
+| Signed Pyth Pro messages (Fri 15:59:59.800 ET reference, Mon 09:30:00.000 ET open) for TSLA, QQQ and VOO, fetched with a Pyth key and submitted on chain | **Synthetic oracle**, the default `npm run demo` without a key. Invented prices for the symbol `SYNTH`, signed by a local test key, checked by our mock verifier. It is labelled SYNTHETIC on every line, and `deployment.json` has `"oracle": "synthetic"`. The shared browser **sandbox** (`SYNTH_A/B/C`) uses the same kind of synthetic oracle, with its own mock verifier. |
 | Settlement, claims and funder withdrawals move real testnet tokens | **Replay markets** reuse past weekends, so the outcome is already public. They are admin-only, flagged `replay = true` on chain, labelled in the UI, and never feed `lastprice`. |
 | LMSR odds and quotes come from the contract | The **demo hindsight trade**: in replays the bot `wb-alice` buys 20 shares of the known winning range so that the claim path always runs. It is labelled in the log and the console. |
 | | The demo bots' trades are random. |
