@@ -56,6 +56,20 @@ Test-USDC faucet for the hosted web app. The recipient signs `drip` with their o
 
 The faucet's balance afterwards was 9,999,000 USDC. `next_drip(wb-ftest)` = 1797633359, which is 24 h after the drip.
 
+## Live weekend 1 (18-21 Dec)
+Opened 2026-12-18 22:36 UTC with `npm run open-weekend -- --symbols TSLA,QQQ,VOO` on the official v2 contract `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` (`replay=false`).
+- Reference: Pyth-signed regular-session update at Fri 18 Dec, 15:59:59.800 ET, verified on-chain by the Pyth verifier when each market was created.
+- Trading closes Sun 20 Dec, 18:00 ET. Settlement uses the signed update at Mon 21 Dec, 09:30:00.000 ET.
+- Each market: b = 100, fee 100 bps, funder deposit 460.5170 test USDC. The prior comes from the archived weekends.
+
+| Market | Symbol (feed) | create_market tx |
+|---|---|---|
+| #2 | TSLA (1435) | `fbc776d56986cc50f0086ac927460f7eacaac5d5ab0af91d3eed8896d067b6bc` |
+| #3 | QQQ (1363) | `35cda9fc5dcccb941e4d7007e0a3faf1d1ed6cf656599aca3f3009d6a3f17ef2` |
+| #4 | VOO (1472) | `22c74b16fb399839329701d312622cf4d380b7ecd52218a19e6d1efc7ce41ef2` |
+
+All three transactions succeeded on Horizon. `npm run status` shows each market Open with no trades yet. Settlement results will be added here after Monday's open.
+
 ## Shared judge sandbox (synthetic oracle, 18 Dec 2026)
 **SYNTHETIC ORACLE: not Pyth data.**
 - Fake round prices are signed by a sandbox test key, which is kept outside the repo, and checked by a mock verifier.
