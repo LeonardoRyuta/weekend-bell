@@ -21,9 +21,9 @@ Secrets are never stored in the repo. Stellar identities (`wb-admin`, `wb-funder
 
 ## Judge demo: fresh clone, no Stellar CLI, no Pyth key (~2–3 min)
 
-From the repo root:
+From the repo root (verified on a fresh clone: 153 s, 22 transactions):
 ```
-npm install
+npm ci
 npm run demo                                   # synthetic oracle (no key needed)
 PYTH_API_KEY=<your key> npm run demo           # live Pyth: real signed data + the real Pyth testnet verifier
 npm run demo:synthetic                         # force synthetic mode even if PYTH_API_KEY is set
@@ -61,7 +61,7 @@ Every transaction is printed as a stellar.expert link. The deployment is written
 `web/public/deployments.demo.json`, so the web app can point at it. The throwaway keys are in `.demo/keys.json`.
 Both files are gitignored and testnet only.
 
-**Prebuilt wasm (contract v2).** sha256 `2a12c48da3047a0edc84ff1ac2d313e63ed4bef42296efb224ec30e891843171`, recorded in
+**Prebuilt wasm (contract v3).** sha256 `ae3cc74c47f3b962bb1f1d11281b1ac4fefe6ca96df06e1d24dec32d1badc925`, recorded in
 `contracts/weekend-bell/dist/weekend_bell.wasm.sha256`. To rebuild and compare, see "Building the contract" below, then
 `sha256sum contracts/target/wasm32v1-none/release/weekend_bell.wasm` (copy it to `dist/` and update the `.sha256` file when the contract changes).
 
@@ -75,7 +75,7 @@ Both files are gitignored and testnet only.
 | `npm run extend-ttl` | Extends to the network maximum (about 180 days): the instance and code TTLs of official and sandbox `weekend_bell`, the USDC SAC, the faucet, the mock verifier and the Pyth testnet verifier, plus the USDC balance entries held by those contracts. |
 | `npm run withdraw -- <id>...` | Funder withdraws a settled or voided market's leftover. |
 | `npm run set-feeds` | Admin registers TSLA->1435, QQQ->1363, VOO->1472 (v2 needs this before `create_market`; `deploy` does it automatically). |
-| `npm run faucet -- <G...\|identity> [--amount 1000]` | Sends test USDC. Adds the trustline automatically for CLI identities; other accounts must add the trustline first (e.g. in Freighter). |
+| `npm run faucet -- <G...\|identity> [--amount 1000]` | Sends test USDC. Adds the trustline automatically for CLI identities; other accounts must add the trustline first (the web app's one-click setup does it, or a wallet such as Varial, formerly Freighter). |
 | `npm run fetch-pyth -- <SYM> [<ts>\|latest] [--step-back] [--kind reference]` | Fetches a signed `leEcdsa` message (`/v1/price` or `/v1/latest_price`) and saves it to `fixtures/pyth/live/<SYM>_<ts_us>.json`. `<ts>` accepts µs, ms, s or ISO. `--step-back` walks back 200 ms until a regular-session message with a price is found (max 5 s). |
 | `npm run open-weekend -- --symbols TSLA,QQQ,VOO [--ref-ts <date\|ts>] [--open-ts <ts>] [--close-ts <ts>] [--close-in <min>] [--b 100] [--fee 100] [--dry-run]` | Opens one market per symbol for the gap after the most recent session close. Reference = last regular-session 200 ms mark before the close (15:59:59.800 ET, or 12:59:59.800 on early-close days), stepping back 200 ms up to 5 s if that message is not regular-session. Open = next trading day 09:30:00.000 ET. Close = 18:00 ET the day before the open. Prior = normal fit to `fixtures/pyth/index.json` gaps, 1% floor, bps summing to 10000. `--dry-run` simulates `create_market` on testnet (real Pyth verifier) without submitting. |
 | `npm run settle -- [<market_id>...] [--wait] [--payload-file f]` | Uses the archived open message if one exists (fixtures or `live/`), otherwise fetches it from Pyth at `open_ts_us`, and calls `settle`. No id = all Open markets. `--wait` waits until ledger time ≥ `close_ts`. |
