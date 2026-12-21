@@ -1,7 +1,7 @@
 // Minimal Soroban contract client + classic (Horizon) helpers.
 import {
-  Account, Address, Asset, BASE_FEE, Contract, Horizon, Keypair, Operation, TransactionBuilder, authorizeEntry,
-  nativeToScVal, rpc, scValToNative, xdr,
+  Account, Address, Asset, BASE_FEE, Contract, FeeBumpTransaction, Horizon, Keypair, Operation, Transaction,
+  TransactionBuilder, authorizeEntry, nativeToScVal, rpc, scValToNative, xdr,
 } from "@stellar/stellar-sdk";
 import { FRIENDBOT_URL, HORIZON_URL, NETWORK_PASSPHRASE, RPC_URL } from "./config.ts";
 
@@ -29,7 +29,13 @@ export const CONTRACT_ERRORS: Record<number, string> = {
   6: "WrongFeed", 7: "WrongSession", 8: "WrongChannel", 9: "NotSettled", 10: "AlreadySettled",
   11: "TooEarly", 12: "NothingToClaim", 13: "BadParams", 14: "InsufficientPosition",
   15: "Insolvent", 16: "NotVoided", 17: "UnknownSymbol", 18: "TooFewPublishers",
+  19: "StaleOpen", 20: "NotStale", 21: "StaleFallback", 22: "Unreachable",
 };
+
+/** Message of any thrown value. */
+export function errMsg(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
 
 export class ContractCallError extends Error {
   constructor(message: string, public code?: number, public raw?: string) { super(message); }
@@ -57,16 +63,16 @@ export async function simulateRaw(contractId: string, method: string, args: xdr.
   return sim;
 }
 
-export async function view<T = any>(contractId: string, method: string, ...args: xdr.ScVal[]): Promise<T> {
+export async function view<T = unknown>(contractId: string, method: string, ...args: xdr.ScVal[]): Promise<T> {
   const sim = await simulateRaw(contractId, method, args);
   const rv = (sim as rpc.Api.SimulateTransactionSuccessResponse).result?.retval;
   return (rv ? scValToNative(rv) : undefined) as T;
 }
 
 // ---------- signed transactions ----------
-export interface TxResult<T = any> { hash: string; value: T; ledger?: number; feeCharged?: string }
+export interface TxResult<T = unknown> { hash: string; value: T; ledger?: number; feeCharged?: string }
 
-async function sendAndPoll(tx: any): Promise<rpc.Api.GetSuccessfulTransactionResponse & { hash: string }> {
+async function sendAndPoll(tx: Transaction | FeeBumpTransaction): Promise<rpc.Api.GetSuccessfulTransactionResponse & { hash: string }> {
   const sent = await server.sendTransaction(tx);
   if (sent.status === "ERROR" || sent.status === "DUPLICATE" || sent.status === "TRY_AGAIN_LATER") {
     throw new ContractCallError(`sendTransaction ${sent.status}: ${sent.errorResult?.toXDR("base64") ?? ""}`);
@@ -75,10 +81,13 @@ async function sendAndPoll(tx: any): Promise<rpc.Api.GetSuccessfulTransactionRes
   if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
     let detail = "";
     try {
-      const r: any = res;
-      detail = r.resultXdr?.result?.()?.switch?.()?.name ?? "";
-      const events = r.diagnosticEventsXdr ?? [];
-      detail += " " + events.map((e: any) => JSON.stringify(scValToNative(e.event().body().v0().data()))).join(" ");
+      // best effort: failed results carry diagnostic events whose data holds the contract error
+      const r = res as Partial<rpc.Api.GetFailedTransactionResponse>;
+      const events: unknown[] = r.diagnosticEventsXdr ?? [];
+      detail = events.map((e) => {
+        const body = (e as { event?: { body?: { v0?: { data?: xdr.ScVal } } } }).event?.body?.v0?.data;
+        return body ? JSON.stringify(scValToNative(body), (_k, v) => (typeof v === "bigint" ? v.toString() : v)) : "";
+      }).join(" ");
     } catch { /* best effort */ }
     throw explain(`tx ${sent.hash} ${res.status} ${detail}`);
   }
@@ -98,7 +107,7 @@ async function rpcAccount(g: string) {
 /** Build, simulate, assemble, sign and submit any single Soroban operation. */
 type OpOrBuilder = xdr.Operation | ((auth?: xdr.SorobanAuthorizationEntry[]) => xdr.Operation);
 
-export async function submitOp(opb: OpOrBuilder, signer: Keypair, label = "soroban op", cosigners: Keypair[] = []): Promise<TxResult> {
+export async function submitOp<T = unknown>(opb: OpOrBuilder, signer: Keypair, label = "soroban op", cosigners: Keypair[] = []): Promise<TxResult<T>> {
   const mk = typeof opb === "function" ? opb : () => opb;
   const build = async (o: xdr.Operation) => new TransactionBuilder(await rpcAccount(signer.publicKey()), {
     fee: (Number(BASE_FEE) * 100).toString(), networkPassphrase: NETWORK_PASSPHRASE,
@@ -112,10 +121,11 @@ export async function submitOp(opb: OpOrBuilder, signer: Keypair, label = "sorob
     if (typeof opb !== "function") throw new Error("cosigners need an op builder");
     const auth = (sim as rpc.Api.SimulateTransactionSuccessResponse).result?.auth ?? [];
     const until = (await server.getLatestLedger()).sequence + 120;
-    const signed = await Promise.all(auth.map(async (e: any) => {
+    const signed = await Promise.all(auth.map(async (e: xdr.SorobanAuthorizationEntry) => {
       const c = e.credentials;
       if (c.type === "sorobanCredentialsSourceAccount") return e;
-      const ac = c.address ?? c.addressV2 ?? c.addressWithDelegates?.addressCredentials;
+      const ac = c.type === "sorobanCredentialsAddress" ? c.address
+        : c.type === "sorobanCredentialsAddressV2" ? c.addressV2 : c.addressWithDelegates.addressCredentials;
       const who = Address.fromScAddress(ac.address).toString();
       const kp = others.find((k) => k.publicKey() === who);
       if (!kp) throw new Error(`auth needed from ${who}, which is not a known signer`);
@@ -131,13 +141,13 @@ export async function submitOp(opb: OpOrBuilder, signer: Keypair, label = "sorob
   txLog.push({ label, hash: res.hash });
   return {
     hash: res.hash,
-    value: res.returnValue ? scValToNative(res.returnValue) : undefined,
+    value: (res.returnValue ? scValToNative(res.returnValue) : undefined) as T,
     ledger: res.ledger,
   };
 }
 
-export function invoke(contractId: string, method: string, args: xdr.ScVal[], signer: Keypair, cosigners: Keypair[] = []) {
-  return submitOp((auth) => Operation.invokeContractFunction({ contract: contractId, function: method, args, auth }), signer, method, cosigners);
+export function invoke<T = unknown>(contractId: string, method: string, args: xdr.ScVal[], signer: Keypair, cosigners: Keypair[] = []) {
+  return submitOp<T>((auth) => Operation.invokeContractFunction({ contract: contractId, function: method, args, auth }), signer, method, cosigners);
 }
 
 // ---------- classic ----------
@@ -166,20 +176,29 @@ export async function classicTx(signer: Keypair, ops: xdr.Operation[], label = "
     const r = await horizon.submitTransaction(tx);
     txLog.push({ label, hash: r.hash });
     return r.hash;
-  } catch (e: any) {
-    const codes = e?.response?.data?.extras?.result_codes;
-    throw new Error(`classic tx failed: ${JSON.stringify(codes ?? e?.message)}`);
+  } catch (e) {
+    const codes = (e as { response?: { data?: { extras?: { result_codes?: unknown } } } })?.response?.data?.extras?.result_codes;
+    throw new Error(`classic tx failed: ${JSON.stringify(codes ?? errMsg(e))}`, { cause: e });
   }
 }
 
 export async function hasTrustline(g: string, asset: Asset) {
   const a = await horizon.loadAccount(g);
-  return a.balances.some((b: any) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer());
+  return a.balances.some((b) => "asset_code" in b && b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer());
 }
 
 export async function classicBalance(g: string, asset: Asset): Promise<string | undefined> {
   const a = await horizon.loadAccount(g);
-  return (a.balances as any[]).find((b) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer())?.balance;
+  return a.balances.find((b) => "asset_code" in b && b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer())?.balance;
+}
+
+/** Native XLM balance (lumens) or undefined if the account does not exist. */
+export async function xlmBalance(g: string): Promise<number | undefined> {
+  try {
+    const a = await horizon.loadAccount(g);
+    const n = a.balances.find((b) => b.asset_type === "native");
+    return n ? Number(n.balance) : 0;
+  } catch { return undefined; }
 }
 
 export async function ensureTrustline(kp: Keypair, asset: Asset) {
@@ -188,7 +207,7 @@ export async function ensureTrustline(kp: Keypair, asset: Asset) {
 }
 
 export async function latestLedgerCloseTime(): Promise<number> {
-  const l: any = await server.getLatestLedger();
+  const l = await server.getLatestLedger();
   return Number(l.closeTime ?? Math.floor(Date.now() / 1000));
 }
 

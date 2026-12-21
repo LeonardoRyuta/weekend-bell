@@ -62,9 +62,14 @@ export const ONE = 10_000_000n; // 1 token in base units
 
 export const FEEDS: Record<string, number> = { TSLA: 1435, QQQ: 1363, VOO: 1472 };
 export const DEFAULT_EDGES_BPS = [-600, -400, -250, -150, -50, 50, 150, 250, 400, 600];
+/** v3: 12 buckets with an edge at 0 bps, so "up or down" is a sum of buckets. */
+export const V3_EDGES_BPS = [-600, -400, -250, -150, -50, 0, 50, 150, 250, 400, 600];
 
 export const IDENTITIES = ["wb-admin", "wb-funder", "wb-alice", "wb-bob", "wb-carol"] as const;
 export const BOTS = ["wb-alice", "wb-bob", "wb-carol"] as const;
+
+/** A wallet run by the keeper (labelled in deployments so nobody mistakes it for an outside trader). */
+export interface BotLabel { address: string; label: string; strategy: string }
 
 export interface Deployments {
   network: string;
@@ -78,6 +83,31 @@ export interface Deployments {
   admin: string;
   funder?: string;
   deployedAt: string;
+  deployTx?: string;
+  uploadTx?: string;
+  faucet?: string;
+  faucetUrl?: string;
+  /** "pyth" (real verifier) or "synthetic" (mock verifier, sandbox/demo) */
+  oracle?: string;
+  oracleNote?: string;
+  /** keeper-run wallets; their trades are labelled in the UI and docs */
+  bots?: BotLabel[];
+  /** rolling sandbox only */
+  rolling?: boolean;
+  schedule?: RollingSchedule;
+  edgesBps?: number[];
+  symbols?: { symbol: string; feedId: number }[];
+}
+
+/** How the rolling sandbox cycles (written to deployments/sandbox.json for the web app). */
+export interface RollingSchedule {
+  cron: string;
+  cycleSecs: number;
+  /** trading closes this many seconds before the slot at which the market opens and settles */
+  closeBeforeOpenSecs: number;
+  /** a new market is created only if at least this much trading time is left before its close */
+  minTradingSecs: number;
+  note: string;
 }
 
 export function readDeployments(): Deployments {
@@ -114,17 +144,28 @@ export function keypair(name: string): Keypair {
   const n = cliName(name);
   const cached = kpCache.get(n);
   if (cached) return cached;
+  const fromEnv = process.env[envKeyName(n)]?.trim();
+  if (fromEnv) {
+    const kp = Keypair.fromSecret(fromEnv);
+    kpCache.set(n, kp);
+    return kp;
+  }
   let secret: string;
   try {
     secret = execFileSync(STELLAR_CLI, ["keys", "show", n], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-  } catch (e: any) {
-    throw new Error(e?.code === "ENOENT"
+  } catch (e) {
+    throw new Error((e as NodeJS.ErrnoException)?.code === "ENOENT"
       ? `Stellar CLI not found ("${STELLAR_CLI}"); install it or set STELLAR_CLI. For the demo deployment use --deployment demo.`
-      : `Stellar CLI identity ${n} not found (stellar keys generate ${n} --network testnet --fund)`);
+      : `Stellar CLI identity ${n} not found (stellar keys generate ${n} --network testnet --fund)`, { cause: e });
   }
   const kp = Keypair.fromSecret(secret);
   kpCache.set(n, kp);
   return kp;
+}
+
+/** CI: the secret for identity `wb-sbx-admin` can come from env WB_SECRET_SBX_ADMIN instead of the Stellar CLI. */
+export function envKeyName(name: string) {
+  return `WB_SECRET_${cliName(name).slice(3).replace(/-/g, "_").toUpperCase()}`;
 }
 
 export function address(name: string): string {
@@ -132,6 +173,7 @@ export function address(name: string): string {
 }
 
 export function identityExists(name: string): boolean {
+  if (kpCache.has(cliName(name)) || process.env[envKeyName(name)]) return true;
   try {
     execFileSync(STELLAR_CLI, ["keys", "address", cliName(name)], { encoding: "utf8", stdio: "pipe" });
     return true;

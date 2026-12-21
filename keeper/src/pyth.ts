@@ -190,7 +190,7 @@ export function findArchived(symbol: string, tsUs: bigint): PythRecord | undefin
     for (const f of readdirSync(dir)) {
       if (!f.endsWith(".json") || f === "index.json" || !f.toUpperCase().startsWith(symbol.toUpperCase() + "_")) continue;
       const j = JSON.parse(readFileSync(join(dir, f), "utf8"));
-      const recs: PythRecord[] = j.payload_hex ? [j] : Object.values(j).filter((v: any) => v?.payload_hex) as PythRecord[];
+      const recs: PythRecord[] = j.payload_hex ? [j] : (Object.values(j) as Partial<PythRecord>[]).filter((v): v is PythRecord => !!v?.payload_hex);
       const hit = recs.find((r) => BigInt(r.timestamp_us) === tsUs);
       if (hit) return hit;
     }

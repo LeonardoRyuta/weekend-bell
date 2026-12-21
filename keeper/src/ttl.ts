@@ -36,7 +36,7 @@ export async function wasmHashOf(contractId: string): Promise<Buffer | undefined
 
 export async function liveUntil(keys: xdr.LedgerKey[]): Promise<(number | undefined)[]> {
   const r = await server.getLedgerEntries(...keys);
-  const byKey = new Map(r.entries.map((e: any) => [e.key.toXDR("base64"), e.liveUntilLedgerSeq as number | undefined]));
+  const byKey = new Map(r.entries.map((e) => [e.key.toXDR("base64"), e.liveUntilLedgerSeq]));
   return keys.map((k) => byKey.get(k.toXDR("base64")));
 }
 
@@ -57,9 +57,9 @@ export async function extendTtl(payer: Keypair, keys: xdr.LedgerKey[], label: st
       if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new Error(`tx ${sent.hash} ${res.status}`);
       txLog.push({ label, hash: sent.hash });
       return sent.hash;
-    } catch (e: any) {
+    } catch (e) {
       if (to < 1_000_000) throw e;
-      console.log(`  extendTo ${to} failed (${String(e.message).slice(0, 120)}), retrying with ${Math.floor(to / 2)}`);
+      console.log(`  extendTo ${to} failed (${(e instanceof Error ? e.message : String(e)).slice(0, 120)}), retrying with ${Math.floor(to / 2)}`);
     }
   }
 }

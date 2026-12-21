@@ -25,6 +25,11 @@ export function priorFromGaps(gaps: number[], edges = DEFAULT_EDGES_BPS) {
     sd = Math.sqrt(gaps.reduce((a, g) => a + (g - mu) ** 2, 0) / (gaps.length - 1));
     if (!(sd > 10)) sd = DEFAULT_SD_BPS;
   }
+  return { bps: priorBps(mu, sd, edges), mu, sd, n: gaps.length };
+}
+
+/** Bucket probabilities for gap ~ Normal(mu, sd) (bps), floored at 1%, as integer bps summing to exactly 10000. */
+export function priorBps(mu: number, sd: number, edges = DEFAULT_EDGES_BPS): number[] {
   const cdf = edges.map((e) => normCdf((e - mu) / sd));
   const p = [cdf[0], ...edges.slice(1).map((_, i) => cdf[i + 1] - cdf[i]), 1 - cdf[cdf.length - 1]];
   // floor, renormalize; repeat since renormalizing can push a floored bucket under the floor
@@ -37,7 +42,7 @@ export function priorFromGaps(gaps: number[], edges = DEFAULT_EDGES_BPS) {
   const bps = q.map((x) => Math.max(1, Math.round((x / s) * 10000)));
   const diff = 10000 - bps.reduce((a, b) => a + b, 0);
   bps[bps.indexOf(Math.max(...bps))] += diff;
-  return { bps, mu, sd, n: gaps.length };
+  return bps;
 }
 
 export function priorForSymbol(symbol: string, edges = DEFAULT_EDGES_BPS) {

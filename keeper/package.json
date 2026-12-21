@@ -10,9 +10,9 @@
     "demo": "tsx src/cli.ts demo",
     "deploy": "tsx src/cli.ts deploy",
     "faucet": "tsx src/cli.ts faucet",
+    "sandbox:deploy": "tsx src/cli.ts sandbox:deploy",
+    "sandbox:cycle": "tsx src/cli.ts sandbox:cycle",
     "set-feeds": "tsx src/cli.ts set-feeds",
-    "sandbox": "tsx src/cli.ts sandbox",
-    "sandbox:settle": "tsx src/cli.ts sandbox:settle",
     "extend-ttl": "tsx src/cli.ts extend-ttl",
     "withdraw": "tsx src/cli.ts withdraw",
     "open-weekend": "tsx src/cli.ts open-weekend",
@@ -20,10 +20,12 @@
     "replay": "tsx src/cli.ts replay",
     "bots": "tsx src/cli.ts bots",
     "status": "tsx src/cli.ts status",
+    "scoreboard": "tsx src/cli.ts scoreboard",
     "fetch-pyth": "tsx src/cli.ts fetch-pyth",
     "claim": "tsx src/cli.ts claim",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@noble/curves": "^2.5.0",
@@ -31,8 +33,11 @@
     "@stellar/stellar-sdk": "^17.5.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.8",
+    "eslint": "^10.17.0",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2"
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0"
   }
 }
