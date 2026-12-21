@@ -15,6 +15,12 @@ def bucket(g):
 def C(q,b): m=max(q);return m+b*math.log(sum(math.exp((x-m)/b) for x in q))
 def prices(q,b): m=max(q);e=[math.exp((x-m)/b) for x in q];s=sum(e);return [x/s for x in e]
 def q_for(p,b): return [b*math.log(x) for x in p]
+def trade_to(q,target,b):
+  """Buy-only trade that moves the LMSR prices from q to `target` (the contract's buy takes non-negative shares).
+  Any q' = b*ln(target)+k has those prices; pick k so no bucket is sold (min(q'-q) = 0). Returns (q', cost), cost = C(q')-C(q) > 0.
+  (Using q' = b*ln(target) directly, as the first version did, gives C(q') = 0, so cost and fees were wrong.)"""
+  t=q_for(target,b);k=max(a-x for a,x in zip(q,t));qn=[x+k for x in t]
+  return qn,C(qn,b)-C(q,b)
 rows=[]
 for s in S:
   y=json.load(open(f'y_{s}.json'));hl=dict((int(t)//1000,c) for t,c in json.load(open(f'hl_{s}.json')))
@@ -56,11 +62,11 @@ def sim(b=1000,fee=0.02,noise=0,perfect=False,seed=1):
     # noise traders: random views, each buys toward its belief with $ budget
     for k in range(noise):
       bel=dist(random.gauss(0,r['sd0']),r['sd0'])
-      qn=[ (1-0.15)*a+0.15*x for a,x in zip(q,q_for(bel,b))]  # partial move toward their belief
-      cost=C(qn,b)-C(q,b); rev+=abs(cost)*fee; q=qn
+      q,cost=trade_to(q,prices([(1-0.15)*a+0.15*x for a,x in zip(q,q_for(bel,b))],b),b)  # partial move toward their belief
+      rev+=cost*fee
     bel=[1 if i==bucket(r['g']) else 1e-4 for i in range(N)] if perfect else dist(r['beta']*r['sig'],r['rsd'])
     s=sum(bel);bel=[x/s for x in bel]
-    qn=q_for(bel,b);cost=C(qn,b)-C(q,b);rev+=abs(cost)*fee;q=qn
+    q,cost=trade_to(q,bel,b);rev+=cost*fee
     pay=q[bucket(r['g'])]-q_for(p0,b)[bucket(r['g'])]
     total_in=C(q,b)-c0
     out.append(total_in-pay+rev)

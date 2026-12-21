@@ -1,5 +1,5 @@
 import json,math,random,statistics as st
-exec(open('bt.py',encoding='utf8').read().split('rows=[]')[0])   # reuse helpers
+exec(open('bt.py',encoding='utf8').read().split('rows=[]')[0])   # reuse helpers (dist, bucket, C, prices, q_for, trade_to, N)
 R=json.load(open('rows.json'))
 FLOOR=0.01
 def prior(sd): p=dist(0,sd);p=[(1-FLOOR*N)*x+FLOOR for x in p];return p
@@ -18,15 +18,16 @@ def run(b,fee,mode,seed=0):
     else: bel=dist(r['beta']*r['sig'],max(r['rsd'],0.5)*(1.0 if mode=='skilled' else 1.5))
     if mode=='skilled+casual':
       for k in range(6):
-        cb=dist(random.gauss(0,r['sd0']),r['sd0']);qn=[0.8*a+0.2*x for a,x in zip(q,q_for(cb,b))]
-        c=C(qn,b)-C(q,b);fees+=fee*abs(c);v+=abs(c);q=qn
-    qn=q_for(bel,b);c=C(qn,b)-C(q,b);fees+=fee*abs(c);v+=abs(c);q=qn
+        cb=dist(random.gauss(0,r['sd0']),r['sd0']);tgt=prices([0.8*a+0.2*x for a,x in zip(q,q_for(cb,b))],b)
+        q,c=trade_to(q,tgt,b);fees+=fee*c;v+=c
+    q,c=trade_to(q,bel,b);fees+=fee*c;v+=c
     i=bucket(r['g']);pay=q[i]-q0[i]
     pl.append(C(q,b)-c0-pay+fees);vol.append(v)
   return pl,vol
 print('\nHouse = the contract acting as the other side, with a budget parameter b=$1,000 per stock per weekend')
 print('max possible loss per market = b*ln(1/smallest starting odds) = $%.0f'%(1000*math.log(1/FLOOR)))
+print('fee = charged on every buy, as the contract does (fee_bps; the testnet markets use 1%)')
 for mode in ['perfect','skilled','skilled+casual']:
-  for fee in [0.0,0.02]:
+  for fee in [0.0,0.01,0.02]:
     pl,v=run(1000,fee,mode);w=sorted(pl)
     print(f'{mode:15} fee {fee:.0%}: avg ${st.mean(pl):7.0f}/market  worst ${w[0]:7.0f}  share of markets lost {sum(x<0 for x in pl)/len(pl):4.0%}  total over {len(pl)} markets ${sum(pl):9,.0f}  money traded ${sum(v):10,.0f}')
