@@ -132,9 +132,12 @@ interface CycleReport { settled: string[]; withdrawn: string[]; created: string[
 export async function cmdSandboxCycle(argv: string[]) {
   const { values } = parseArgs({ args: argv, options: {
     "no-create": { type: "boolean" }, "no-bots": { type: "boolean" }, "dry-run": { type: "boolean" },
+    contract: { type: "string" },
   } });
   useSandboxFiles();
-  const d = readDeployments();
+  // --contract: wind down an earlier sandbox contract (settle + withdraw, nothing new) after a redeploy
+  const d = { ...readDeployments(), ...(values.contract ? { contractId: values.contract } : {}) };
+  if (values.contract) values["no-create"] = true;
   if (!d.rolling) throw new Error("deployments/sandbox.json is not a rolling sandbox; run sandbox:deploy first");
   const admin = keypair(SBX_ADMIN);
   if (admin.publicKey() !== d.admin) throw new Error(`${SBX_ADMIN} is ${admin.publicKey()}, sandbox admin is ${d.admin}`);
