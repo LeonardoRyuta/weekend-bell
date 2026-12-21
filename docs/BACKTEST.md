@@ -33,7 +33,9 @@ This is research done before the build (17 Dec 2026). It is not a forecast of pr
     - β and the spread are fitted on the *other* weekends (leave this weekend out).
     - Moves the market all the way to that belief.
   - **Informed + casual:** first, 6 casual traders with random views each move the odds 20% towards their view. Then the informed trader trades.
-- **House P&L** = money taken in − payout on the winning range (+ fees, see the fee bug below).
+- **Trades are buy-only**, as the contract's `buy` works: each trader buys the ranges needed to move the odds to their target.
+- **Fees** are charged on every buy, as the contract does, at 0%, 1% (the testnet setting) and 2%.
+- **House P&L** = money taken in + fees − payout on the winning range.
 
 ## Results
 
@@ -53,27 +55,29 @@ This is research done before the build (17 Dec 2026). It is not a forecast of pr
   - NVDA, weekend of 20 Nov: the Sunday move was +6.2%, and the open was +28.6% (log).
   - TSLA, weekend of 4 Dec: the Sunday move was +0.2%, and the open was −10.2%.
 
-**Contract as counterparty (b = $1,000 per market, results before fees)**
+**Contract as counterparty (b = $1,000 per market, 318 markets)**
 
-| Trader | House average per market | Share of markets lost | Worst market | Total over 318 markets |
+House average per market, with the share of markets the house lost in brackets:
+
+| Trader facing the contract | Fee 0% | Fee 1% | Fee 2% | Worst market (0% → 2%) |
 |---|---|---|---|---|
-| Perfect foresight | −$1,827 | 100% | −$4,604 | −$581,122 |
-| Informed (Sunday perp, scaled on other weekends) | **+$83** | 33% | −$3,752 | +$26,369 |
-| Informed + 6 casual traders | +$270 | 29% | −$3,797 | +$86,000 |
+| Perfect foresight (impossible worst case) | −$1,827 (100%) | −$1,750 (100%) | −$1,673 (100%) | −$4,604 → −$4,446 |
+| Informed (Sunday perp, scaled on other weekends) | **+$83** (33%) | **+$127** (32%) | **+$170** (31%) | −$3,752 → −$3,529 |
+| Informed + 6 casual traders | +$270 (29%) | +$350 (26%) | +$429 (25%) | −$3,797 → −$3,509 |
 
 What this says:
 - The loss cap holds. Even a trader who knows the outcome every single weekend never takes more than the $4,605 deposit.
-- Against a trader using the best public weekend signal we tested, the market maker roughly broke even before fees. It made a small average gain, but lost in about a third of markets.
+- Against a trader using the best public weekend signal we tested, the market maker made a small average gain, which the fee widens (+$127 per market at the 1% fee the testnet markets use). It still lost in about a third of markets.
 - The casual flow helped, but that flow is made up (see caveats).
 
 **Reproducing**
-- The table comes from the committed `rows.json`: run `cd backtest && python bt2.py`.
+- The table comes from the committed `rows.json`: run `cd backtest && python bt2.py` (prints the 0/1/2% fee rows).
 - The raw third-party price downloads (`y_*.json` from Yahoo, `hl_*.json` from Hyperliquid) are **not committed**. Regenerate them with `python fetch.py`, then run `python bt.py` to rebuild `rows.json`.
 - Hyperliquid's API serves a limited window of hourly candles, so a fresh fetch may no longer reach back to May 2026.
 
-## The fee-modelling bug
+## Fee model (fixed 21 Dec 2026)
 
-Treat every figure as **before fees**. In `bt2.py`, the fee is charged on `C(q_new) − C(q_old)`. The informed and perfect traders' target state is built directly as `q = b·ln(belief)`, which always has C = 0. Their computed trade cost, and so the fee, comes out as **zero** (the script prints "money traded $0" for those runs). The house P&L itself is still correct before fees, because the payout difference does not depend on that constant. Only the fee line is wrong. In the report this showed up as "the fee line came out identical". Fees on real trades would improve the house's numbers, but we have not measured by how much.
+An earlier version of `bt2.py` built the informed and perfect traders' target state directly as `q = b·ln(belief)`, whose cost function is always 0, so their trade cost and fees came out as zero. Trades are now buy-only moves to the target prices, as the contract's `buy` works. The pre-fee house P&L did not change (+$83, +$270, −$1,827); the fee rows are new and real.
 
 ## Caveats
 

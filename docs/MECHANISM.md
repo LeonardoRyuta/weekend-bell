@@ -1,6 +1,6 @@
 # Mechanism
 
-This note explains how one market prices trades, how much its funder can lose, how fees work, what happens on a void, and how a drawing becomes a trade. The source of truth is the contract (`contracts/weekend-bell/src/lib.rs`, `math.rs`) and [`INTERFACE.md`](../contracts/weekend-bell/INTERFACE.md).
+This note explains how one market prices trades, how much its funder can lose, how fees work, what happens on a void, how a range pick or a drawing becomes a trade, and how the weekend mark is published (contract v3). The source of truth is the contract (`contracts/weekend-bell/src/lib.rs`, `math.rs`) and [`INTERFACE.md`](../contracts/weekend-bell/INTERFACE.md).
 
 ## Units
 
@@ -11,7 +11,7 @@ This note explains how one market prices trades, how much its funder can lose, h
 
 ## Ranges ("buckets")
 
-Each market has 11 outcomes, defined by 10 strictly increasing edges in basis points of the gap from the reference price. The default edges are:
+Each market has 2–16 outcomes (v3), defined by 1–15 strictly increasing edges in basis points of the gap from the reference price. The v2 default, still used by `--edges v2`, is 11 ranges:
 
 ```
 [-600, -400, -250, -150, -50, 50, 150, 250, 400, 600]
@@ -30,6 +30,9 @@ winning = number of edges e with e ≤ gap_bps
 
 So range k holds e_{k−1} ≤ gap < e_k. Edges are bounded to ±10000 bps (v2).
 
+**v3 default: 12 ranges with a 0 bps edge.** Live weekend 2 and the practice sandbox use
+`[-600, -400, -250, -150, -50, 0, 50, 150, 250, 400, 600]`. The extra edge at 0 splits the middle range into −0.5..0% and 0..+0.5%, so **Higher than Friday** (ranges 6–11) and **Lower than Friday** (ranges 0–5) are exact. Every vector (trade, position, odds, void prices) has one entry per range.
+
 **Example (the synthetic demo).** The reference is $100.00 and the signed open $102.30. That is a gap of +230 bps, so the winner is range 7 (+1.5% to +2.5%).
 
 ## LMSR pricing
@@ -39,7 +42,7 @@ Notation:
 | Symbol | Meaning |
 |---|---|
 | b | Liquidity parameter, in token units. The demo uses 100 USDC. |
-| p | Prior (opening odds), 11 values in bps summing to 10000, each ≥ 1. The keeper uses at least 100 bps (1%). |
+| p | Prior (opening odds), one value per range in bps summing to 10000, each ≥ 1. The keeper uses at least 100 bps (1%). |
 | s_i | Outstanding shares of range i (≥ 0). The contract never sells short. |
 | q_i | b·ln(p_i) + s_i |
 
@@ -124,11 +127,17 @@ If a market is still unsettled when `max(open_ts, close_ts) + 72 h` has passed, 
 
 **Remaining risk (accepted).** If a void can be foreseen, a trader holding a large one-sided position through the close can get up to `b·ln(1/p_min)` of the deposit back at the mark. If the market settles, they carry full outcome risk.
 
-## Draw your prediction: from a drawing to a trade
+## From a range pick or a drawing to a trade
+
+The web app offers two ways in.
+
+**Pick a price range (default).** You click one or more adjacent ranges, or a preset: Higher than Friday, Lower than Friday, Flat (±0.5%), Big move (beyond ±2.5%). The app buys **equal shares** in every picked range (`web/src/trade/span.ts`), sized in closed form so that cost plus fee fits your budget (buying s shares in a set whose prices sum to P costs b·ln(1 + P·(e^{s/b} − 1)) before the fee). Because exactly one range wins, the payout is the same whichever picked range wins, so the ticket can say it in one sentence: "If X opens between $a and $b on Monday you receive $c. You pay $d now. Max loss $d." It also shows the implied probability (what you pay per $1 you can win) next to the market's chance before your trade. A span is one `buy` call with a share vector, so the contract needs nothing special.
+
+**Draw the odds.**
 
 The web app (`web/src/lib/lmsr.ts`, `draw.ts`) works as follows:
 
-1. Your 11 bars are normalised into a belief p.
+1. Your bars (one per range) are normalised into a belief p.
 2. Current odds m come from the market state.
 3. The direction of the trade is:
    ```
@@ -149,22 +158,23 @@ The full drawing therefore moves the market towards your drawing without oversho
    - Entries under 0.01 shares are dropped as dust.
 5. The share vector is quoted exactly by the contract's `quote_buy` and sent with `max_cost = quote + 1%` as a slippage guard.
 
-**Quick trades.** Up (ranges 6–10), Flat (range 5) and Down (ranges 0–4) buy equal shares in each range of the group. That pays 1 USDC per share if any range in the group wins, scaled to the budget.
-
 The contract only ever sees a non-negative share vector, so the drawing feature adds no on-chain complexity.
 
-## Weekend mark
+## Weekend mark (SEP-40, v3)
 
 ```
 implied_open = ref_price · (1 + Σ_i odds_i · mid_i / 10000)        (7 decimals, clamped ≥ 0)
-mid_i: e0 − 100 for range 0, e9 + 100 for range 10, else (e_{i−1} + e_i) / 2
+mid_i: e0 − 100 for the lowest range, e_last + 100 for the highest, else (e_{i−1} + e_i) / 2
 ```
 
-`lastprice(Asset::Other(symbol))` returns `{ price: implied_open, timestamp: last_trade_ts }` for the newest market for that symbol, if that market:
-- is not a replay
-- has b ≥ 10 tokens
-- is still `Open`
+The contract implements the full SEP-40 read surface (`sep-40-oracle` 1.4.0): `base()` = `Other("USD")`, `assets()`, `decimals()` = 7, `resolution()` = 1, `price(asset, ts)`, `prices(asset, n)` and `lastprice(asset)`. Assets are `Other(symbol)`, or `Stellar(token)` after the admin maps a token with `map_asset` (that is how Blend asks).
 
-Otherwise it returns `None`. `Asset::Stellar(_)` always returns `None`.
+Each symbol keeps its last 32 marks. Only the symbol's current **live** market (not a replay, b ≥ 10 tokens) writes them:
+- at creation and after every buy or sell: `implied_open`, stamped with the ledger time;
+- at settlement: the verified open price, stamped with the settling message's time.
 
-The mark is coarse: it uses range midpoints, so it can only express what 11 ranges can.
+So `lastprice` is the market's forecast while it trades, and the last settled open once it has settled (until the next live market opens). It returns `None` only before the first live market. Replays never feed it.
+
+**What a mark costs to move.** `mark_cost(id, bps)` returns the cheapest single trade that shifts `implied_open` by `bps`: buying only the outer range in the direction of the move. With the default prior, b = 100 tokens and a 1% fee, moving the mark +1% costs about 15.6 tokens and −3% about 56.2; cost scales linearly with b. Weekend Guard adds a per-update move cap and a band around Friday's close on top, so a single push cannot move a lender's price far (see [`contracts/weekend-guard/README.md`](../contracts/weekend-guard/README.md)).
+
+**Limits.** The mark is coarse: it uses range midpoints, so it can only express what the ranges can. It is only as informed as the trading behind it. In live weekend 1 nobody traded, so the mark stayed at the centre of the prior: a statistical guess, not a crowd forecast.

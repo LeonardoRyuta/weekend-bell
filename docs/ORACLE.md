@@ -63,7 +63,7 @@ All integers are little-endian. These are the 66 payload bytes of the synthetic 
 05 e803000000000000      confidence       u64 = 1000
 ```
 
-A real Pyth message for our request has the same fields in the same order. The only difference is that `feedUpdateTimestamp` is present (flag `01` followed by a u64), so the real message is 145 bytes.
+A real Pyth message for our request has the same fields in the same order. The only difference is that `feedUpdateTimestamp` is present (flag `01` followed by a u64), so the real message is 145 bytes. This published test vector keeps the property absent; `contracts/pyth-sign` has `encode_payload_upd` / `signed_message_upd` to write it, and v3 tests settle only on messages that carry a fresh one.
 
 Our parser (`contracts/weekend-bell/src/payload.rs`, pure Rust) accepts property ids 0–13 in any order, as Pyth's `pyth-lazer-protocol` defines them. It rejects:
 - an unknown id
@@ -86,6 +86,7 @@ We wrote our own parser and call the verifier with `invoke_contract`, because Py
 | 5 | `marketSession == 0` (regular) | `WrongSession` (7) |
 | 6 | `publisherCount ≥ market.min_publishers` (default 3) | `TooFewPublishers` (18) |
 | 7 | price present and > 0, exponent in [−18, 0] | `BadPayload` (4) |
+| 8 | (v3) `feedUpdateTimestamp` present and at most 1 s before the open | `StaleOpen` (19) |
 
 Then:
 - If the exponent differs from the reference's, both prices are compared in a common scale.
@@ -98,6 +99,26 @@ Since v2:
 - the open must be at most 4 days after the reference
 - a live market must stop trading before the open
 
+## Stale opens: the v3 fallback (`settle_late`)
+
+Since 23 Mar 2026, Pyth Pro equity feeds carry the last price forward while the market is closed. Each message can carry `feedUpdateTimestamp` (property 12): when the feed's price last actually changed. If the 09:30:00.000 message still holds Friday's price, settling on it would record "no move" whatever really happened.
+
+**What the private archive shows** (aggregate numbers only, no prices):
+- **128** archived opens carry `feedUpdateTimestamp`. In every fresh one it is **exactly equal** to the message timestamp.
+- **8** VOO opens (Mar–May 2026) were stale: their `feedUpdateTimestamp` was **65.5 to 89.5 hours** old, i.e. Friday's price.
+- Probing those 8 weekends after the bell, the feed first updated between **+90 s and +180 s**, and **all 8 were fresh by +300 s**.
+- The earliest archive opens (January to early February 2026) do not carry the property at all; Pyth does not serve it for those dates. v3 refuses to settle on them.
+
+**The rule** (`FRESH_TOL_US` = 1 s, `FALLBACK_DELAY_US` = 300 s):
+
+| Call | Accepts | Error otherwise |
+|---|---|---|
+| `settle(id, open)` | all checks above, **and** `feedUpdateTimestamp` present and at most 1 s before the open | 19 `StaleOpen` |
+| `settle_late(id, stale_open, fallback)` | `stale_open` passes the timestamp/channel/feed/session checks and its `feedUpdateTimestamp` is present and more than 1 s old | 20 `NotStale` |
+| | `fallback` passes every `settle` check at exactly open + 300 s (09:35:00.000 ET) and is fresh | 21 `StaleFallback` |
+
+A missing property proves nothing (the settler chooses which properties to request), so it is neither fresh nor stale. The settler therefore has no choice: a fresh open can only use `settle`; a stale open can only use the one message at 09:35:00.000; anything else voids after 72 h. The market records `settle_ts_us` and the `settle` event carries `late = true`. The 1 s and 300 s constants separate fresh from stale with a margin of hours, and cover the slowest observed update with a margin of 2 minutes.
+
 ## Why exactly one message can settle a market
 
 - **Fixed timestamps.** The `fixed_rate@200ms` channel publishes on exact 200 ms marks. There is a message for 09:30:00.000 and one for 09:29:59.800, and nothing in between. Requiring `timestamp == open_ts_us` picks one mark.
@@ -109,15 +130,16 @@ So the submitter has nothing to choose: either the one valid message exists and 
 
 **Disclosure.** Pyth's 09:30:00.000 price is an aggregate of its publishers' prices. It is **not** the exchange's official opening-auction print. The two can differ slightly (see the proof below).
 
-## On-chain proof (17 Dec 2026)
+## On-chain proof
 
-Before writing the contract, we passed Pyth's genuine signed TSLA message for Mon 14 Dec 2026 09:30:00.000 ET straight to Pyth's testnet verifier, in tx [`8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e`](https://stellar.expert/explorer/testnet/tx/8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e):
-- **Verification succeeded.** It returned the payload with timestamp 1797258600000000, channel 3 and feed 1435, and a price of $357.25, against the official exchange open of $357.10.
+Before writing the contract (17 Dec 2026), we passed Pyth's genuine signed TSLA message for Mon 14 Dec 2026 09:30:00.000 ET straight to Pyth's testnet verifier, in tx [`8018b904…1421e`](https://stellar.expert/explorer/testnet/tx/8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e):
+- **Verification succeeded.** It returned the payload with timestamp 1797258600000000, channel 3 and feed 1435. The verified price is visible in the transaction itself; we do not repeat Pyth prices in this repo. It was within a few cents of the exchange's official open.
 - **The same message with one byte changed** returned `Error(Contract, #6)` SignerNotTrusted.
 
-The deployed contract then repeated this inside `settle` on testnet, against Pyth's real verifier:
-- the settle with the 09:30:00.000 message succeeded
-- the 09:29:59.800 pre-market message, the Friday reference used as an open, and a flipped byte were each rejected (`WrongTimestamp`, `WrongTimestamp`, `BadPayload`)
+The deployed contracts then repeated this inside `settle` on testnet, against Pyth's real verifier:
+- v2: the settle with the 09:30:00.000 message succeeded; the 09:29:59.800 pre-market message, the Friday reference used as an open, and a flipped byte were each rejected (`WrongTimestamp`, `WrongTimestamp`, `BadPayload`).
+- v3 (21 Dec 2026): a fresh open settled with `settle` ([`5e8b861d…`](https://stellar.expert/explorer/testnet/tx/5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60), TSLA 9 Mar 2026), and a stale open was refused by `settle` (#19 `StaleOpen`, in simulation) and settled by `settle_late` with the 09:35:00.000 message ([`927d82f6…`](https://stellar.expert/explorer/testnet/tx/927d82f6f7b56381273c11433b7fa1113a5a69b587494bbc63584386bdd9ba37), VOO 13 Apr 2026).
+- Live weekend 1 (18 → 21 Dec 2026) settled TSLA, QQQ and VOO on their 09:30:00.000 messages.
 
 The transactions are in [`TESTNET_LOG.md`](TESTNET_LOG.md) and [`contracts/weekend-bell/TESTNET_SMOKE.md`](../contracts/weekend-bell/TESTNET_SMOKE.md).
 

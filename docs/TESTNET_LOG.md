@@ -1,8 +1,109 @@
 # Testnet log
 
-Explorer: `https://stellar.expert/explorer/testnet/tx/<hash>`. All on Stellar **testnet**.
+Explorer: `https://stellar.expert/explorer/testnet/tx/<hash>`. All on Stellar **testnet**. Prices are not listed for Pyth-settled markets (Pyth's terms); each settle transaction shows its own verified price on chain.
 
-## Current deployment: contract v2 (17 Dec 2026, security-review fixes)
+| Section | Contract |
+|---|---|
+| [v3 (current)](#current-deployment-contract-v3-21-dec-2026) | `weekend_bell` `CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D` |
+| [Weekend Guard and lender](#weekend-guard-and-demo-lender-21-dec-2026) | `CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT`, `CDNZHUSMHCZVSU4WAM33RC7CFUDSNDQW7MAEFGGGQKLYP4A5OCTTMDNS` |
+| [Rolling practice sandbox](#rolling-practice-sandbox-synthetic-oracle-21-dec-2026) | `CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q` |
+| [Live weekend 1](#live-weekend-1-18-21-dec) and [v2](#contract-v2-17-dec-2026-security-review-fixes) | `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` |
+| [v1 (superseded)](#superseded-contract-v1-17-dec-2026) | `CBC6DCBAFZUTG22AARCABYXBSJ6KBS6RW52J55BHM2DVHLT43BS4XKCF` |
+
+## Current deployment: contract v3 (21 Dec 2026)
+Stale-open fallback (`settle_late`), 2–16 ranges, full SEP-40 with `map_asset`, `mark_cost`. Same admin, test USDC, faucet and real Pyth verifier as v2. v2 stays deployed for its settled markets (`deployments/testnet.json` → `previous`).
+
+| Item | Value / tx |
+|---|---|
+| weekend_bell v3 | `CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D` |
+| wasm sha256 | `ae3cc74c47f3b962bb1f1d11281b1ac4fefe6ca96df06e1d24dec32d1badc925` |
+| upload wasm | `ac5342eb594cb99156138ff87e08aa67bf854199aa14718378db530c819df630` |
+| deploy (admin wb-admin, test USDC SAC, Pyth verifier `CAYFT5JE…MRU52`) | `eeefa268e474fb607299c2887aa9adb76ea576b27fde6d5062ad78ff3a6936bf` |
+| set_feed TSLA 1435 / QQQ 1363 / VOO 1472 | `22e2382031bd16d247a6f0b42d8e6d535e1febedf0ca56e06a08bc12fd468f27`, `069013cf36933c79194f1032398f0393a294f6cee6e1726eebff2c9feac2f776`, `62c84275769d945b301cb78cd0c9ce6c2de0bf5208e8d462bc62c30a057c9dd6` |
+| map_asset wbTSLA / wbQQQ / wbVOO | `933041c029f6f2f028bd24150e22234ab0ebd42615a10c77a5b78d769d14a2fb`, `4a3569e5e96f43a8ff401163bf31fe492ea92e8aa943ff8af6686e780029e55e`, `0f81a6794facdd2e5b0123ba2cc2d376c0876bc19aee6627bf084a690840edd4` |
+
+### v3 replay proof: market 0, TSLA weekend of Mon 9 Mar 2026 (real signed Pyth messages, `replay=true`)
+| Step | tx |
+|---|---|
+| create_market (reference verified by Pyth's verifier) | `e1577765773859b42fcee3472bf4e14e735263b42e2d6bd334642c348df874bd` |
+| **settle** with the fresh 09:30:00.000 open | `5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60` |
+| claim | `f09c1e90f972ae2c14b1f7918e21a1797062d4f30e94cc2664907c6e13ff456f` |
+| funder withdraw | `e30ac1bbca1c00fff4e93685304e722e15d33ad980b5182f52332dae971964f5` |
+
+### v3 stale-open proof: market 1, VOO weekend of Mon 13 Apr 2026 (real signed Pyth messages)
+The 09:30:00.000 message for this weekend carries a `feedUpdateTimestamp` from the previous Friday (one of the 8 stale VOO opens in the archive).
+
+| Step | tx |
+|---|---|
+| create_market | `2128afca7826cd2d30b52a8473d54130a18250d5ffaa44cb2076ce8e5598fec1` |
+| `settle` with the stale 09:30:00.000 message | refused in simulation: #19 StaleOpen |
+| **settle_late** with the stale open + the 09:35:00.000 message (bucket 5, `settle_ts_us` = open + 300 s, event `late = true`) | `927d82f6f7b56381273c11433b7fa1113a5a69b587494bbc63584386bdd9ba37` |
+| funder withdraw | `3297687b39cecd1fd90a7ac0b4d4631175a2cae2daaa72c49f55fc1d48b19fc4` |
+
+## Weekend Guard and demo lender (21 Dec 2026)
+Source of truth: `contracts/weekend-guard/deployment.testnet.json`. The guard reads Weekend Bell v3 marks by token address (`set_mark_oracle` `5de98e1041371b4bc5772069127aa5acd552cec60fab805810cba0c9f0ba6500`).
+
+| Item | Value / tx |
+|---|---|
+| weekend guard | `CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT` (wasm sha256 `7ae7dca7…733c`) |
+| upload / deploy | `2575c8c59f91a9fc8fb9c4b49171d54ed4476bff71718e2f355a64d23e087c81` / `3f95500281ca1b3b0a1666e5dfb2877332ad032affde8bc727527a8ce7b82a1b` |
+| test stocks (SACs, issuer `GBP6PEVC…QNMW`) | wbTSLA `CBBOWUGDCU3QNFX65RONMVMMRFJXOPNORUVI7CHLQ5MSBN67CVYBOGYG`, wbQQQ `CBLHIELTISSFXXBH255DCUCJZELMU453ZGDF2XL4DES6AMLIRYYV35J5`, wbVOO `CB3SYRETVKHQPSNKDYKMVUTWPU3OWAYWNEA557YOIJVDOWCX3H2EFDA6` |
+| set_asset wbTSLA / wbQQQ / wbVOO | `26f5ee234a331e28bbe49c8891575270ff2022b43a30b9db1727242924a9b998`, `86150e5ac4a845e2ecba1f7cd53a5c1a51fb816f5fa2019d75db87e8b9af1970`, `2d76879bdb53974a2140dcb28ffd98b5a31f783d081108e56e10f9d4ff53bb7c` |
+| **refresh** with a real Pyth Pro message (3 feeds, verified by Pyth's verifier) | `e1ba05131fc8eeeb5339eb2f552c37610dfe9bcce36bf2914084a5c6ef8505cb`, `1021ce54cf50069eb8cbcbde0341a2cf05c1cc42453ef09a358423c8ee98a3f8` |
+| lastprice(wbTSLA) | `bf30f2a2612c4203368f286033506f2525cdcbaa622d7265b0a6e2fe8b5a43b5` |
+| lender `wb_weekend_lender` | `CDNZHUSMHCZVSU4WAM33RC7CFUDSNDQW7MAEFGGGQKLYP4A5OCTTMDNS`, deploy `09ffc7548e4ffef47b03e4665c17c37219cccb74dff5c38a1710996850b5ca71`, fund `c30d0b16bbdf1cd3807a6c4a55da9968d3634a01c6ff5b13a27e9e0f262b64dd` |
+| deposit 10 wbTSLA / **borrow 1,000 USDC** / repay 100 USDC | `fc5fa18d0f27dc7437cf606cdb9d9e7bb27b761d23a8b6194e3d9ef58e57168d` / `dda81b52e4faac5f3e32e2fc6025840b7968ec33fd0450a56267a6bac3d5c1ca` / `67ea079a3ae676816fd27141626c70c9046349673abbc2e4f74642f9d1066f9d` |
+| borrow above 50% LTV | rejected in simulation: #2 ExceedsLtv |
+| borrow when the guard's price is stale (19:00 UTC) | `quote` → StalePrice; borrow rejected in simulation: #1 PriceUnavailable |
+| weekend `refresh_mark` | pending: needs the weekend window (from Fri 25 Dec 20:00 UTC) and a live v3 market |
+
+## Rolling practice sandbox (synthetic oracle, 21 Dec 2026)
+**SYNTHETIC ORACLE: not Pyth data.** Made-up prices from a seeded random walk, signed by a sandbox test key (kept outside the repo) and checked by the mock verifier `CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4`. GitHub Actions (`.github/workflows/sandbox-keeper.yml`) runs `sandbox:cycle` at :02 and :32: it settles rounds whose open has passed, withdraws the funder's leftover, and opens the next SYNTH_A/B/C round, which closes 5 minutes before the next half hour and settles at it. Two labelled noise bots trade small amounts.
+
+| Item | Value / tx |
+|---|---|
+| weekend_bell (sandbox, v3 wasm, 12 ranges with a 0 bps edge) | `CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q`, deploy `1ef6aaf745a9cd7f741f02ae94e4cb713be3bb06ff79738d2f2882e4fa4de768` |
+| admin = funder | `wb-sbx-admin` `GCWD4BONSTPJFD7KKRMQCD2YZH2LSLJTLCKHWQFGQQ7FCVASBF6452NQ` |
+| bots | `GCFOORK37DCR7BJETOXXKJVKHGWURACVXXLSPYZGIHXOUQODYI74O36F`, `GBDC2ZTCV7G6GQ3OLJ254PRQ5VBU3LYYCUYLX4ATTLN7NVEC3JHIB3Y6` |
+
+Every cycle's transactions are in the Actions log of the "sandbox keeper" workflow and on the contract's stellar.expert page.
+
+**First rolling sandbox, v2 wasm (`CCYPYYD3TYO5RIVRIM2T2IXRTVSSVUB5EZGYCWE7X72LJ34T6POHIHLZ`, deploy `da70d6e697a80a31e4af2b81e7e90ad3e40b7deae2654fbe918b1897f233d013`), replaced by the v3 sandbox the same day.** One full cycle, run by the workflow at 19:31 UTC:
+
+| Step | tx |
+|---|---|
+| settle #0 SYNTH_A (synthetic open, bucket 4) | `b237973872b9ae2d609dfa0c7c4bbbb9f96c305bb2d8694678d5f2ec914baa99` |
+| withdraw #0 / bot claim #0 | `9b9bfe8834b2b28850d1c883f6ce5c56005ab26d9a7bf8c1ac0878ac79d39ff3` / `0d39a05290d621daf1dee5d19454172f33c16a815772ededf3815ba3e2610852` |
+| settle #1 SYNTH_B (bucket 2) / withdraw / bot claim | `af366e5d9a11cd12184d14aadf9b1e7d76568cbab2435d5f62f6e47f5377238c` / `4c1b752963470ebf8604237d18d3151a550de754e26d8818dc15f77cec74254b` / `d266ec6ff784c302529fdb6e579211cf781efc3a19c6e9c80812817f6ac1a005` |
+| settle #2 SYNTH_C (bucket 7) / withdraw / bot claims | `bffcc041308ffbd17cbed4f627a227319f213e01297a6501582b433017a19afa` / `9bf37a37e486ec77beeb339b88170bf12878aa5d5cf1b158cee3289ed8375f5e` / `86330ba0ecd66490663df1a11ab87570cd33f90c879be1928ffb0e9b4883b7f0`, `cf7256d206bcf80e911d8a1a205fb80681dbf16a154a75b42bb23cec515d8c76` |
+| next round: create #3 / #4 / #5 | `8e258011836a9a6d353f845e0fac47780e1d0196fc672af2ac05fb585b2aeb19` / `42fded0be4c9c82aec0de5a94585a0c6c87b7eabfb8319a7e60d8b5263c2b644` / `0c23572eb937e08b7f75007ecf9d6ea3c9f916060412a55f9d4e0ee5b8d7691f` |
+| bot buys on #3 / #4 | `a7a7faad6f89d3fa8c3f152095160ef377973c8d5a47e55a72139f98555224e7` / `56d288dcc6be3ec3338906ec4ed666bdf503603aa3018991075b341ad92509ab` |
+
+## Live weekend 1 (18-21 Dec)
+Opened 2026-12-18 22:36 UTC with `npm run open-weekend -- --symbols TSLA,QQQ,VOO` on the official v2 contract `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` (`replay=false`).
+- Reference: Pyth-signed regular-session update at Fri 18 Dec, 15:59:59.800 ET, verified on-chain by the Pyth verifier when each market was created.
+- Trading closes Sun 20 Dec, 18:00 ET. Settlement uses the signed update at Mon 21 Dec, 09:30:00.000 ET.
+- Each market: b = 100, fee 100 bps, funder deposit 460.5170 test USDC. The prior comes from the archived weekends.
+
+| Market | Symbol (feed) | create_market tx |
+|---|---|---|
+| #2 | TSLA (1435) | `fbc776d56986cc50f0086ac927460f7eacaac5d5ab0af91d3eed8896d067b6bc` |
+| #3 | QQQ (1363) | `35cda9fc5dcccb941e4d7007e0a3faf1d1ed6cf656599aca3f3009d6a3f17ef2` |
+| #4 | VOO (1472) | `22c74b16fb399839329701d312622cf4d380b7ecd52218a19e6d1efc7ce41ef2` |
+
+All three transactions succeeded on Horizon. `npm run status` shows each market Open with no trades yet. Settled Mon 21 Dec 2026 after 16:14 UTC with `npm run settle`, each market using the Pyth-signed update at exactly 09:30:00.000 ET (regular session, verified on chain). The scheduled settle at 14:33 UTC did not run because the operator session was offline, so the keeper ran manually afterwards. Settlement can happen any time after the open, and the result is the same.
+
+| Market | Winning range | settle tx | funder withdraw tx (460.5170) |
+|---|---|---|---|
+| #2 TSLA | bucket 7 (+1.5% to +2.5%) | `bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8` | `4317ed388b4c3b48aa3fe634a287ab83a31f947e6421f85f3571224605f91ffc` |
+| #3 QQQ | bucket 5 (−0.5% to +0.5%) | `9425fe45e3cc8680d93b2182ac148ec89fc68c92d55b8e8e1175ecd1166cf23d` | `3502045fb1dc1c57c37775b720c27454ee37484f77841be139c11f4894a938d9` |
+| #4 VOO | bucket 5 (−0.5% to +0.5%) | `adbfa757ce0cda84d7640842fbe93cfeecad84df43fd0df5d687420c66e8730f` | `053f081bc3b5f41f39ea38af5ca4ed052f0f89aca9e8c949d6b3ef0f44559322` |
+
+No outside wallets traded this weekend, so there was nothing to claim (`npm run claim` found no positions).
+
+**Caveat.** With no trades, each market's weekend mark (`lastprice`) stayed at the centre of its opening odds, the prior fitted to past weekends. The Scoreboard's "crowd vs Friday close" comparison for this weekend therefore compares the prior with Friday's close, not a crowd forecast. Weekend 2 adds labelled bots (`deployments/testnet.json` → `bots`).
+
+## Contract v2 (17 Dec 2026, security-review fixes)
 | Item | Value |
 |---|---|
 | weekend_bell contract (v2) | `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` |
@@ -56,29 +157,9 @@ Test-USDC faucet for the hosted web app. The recipient signs `drip` with their o
 
 The faucet's balance afterwards was 9,999,000 USDC. `next_drip(wb-ftest)` = 1797633359, which is 24 h after the drip.
 
-## Live weekend 1 (18-21 Dec)
-Opened 2026-12-18 22:36 UTC with `npm run open-weekend -- --symbols TSLA,QQQ,VOO` on the official v2 contract `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` (`replay=false`).
-- Reference: Pyth-signed regular-session update at Fri 18 Dec, 15:59:59.800 ET, verified on-chain by the Pyth verifier when each market was created.
-- Trading closes Sun 20 Dec, 18:00 ET. Settlement uses the signed update at Mon 21 Dec, 09:30:00.000 ET.
-- Each market: b = 100, fee 100 bps, funder deposit 460.5170 test USDC. The prior comes from the archived weekends.
+## Superseded: static judge sandbox (synthetic oracle, 18 Dec 2026)
+Replaced on 21 Dec by the rolling sandbox above. Kept for history.
 
-| Market | Symbol (feed) | create_market tx |
-|---|---|---|
-| #2 | TSLA (1435) | `fbc776d56986cc50f0086ac927460f7eacaac5d5ab0af91d3eed8896d067b6bc` |
-| #3 | QQQ (1363) | `35cda9fc5dcccb941e4d7007e0a3faf1d1ed6cf656599aca3f3009d6a3f17ef2` |
-| #4 | VOO (1472) | `22c74b16fb399839329701d312622cf4d380b7ecd52218a19e6d1efc7ce41ef2` |
-
-All three transactions succeeded on Horizon. `npm run status` shows each market Open with no trades yet. Settled Mon 21 Dec 2026 after 16:14 UTC with `npm run settle`, each market using the Pyth-signed update at exactly 09:30:00.000 ET (regular session, verified on chain). The scheduled settle at 14:33 UTC did not run because the operator session was offline, so the keeper ran manually afterwards. Settlement can happen any time after the open, and the result is the same.
-
-| Market | Winning range | settle tx | funder withdraw tx (460.5170) |
-|---|---|---|---|
-| #2 TSLA | bucket 7 (+1.5% to +2.5%) | `bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8` | `4317ed388b4c3b48aa3fe634a287ab83a31f947e6421f85f3571224605f91ffc` |
-| #3 QQQ | bucket 5 (−0.5% to +0.5%) | `9425fe45e3cc8680d93b2182ac148ec89fc68c92d55b8e8e1175ecd1166cf23d` | `3502045fb1dc1c57c37775b720c27454ee37484f77841be139c11f4894a938d9` |
-| #4 VOO | bucket 5 (−0.5% to +0.5%) | `adbfa757ce0cda84d7640842fbe93cfeecad84df43fd0df5d687420c66e8730f` | `053f081bc3b5f41f39ea38af5ca4ed052f0f89aca9e8c949d6b3ef0f44559322` |
-
-No outside wallets traded this weekend, so there was nothing to claim (`npm run claim` found no positions).
-
-## Shared judge sandbox (synthetic oracle, 18 Dec 2026)
 **SYNTHETIC ORACLE: not Pyth data.**
 - Fake round prices are signed by a sandbox test key, which is kept outside the repo, and checked by a mock verifier.
 - The sandbox runs its own `weekend_bell`, built from the same committed v2 wasm.
@@ -97,7 +178,7 @@ No outside wallets traded this weekend, so there was nothing to claim (`npm run 
 | market 2 SYNTH_C (ref $50.00), replay=true | `c65d41803da13a5951e808049bdb494dd0ef6f609fb2f79e1ad43e12c1b37b39` |
 
 - Trading is open until about 15 Jan 2027 23:13 UTC, with 9 seed bot trades.
-- After the close, settle with `npm run sandbox:settle`.
+- These markets are wound down by `sandbox:cycle --contract <C>` (settle + withdraw).
 - The outcomes stay private until then, in `~/.wbsecrets/sandbox-plan.json`.
 
 ## Maintenance (18 Dec 2026)

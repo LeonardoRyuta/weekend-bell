@@ -1,6 +1,6 @@
 # Weekend Bell contract: security review
 
-Scope: `contracts/weekend-bell/src` (lib.rs, math.rs, payload.rs, oracle.rs, storage.rs, events.rs, errors.rs, tests), checked against SPEC.md and INTERFACE.md. soroban-sdk 30.0.0.
+Scope: `contracts/weekend-bell/src` (lib.rs, math.rs, payload.rs, oracle.rs, storage.rs, events.rs, errors.rs, tests), checked against SPEC.md (now `docs/SPEC.md`) and INTERFACE.md. soroban-sdk 30.0.0.
 Reviewed 2026-12-17. No source files were changed.
 
 **State of the suite.** `cargo test` passes all 29 tests, including the Wasm budget test. The proofs below come from a throwaway test module that used a mock verifier, which strips the 71-byte envelope, and the real fixtures. That module has been removed from the repo. The fixes have permanent regression tests in `src/test/review.rs`.

@@ -1,4 +1,6 @@
-# Weekend Bell: engineering spec (source of truth for all workstreams)
+# Weekend Bell: engineering spec (v3)
+
+The original build spec (17 Dec 2026), updated for contract v3 (21 Dec 2026). The exact as-built interface, with every rule and error code, is [`contracts/weekend-bell/INTERFACE.md`](../contracts/weekend-bell/INTERFACE.md); where the two differ, INTERFACE.md wins.
 
 Weekend Bell lets people trade where a US stock or ETF will **open on Monday**, during the weekend. Each market is fully paid: there is no leverage and nothing can be liquidated. A contract-run LMSR market maker with a known maximum loss quotes every trade. Settlement uses the **Pyth Pro signed price at exactly Monday 09:30:00.000 New York time, regular session**, and Pyth's on-chain verifier on Stellar checks it.
 
@@ -7,16 +9,18 @@ Weekend Bell lets people trade where a US stock or ETF will **open on Monday**, 
 
 ## Repo layout
 ```
-contracts/weekend-bell/     Rust Soroban contract (crate name weekend_bell)
-keeper/                     TypeScript: deploy, create test USDC, open/settle markets, demo replay
-web/                        Vite + React + TS app (Freighter wallet)
-fixtures/pyth/              Real signed Pyth messages (one JSON per symbol per weekend), index.json
-backtest/                   Research backtest (python), already done
-docs/                       Architecture, mechanism and oracle notes
-deployments/testnet.json    Contract IDs, token ID, admin public key (written by the keeper deploy)
+contracts/weekend-bell/     Rust Soroban contract (crate name weekend_bell), v3
+contracts/weekend-guard/    SEP-40 oracle router (Pyth on weekdays, Weekend Bell mark at weekends) + demo lender
+contracts/faucet/, mock-verifier/, pyth-sign/   test USDC faucet, synthetic-mode verifier, test signer
+keeper/                     TypeScript: deploy, open/settle markets, bots, rolling sandbox, scoreboard, demo
+web/                        Vite + React + TS app (Privy sign-in, quick demo wallet, Stellar Wallets Kit)
+fixtures/pyth/              Local only, gitignored: real signed Pyth messages, index.json
+backtest/                   Research backtest (python)
+docs/                       Architecture, mechanism, oracle, backtest, testnet log, this spec
+deployments/                testnet.json (v3 main), sandbox.json (rolling practice sandbox)
 ```
 - Secrets are never committed. The Pyth key is kept outside the repo, and code reads it from the env var `PYTH_API_KEY`.
-- Stellar identities are kept by the Stellar CLI (`wb-admin`, `wb-funder`, `wb-alice`, `wb-bob`).
+- Stellar identities are kept by the Stellar CLI (`wb-admin`, `wb-funder`, `wb-alice`, `wb-bob`, `wb-carol`, `wb-sbx-admin`); CI reads the sandbox ones from GitHub secrets.
 
 ## Pyth facts (verified 17 Dec 2026)
 - **Pyth Lazer verifier:**
@@ -42,6 +46,7 @@ deployments/testnet.json    Contract IDs, token ID, admin public key (written by
   03 0a00               publisherCount u16 = 10
   09 0000               marketSession u16: 0 = regular, 1 = preMarket, others = post/overnight/closed
   0c 00                 feedUpdateTimestamp: Option<u64> (1 flag byte, then u64 if the flag is 1)
+                        v3: when the price last changed; equal to the timestamp when fresh
   05 e803000000000000   confidence u64 = 1000
   ```
   - The parser must handle these 8 property ids in any order and reject unknown ids, returning `BadPayload`.
@@ -57,12 +62,12 @@ deployments/testnet.json    Contract IDs, token ID, admin public key (written by
 - LMSR maths is i128 fixed point at **1e18**, using log-sum-exp for stability. All rounding favours the pool: cost rounds up, proceeds round down.
 
 **Buckets**
-- 11 outcomes. `edges_bps: Vec<i32>` has 10 strictly increasing gap edges in basis points. The default is `[-600,-400,-250,-150,-50,50,150,250,400,600]`.
+- 2–16 outcomes (v3). `edges_bps: Vec<i32>` has 1–15 strictly increasing gap edges in basis points, each within ±10000. The v2 default is 11 ranges, `[-600,-400,-250,-150,-50,50,150,250,400,600]`; v3 markets default to 12 ranges with an extra 0 edge, so "higher / lower than Friday" are exact.
 - `gap_bps = (open_price - ref_price) * 10000 / ref_price`, computed as i128 and truncated toward negative infinity.
-- Bucket 0 is gap < e0. Bucket k is e_{k-1} ≤ gap < e_k. Bucket 10 is gap ≥ e9.
+- Bucket 0 is gap < e0. Bucket k is e_{k-1} ≤ gap < e_k. The last bucket is gap ≥ the last edge.
 
 **LMSR**
-- `prior_bps: Vec<u32>` has 11 entries summing to 10000, each at least 1.
+- `prior_bps: Vec<u32>` has one entry per bucket, summing to 10000, each at least 1.
 - q0_i = b·ln(p_i). Outstanding shares s_i ≥ 0, and q = q0 + s.
 - C(q) = b·ln Σ exp(q_i/b).
 - buy(Δ ≥ 0) costs C(q+Δ) − C(q). sell(Δ ≥ 0, with Δ_i ≤ the user's position) returns C(q) − C(q−Δ).
@@ -76,84 +81,32 @@ deployments/testnet.json    Contract IDs, token ID, admin public key (written by
 1. `Open`, from creation to `close_ts`: trading allowed.
 2. `Closed`, from `close_ts` until settlement: no trading.
 3. `Settled`: claims allowed.
-4. `Voided`, possible if not settled by `open_ts + VOID_AFTER` (72 h): refunds.
+4. `Voided`, possible if not settled by `max(open_ts, close_ts) + 72 h`: refunds at the odds frozen at void time (v2; see REVIEW_CONTRACT C1).
 
-**Types**
-```rust
-#[contracttype] pub enum Status { Open, Settled, Voided }   // "Closed" is derived from time
-#[contracttype] pub struct Market {
-  id: u32, symbol: Symbol, feed_id: u32, funder: Address,
-  ref_ts_us: u64, ref_price: i64, exponent: i32,
-  open_ts_us: u64, close_ts: u64 /* unix seconds, trading cutoff */,
-  b: i128, fee_bps: u32, edges_bps: Vec<i32>, prior_bps: Vec<u32>,
-  shares: Vec<i128> /* s_i outstanding */, collateral: i128, fees: i128, deposit: i128,
-  status: Status, open_price: i64 /* 0 until settled */, winning: u32 /* 99 until settled */,
-}
-#[contracttype] pub struct PriceData { price: i128, timestamp: u64 }   // SEP-40 shape
-#[contracttype] pub enum Asset { Stellar(Address), Other(Symbol) }    // SEP-40 shape
-```
+**Settlement (v3).** `settle` needs the exact 09:30:00.000 message (timestamp, channel 3, feed, session 0, `publisherCount ≥ min_publishers`) **and** a fresh `feedUpdateTimestamp` (at most 1 s old), else `StaleOpen`. If the open provably carries an old price, `settle_late(id, stale_open, fallback)` accepts only the message at exactly open + 300 s, which must pass every check and be fresh. See [ORACLE.md](ORACLE.md).
 
-**Functions**
-```rust
-__constructor(admin: Address, token: Address, pyth: Address)
-create_market(funder: Address, symbol: Symbol, feed_id: u32, ref_payload: Bytes, ref_ts_us: u64,
-              open_ts_us: u64, close_ts: u64, b: i128, fee_bps: u32,
-              edges_bps: Vec<i32>, prior_bps: Vec<u32>) -> u32
-    // funder.require_auth(); verifies ref_payload via Pyth (timestamp == ref_ts_us, channel 3, feed == feed_id, session regular)
-    // checks ref_ts_us < close_ts*1e6 <= open_ts_us; transfers deposit from funder
-buy(user: Address, market_id: u32, shares: Vec<i128>, max_cost: i128) -> i128      // returns total paid incl. fee
-sell(user: Address, market_id: u32, shares: Vec<i128>, min_return: i128) -> i128   // returns net received
-settle(market_id: u32, open_payload: Bytes) -> u32           // permissionless; needs ledger time >= close_ts;
-    // verifies timestamp == open_ts_us exactly, channel 3, feed, session 0 (regular); sets open_price, winning
-claim(user: Address, market_id: u32) -> i128                  // pays position[winning] * 1e7, zeroes the position
-void_market(market_id: u32)                                   // permissionless after open_ts_us/1e6 + 259200 if still Open
-refund(user: Address, market_id: u32) -> i128                 // Voided: returns the user's net paid (fees not refunded)
-withdraw_funder(market_id: u32) -> i128                       // after Settled: collateral - s_winning + fees; after Voided: remaining
-// read-only
-get_market(market_id: u32) -> Market
-market_count() -> u32
-odds(market_id: u32) -> Vec<i128>                             // 11 probabilities scaled 1e7, summing to about 1e7
-quote_buy(market_id: u32, shares: Vec<i128>) -> i128          // incl. fee
-quote_sell(market_id: u32, shares: Vec<i128>) -> i128         // net of fee
-position(market_id: u32, user: Address) -> Vec<i128>
-implied_open(market_id: u32) -> i128                          // expected opening price in 7 decimals: ref_price × (1 + Σ odds_i·mid_i)
-    // bucket mids in bps: tails use e0-100 and e9+100, others the midpoint of their edges
-// SEP-40 subset (the "weekend mark")
-decimals() -> u32                                             // 7
-lastprice(asset: Asset) -> Option<PriceData>                  // Asset::Other(symbol): implied_open of the newest Open market for that symbol
-```
+**Functions (v3 summary; signatures and rules in INTERFACE.md)**
+- Admin: `__constructor(admin, token, pyth)`, `set_feed(symbol, feed_id)`, `set_verifier(pyth)`, `map_asset(token, symbol)`.
+- Lifecycle: `create_market(funder, symbol, feed_id, ref_payload, ref_ts_us, open_ts_us, close_ts, b, fee_bps, edges_bps, prior_bps, replay, min_publishers)` (admin + funder auth), `buy`, `sell`, `settle`, `settle_late`, `claim`, `void_market`, `refund`, `withdraw_funder`.
+- Views: `get_market`, `market_count`, `odds`, `quote_buy`, `quote_sell`, `position`, `implied_open`, `mark_cost(id, bps)`.
+- SEP-40 (`sep-40-oracle` 1.4.0 surface): `base`, `assets`, `decimals` (7), `resolution`, `price`, `prices`, `lastprice` for `Asset::Other(symbol)` or a mapped `Asset::Stellar(token)`. Each symbol keeps a 32-point mark history written only by its live (non-replay, b ≥ 10 tokens) market: `implied_open` while trading, the verified open once settled.
 
-**Events:** publish on create, buy, sell, settle, claim and void. Topics are `("wb", "<name>", market_id)` and the data is the relevant amounts.
+**Events:** `("wb", <name>, market_id)` for create, buy, sell, settle (with `late`, `settle_ts_us`), claim, void, refund, withdraw; admin events `feed`, `verifier`, `asset`.
 
-**Errors** (`#[contracterror]`, u32):
-1 NotFound, 2 TradingClosed, 3 Slippage, 4 BadPayload, 5 WrongTimestamp, 6 WrongFeed, 7 WrongSession, 8 WrongChannel, 9 NotSettled, 10 AlreadySettled, 11 TooEarly, 12 NothingToClaim, 13 BadParams, 14 InsufficientPosition, 15 Insolvent, 16 NotVoided.
+**Errors** (u32): 1 NotFound … 16 NotVoided as before, then 17 UnknownSymbol, 18 TooFewPublishers, 19 StaleOpen, 20 NotStale, 21 StaleFallback, 22 Unreachable.
 
 **Tests**
-- **Unit tests** use real fixture payloads. The Pyth verifier is mocked in unit tests by a test contract that strips the signature and returns the inner payload. Integration on testnet uses the real verifier.
+- **Unit tests** run on synthetic signed payloads in Pyth's exact format (`contracts/pyth-sign`) on a fresh clone, and additionally on the private real archive when it exists locally. The verifier in unit tests is a mock contract doing the same secp256k1 recovery as Pyth's. Integration on testnet uses the real verifier.
 - **Settlement cases:** genuine open settles. Pre-market is rejected with WrongSession. Wrong timestamp, wrong feed, and a reference used as the open are all rejected.
 - **Properties:** solvency holds under random trade sequences. Buying then selling never makes a profit. The maths stays within 1e-9 relative of an f64 reference. Odds sum to 1.
-- **Budget:** measure cpu instructions for buy and settle and keep each under 50M.
+- **Budget:** measure CPU instructions for every call on the optimized Wasm (v3: buy about 5.3M, settle 3.2M, settle_late 5.6M, mark_cost 17.5M; limit 100M).
+- **Count (v3):** 58 `weekend_bell` tests; CI runs them with the guard (31), lender (4), faucet (5) and mock verifier (3).
 
 ## Keeper (TypeScript)
-Commands, run from `keeper/` with `npm run <cmd>`:
-- `deploy`: makes or funds identities with friendbot, creates the test USDC asset and SAC (issuer = wb-admin), deploys the contract with `pyth` set to the testnet verifier, and writes `deployments/testnet.json`.
-- `faucet <G...>`: sends 1,000 test USDC to an address, adding a trustline when it is a CLI identity.
-- `open-weekend --symbols TSLA,QQQ,VOO [--ref-ts <µs>] [--open-ts <µs>]`: fetches the reference message (needs `PYTH_API_KEY`) or uses a fixture. Defaults to close Sunday 18:00 ET, b = 100 USDC, fee 100 bps, default edges, and a prior fitted from fixture gaps (normal distribution, 1% floor).
-- `settle <market_id>`: fetches the open message at `open_ts_us` and calls settle.
-- `replay <fixture-name>`: demo mode. Creates a market with the fixture's reference, `close_ts` = now + N minutes and `open_ts` = the fixture's open. Opening times in the past are allowed: `settle` needs `ledger time >= close_ts`, and the payload timestamp must equal `open_ts_us`. The market is then settled with the archived signed open after close. This lets a judge run the full lifecycle in minutes with real Pyth signatures.
-- `bots`: a few test accounts place randomized trades, so the demo market has some activity.
+Commands are listed in [`keeper/README.md`](../keeper/README.md). Since the spec: `settle` handles stale opens with `settle_late`; `bots --strategy weekend` runs the labelled Sunday-perp-signal crowd; `sandbox:deploy` / `sandbox:cycle` run the rolling practice sandbox from GitHub Actions every 30 minutes; `scoreboard` writes derived accuracy numbers for the web app.
 
 ## Web app
-- Vite + React + TypeScript, using `@stellar/stellar-sdk` and `@stellar/freighter-api`.
-- It reads `deployments/testnet.json`, copied into `web/public` at build time.
-- **Pages:**
-  1. **Markets:** a card per market with symbol, reference price, countdown to close and to open, status, and the implied open as the "weekend mark".
-  2. **Market detail:**
-     - odds ladder over the 11 buckets, with gap and price ranges shown in dollars
-     - **draw-your-prediction**: drag 11 bars or a curve. The trade vector is Δ_i = max(0, b·ln(p_i/m_i)), scaled to the budget, then quoted with `quote_buy` and confirmed.
-     - quick buttons "Up"/"Down" for bucket groups
-     - your position, and potential payout per outcome
-     - after settlement: the winning bucket, the verified open price with a link to the settle tx on stellar.expert, and a claim button
-  3. **About / How it works:** plain-English explanation, the backtest summary and the oracle check.
-- Wallet: Freighter on testnet. There is also a "get test USDC" button, which needs the trustline.
+- Vite + React + TypeScript on `@stellar/stellar-sdk`, hosted on GitHub Pages; reads `web/public/deployments*.json`.
+- **Pages:** Markets (practice / live toggle), Market detail (pick a price range or presets, or draw the odds; plain-language ticket; position; weekend-mark panel; settlement and claim), Scoreboard, How it works.
+- **Wallets:** Google or email via Privy, a quick demo wallet (throwaway key in the browser), or a Stellar wallet extension through Stellar Wallets Kit (Varial, formerly Freighter, xBull, Lobstr, Albedo, Rabet, Hana). One-click setup: friendbot, trustline, faucet drip.
 - Style: clean, dark, financial. No generic templates.

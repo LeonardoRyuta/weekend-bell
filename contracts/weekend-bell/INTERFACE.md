@@ -2,7 +2,7 @@
 
 - **Crate:** `weekend_bell`, soroban-sdk 30.0.0.
 - **Wasm:** `contracts/weekend-bell/dist/weekend_bell.wasm`. Its sha256 is in `dist/weekend_bell.wasm.sha256`.
-- **Scope:** this follows SPEC.md, plus the fixes from the security review (`docs/REVIEW_CONTRACT.md`). See **v3 changes**, **v2 changes** and **Deviations**.
+- **Scope:** this follows the spec ([`docs/SPEC.md`](../../docs/SPEC.md)), plus the fixes from the security review (`docs/REVIEW_CONTRACT.md`). See **v3 changes**, **v2 changes** and **Deviations**.
 - **Testnet v3:** `CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D` (wasm hash `ae3cc74c…c925`). v2 (`CB63FPWJ…CAGT`) stays deployed for its existing markets; see `deployments/testnet.json` → `previous`.
 
 ## Keeper checklist (v3; v2 rules still apply)
@@ -59,7 +59,7 @@ feed_of(symbol: Symbol) -> Option<u32>
 odds(market_id: u32) -> Vec<i128>
 quote_buy(market_id: u32, shares: Vec<i128>) -> Result<i128, Error>    // incl. fee
 quote_sell(market_id: u32, shares: Vec<i128>) -> Result<i128, Error>   // net of fee
-position(market_id: u32, user: Address) -> Vec<i128>                  // 11 zeros if none; NotFound if no market
+position(market_id: u32, user: Address) -> Vec<i128>                  // one zero per bucket if none; NotFound if no market
 implied_open(market_id: u32) -> i128
 mark_cost(market_id: u32, target_bps: i32) -> Result<MarkCost, Error>   // v3
 // SEP-40 (sep-40-oracle 1.4.0 surface), v3
@@ -251,7 +251,7 @@ enum Asset { Stellar(Address), Other(Symbol) }
   - `create_market` gains `replay: bool, min_publishers: Option<u32>` at the end.
   - New functions: `set_feed`, `set_verifier`, `verifier`, `feed_of`.
 
-## Deviations from SPEC.md
+## Deviations from the original spec (docs/SPEC.md)
 1. **Replay markets:** `replay = true` allows an open in the past and skips `close_ts·1e6 <= open_ts_us`. Non-replay markets enforce the SPEC rule.
 2. **Void deadline** is `max(open_ts, close_ts) + 72h`. Otherwise a replay market could be voided as soon as it was created.
 3. **Claim pays `position[winning]` base units**, because shares are already in base units.
