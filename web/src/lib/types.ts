@@ -54,12 +54,48 @@ export interface Deployments {
   /** "synthetic" for keeper demo/sandbox deployments whose verifier is a mock, not Pyth. */
   oracle?: string;
   oracleNote?: string;
+  /** Rolling practice sandbox: the keeper settles and opens rounds on a schedule. */
+  rolling?: boolean;
+  schedule?: RollingSchedule;
+  /** Addresses of our own labelled test bots that trade on this deployment. */
+  bots?: BotInfo[];
+  /** Weekend-guard consumer contract, if deployed. */
+  weekendGuard?: string | { contractId?: string };
+  version?: string;
+  previous?: { contractId?: string; version?: string };
+}
+
+export interface RollingSchedule {
+  /** GitHub Actions cron, e.g. "2,32 * * * *" (UTC). */
+  cron?: string;
+  cycleSecs?: number;
+  closeBeforeOpenSecs?: number;
+  minTradingSecs?: number;
+  note?: string;
+}
+
+export interface BotInfo {
+  address: string;
+  label?: string;
+  strategy?: string;
 }
 
 export interface TxResult {
   hash: string;
   /** Decoded return value, when the call returns one. */
   value?: bigint | number;
+}
+
+/** A buy or sell read from the contract's events. */
+export interface TradeEvent {
+  kind: 'buy' | 'sell';
+  user: string;
+  shares: bigint[];
+  /** Paid in (buy, fee included) or paid out (sell, after fee), token base units. */
+  amount: bigint;
+  /** Ledger close time, ms. */
+  at: number;
+  txHash: string;
 }
 
 export interface MarketSnapshot {
@@ -103,6 +139,8 @@ export interface WeekendBellClient {
   oracle(symbol: string): Promise<OracleView>;
   /** Prices (probabilities, sum ~1) frozen when the market was voided; null if not voided or unknown. */
   voidPrices(id: number): Promise<number[] | null>;
+  /** Recent buys and sells, newest first (testnet: from contract events). */
+  recentTrades?(id: number, limit?: number): Promise<TradeEvent[]>;
   /** Hash of the settle transaction, if it can be found. */
   settleTxHash(id: number): Promise<string | null>;
 

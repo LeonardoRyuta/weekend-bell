@@ -39,6 +39,14 @@ describe('ticket text', () => {
     expect(t.headline).toBe('If SYNTH opened below $94.00 on Monday 28 Dec, 09:30 ET you receive $5.00.');
   });
 
+  it('practice rounds name the settle time in the viewer zone, never a replay', () => {
+    const t = formatTicket({ symbol: 'SYNTH_A', ranges, payouts: pay([0], 5), cost: 1, chance: 0.1, openDate: open, oracle: 'synthetic', practice: true, timeZone: 'UTC' });
+    expect(t.headline).toBe('If SYNTH_A settles below $94.00 at 14:30 (your time) you receive $5.00.');
+    expect(t.settlement).toMatch(/^Practice round: settles at 14:30 \(your time\)/);
+    expect(t.settlement).toContain('not Pyth');
+    expect(t.headline).not.toMatch(/replay|opened/i);
+  });
+
   it('empty trade asks for a pick', () => {
     const t = formatTicket({ symbol: 'SYNTH', ranges, payouts: pay([], 0), cost: 0, chance: 0, openDate: open, oracle: 'mock' });
     expect(t.headline).toMatch(/^Pick at least one range/);

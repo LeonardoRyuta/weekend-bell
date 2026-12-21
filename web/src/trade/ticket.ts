@@ -2,6 +2,7 @@
 // Pure string formatting; tested in ticket.test.ts.
 
 import { nyDate, usd, type BucketRange } from '../lib/format';
+import { localTime } from '../lib/rolling';
 
 export type OracleKindText = 'pyth' | 'synthetic' | 'mock';
 
@@ -18,6 +19,10 @@ export interface TicketInput {
   oracle: OracleKindText;
   /** Replays: the open already happened, so the headline uses the past tense. */
   past?: boolean;
+  /** Rolling practice round: settles at a time of day, shown in the viewer's own zone. */
+  practice?: boolean;
+  /** Time zone for practice times (tests); defaults to the viewer's. */
+  timeZone?: string;
 }
 
 export interface Ticket {
@@ -86,14 +91,15 @@ export function formatTicket(t: TicketInput): Ticket {
   const max = Math.max(0, ...paying.map((p) => p.x));
   const min = Math.min(...paying.map((p) => p.x));
   const equal = paying.length > 0 && max - min < 0.005;
-  const when = openWhen(t.openDate);
-  const opens = t.past ? 'opened' : 'opens';
+  const when = t.practice ? `${localTime(t.openDate.getTime(), t.timeZone)} (your time)` : openWhen(t.openDate);
+  const opens = t.practice ? (t.past ? 'settled' : 'settles') : t.past ? 'opened' : 'opens';
+  const on = t.practice ? 'at' : 'on';
   const headline =
     paying.length === 0
       ? 'Pick at least one range to see what you would receive.'
       : equal
-        ? `If ${t.symbol} ${opens} ${where} on ${when} you receive ${usd(max)}.`
-        : `If ${t.symbol} ${opens} ${where} on ${when} you receive between ${usd(min)} and ${usd(max)}, depending on the range.`;
+        ? `If ${t.symbol} ${opens} ${where} ${on} ${when} you receive ${usd(max)}.`
+        : `If ${t.symbol} ${opens} ${where} ${on} ${when} you receive between ${usd(min)} and ${usd(max)}, depending on the range.`;
   // Max loss: what you pay minus the least you can get back in any outcome.
   const floor = paying.length === t.payouts.length ? min : 0;
   const loss = Math.max(0, t.cost - floor);
@@ -110,6 +116,8 @@ export function formatTicket(t: TicketInput): Ticket {
     impliedP: implied,
     perDollar: max > 0 ? `You pay ${cents} for each $1 you can win.` : '',
     chance: `The market gave this ${(t.chance * 100).toFixed(1)}% before your trade.`,
-    settlement: settlementNote(t.oracle),
+    settlement: t.practice
+      ? `Practice round: settles at ${localTime(t.openDate.getTime(), t.timeZone)} (your time) on a synthetic price signed by a test key and checked by a mock verifier, not Pyth. Come back after that and claim.`
+      : settlementNote(t.oracle),
   };
 }

@@ -24,7 +24,7 @@ function isDeployments(x: unknown): x is Deployments {
   return !!d && typeof d.contractId === 'string' && d.contractId.startsWith('C') && typeof d.rpcUrl === 'string' && !!d.token?.contractId;
 }
 
-async function loadDeployments(file: string): Promise<Deployments | null> {
+export async function loadDeployments(file: string): Promise<Deployments | null> {
   try {
     const res = await fetch(`${import.meta.env.BASE_URL}${file}`, { cache: 'no-store' });
     // Dev servers answer unknown paths with index.html, so insist on JSON.

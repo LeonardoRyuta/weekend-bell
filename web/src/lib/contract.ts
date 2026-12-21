@@ -29,11 +29,14 @@ import {
   type MarketSnapshot,
   type OracleView,
   type Status,
+  type TradeEvent,
   type TxResult,
   type WeekendBellClient,
 } from './types';
 
 const ODDS_SCALE = 1e7;
+/** Rolling sandbox: how many of the newest markets the list reads (6 hours of 3 symbols). */
+export const ROLLING_WINDOW = 36;
 
 const u32 = (n: number) => nativeToScVal(n, { type: 'u32' });
 const i128 = (n: bigint) => nativeToScVal(n, { type: 'i128' });
@@ -182,7 +185,9 @@ export class StellarClient implements WeekendBellClient {
 
   async listMarkets(): Promise<MarketSnapshot[]> {
     const count = Number(await this.read(this.contract, 'market_count'));
-    const ids = Array.from({ length: count }, (_, i) => i);
+    // A rolling sandbox adds a round per symbol every 30 minutes: read only the newest ones.
+    const from = this.deployments.rolling ? Math.max(0, count - ROLLING_WINDOW) : 0;
+    const ids = Array.from({ length: count - from }, (_, i) => from + i);
     const res = await Promise.all(ids.map((id) => this.snapshot(id).catch(() => null)));
     return res.filter((x): x is MarketSnapshot => x !== null).sort((a, b) => b.market.id - a.market.id);
   }
@@ -310,6 +315,46 @@ export class StellarClient implements WeekendBellClient {
       return res.events[0]?.txHash ?? null;
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * Recent buys and sells from the contract's events (RPC keeps about 7 days). Scans forward from
+   * the market's creation and keeps the newest `limit`. Empty when events cannot be read.
+   */
+  async recentTrades(id: number, limit = 12): Promise<TradeEvent[]> {
+    try {
+      const [latest, raw] = await Promise.all([this.server.getLatestLedger(), this.read<Record<string, unknown>>(this.contract, 'get_market', u32(id))]);
+      const since = raw.created_at !== undefined ? Number(big(raw.created_at)) : Date.now() / 1000 - 7 * 86400;
+      const back = Math.min(115_000, Math.ceil(Math.max(0, Date.now() / 1000 - since) / 5) + 120);
+      const startLedger = Math.max(1, latest.sequence - back);
+      const topic = (s: string) => xdr.ScVal.scvSymbol(s).toXDR('base64');
+      const idt = u32(id).toXDR('base64');
+      const filters: rpc.Api.EventFilter[] = [
+        { type: 'contract', contractIds: [this.contractId], topics: [[topic('wb'), topic('buy'), idt]] },
+        { type: 'contract', contractIds: [this.contractId], topics: [[topic('wb'), topic('sell'), idt]] },
+      ];
+      const out: TradeEvent[] = [];
+      let res = await this.server.getEvents({ startLedger, filters, limit: 100 });
+      for (let page = 0; page < 30; page++) {
+        for (const e of res.events) {
+          const kind = String(scValToNative(e.topic[1])) === 'sell' ? 'sell' : 'buy';
+          const v = scValToNative(e.value) as { user?: unknown; shares?: unknown[]; total?: unknown; net?: unknown };
+          out.push({
+            kind,
+            user: String(v.user ?? ''),
+            shares: (v.shares ?? []).map(big),
+            amount: big((kind === 'buy' ? v.total : v.net) ?? 0),
+            at: Date.parse(e.ledgerClosedAt) || 0,
+            txHash: e.txHash,
+          });
+        }
+        if (!res.cursor || res.events.length === 0) break;
+        res = await this.server.getEvents({ cursor: res.cursor, filters, limit: 100 });
+      }
+      return out.sort((a, b) => b.at - a.at).slice(0, limit);
+    } catch {
+      return [];
     }
   }
 
