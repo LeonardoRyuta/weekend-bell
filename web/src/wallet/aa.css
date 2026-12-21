@@ -49,3 +49,25 @@
   text-decoration: underline;
   cursor: pointer;
 }
+.wallet-pop[hidden] {
+  display: none;
+}
+.wallet-actions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.wallet-actions .btn {
+  width: 100%;
+  min-height: 32px;
+}
+.onboard-done {
+  margin: 0 0 8px;
+}
+.onboard-steps.is-done {
+  margin-top: 16px;
+  opacity: 0.8;
+  font-size: 13px;
+}

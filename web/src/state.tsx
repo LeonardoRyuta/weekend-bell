@@ -144,11 +144,10 @@ export function AppProvider({
       if (client.mode !== 'testnet') return;
       const deps = clientDeps(client);
       setOnboarding(null);
-      const final = await runOnboarding(addr, deps, (s) => setOnboarding(s));
+      await runOnboarding(addr, deps, (s) => setOnboarding(s));
       setBalance(await client.balance(addr).catch(() => null));
       bump();
-      // Close the dialog by itself shortly after a clean finish.
-      if (final.done) setTimeout(() => setOnboarding((s) => (s === final ? null : s)), 2500);
+      // A clean finish shows the success screen (with a link to an open round); the user closes it.
     },
     [client, bump],
   );
