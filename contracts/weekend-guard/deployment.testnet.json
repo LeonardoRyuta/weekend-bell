@@ -10,7 +10,7 @@
     "deployTx": "3f95500281ca1b3b0a1666e5dfb2877332ad032affde8bc727527a8ce7b82a1b",
     "verifier": "CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52",
     "markOracle": "CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D",
-    "markOracleNote": "Weekend Bell v2 (lastprice(Asset::Other(symbol))); switch with set_mark_oracle once v3 is deployed",
+    "markOracleNote": "Weekend Bell v3: marks read by token address (lastprice(Asset::Stellar(token)) after map_asset); set_mark_oracle tx 5de98e1041371b4bc5772069127aa5acd552cec60fab805810cba0c9f0ba6500",
     "config": "default_config()"
   },
   "stockIssuer": "GBP6PEVCLJNYFILQYELNXPSFC3PQJBWYIHXOGZL23YQCZKW4OU7AQNMW",
