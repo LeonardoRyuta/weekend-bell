@@ -16,14 +16,14 @@ Deadline: Tue 29 Dec 2026, 20:00 UTC. Fill the TODO links before submitting.
 
 ## Links
 
-- **Repo:** TODO `<public GitHub URL>`
+- **Repo:** https://github.com/LeonardoRyuta/weekend-bell
 - **Demo video:** TODO `<YouTube / Loom URL>`
 - **Contract (testnet):** [`CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT`](https://stellar.expert/explorer/testnet/contract/CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT)
 - **Settle tx with the real Pyth-signed open:** [`3ce19d67…94ab4c`](https://stellar.expert/explorer/testnet/tx/3ce19d67adda8a5c0093fd7c6e64ee5379602033e7ab80421f2d631d3894ab4c)
 - **Oracle proof tx:** [`8018b904…1421e`](https://stellar.expert/explorer/testnet/tx/8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e)
 - **Browser sandbox (synthetic oracle, `SYNTH_A/B/C`, trading until about 15 Jan 2027 23:13 UTC):** contract [`CD25AXV332BTH76O6CRBCST5TJNMB74F2S7WGAQPUCOHBO7BVYZMXU5B`](https://stellar.expert/explorer/testnet/contract/CD25AXV332BTH76O6CRBCST5TJNMB74F2S7WGAQPUCOHBO7BVYZMXU5B), mock verifier [`CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4`](https://stellar.expert/explorer/testnet/contract/CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4). Open the web app with `?deployment=sandbox`. Hosted URL: TODO
 - **Faucet:** [`CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM`](https://stellar.expert/explorer/testnet/contract/CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM)
-- **Live weekend 18–21 Dec settle txs:** TODO
+- **Live weekend 18–21 Dec (markets #2 TSLA, #3 QQQ, #4 VOO), settle txs:** TSLA `bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8`, QQQ `9425fe45e3cc8680d93b2182ac148ec89fc68c92d55b8e8e1175ecd1166cf23d`, VOO `adbfa757ce0cda84d7640842fbe93cfeecad84df43fd0df5d687420c66e8730f` (full table in `docs/TESTNET_LOG.md`)
 
 ## Description
 

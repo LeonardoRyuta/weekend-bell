@@ -184,7 +184,7 @@ There are two ways to try it. Option 1 runs the whole lifecycle, settlement incl
 ### Option 1: one-command demo (about 3 minutes, no wallet, no Stellar CLI)
 
 ```bash
-git clone <REPO_URL> weekend-bell   # TODO: public repo URL
+git clone https://github.com/LeonardoRyuta/weekend-bell.git weekend-bell
 cd weekend-bell
 npm install
 npm run demo                              # synthetic oracle (default, no key)
