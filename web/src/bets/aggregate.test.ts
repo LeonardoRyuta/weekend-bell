@@ -50,14 +50,14 @@ describe('bet sentences', () => {
   it('open: what you picked, what you paid, what you get', () => {
     const b = toBet({ deployment: 'sandbox', mode: 'practice', snap: snapOf({ symbol: 'SYNTH_A' }), position: pos(5, 18.11), paid: 10 }, NOW)!;
     expect(b.name).toBe('Practice stock A');
-    expect(betSentence(b, when)).toBe('You picked between $99.50 and $100.50 and paid $10.00. If it settles there you get $18.11. Trading closes at 21:30.');
+    expect(betSentence(b, when)).toBe('You picked $99.50 to $100.50 and paid $10.00. If it settles there you get $18.11. Trading closes at 21:30.');
   });
 
   it('won and lost read plainly; lost is honest about the money', () => {
     const won = toBet({ deployment: 'main', mode: 'live', snap: snapOf({ status: 'Settled', winning: 5, open_price: 10_010_000n }), position: pos(5, 18.11) }, NOW)!;
     expect(betSentence(won, when)).toBe('It opened at $100.10, inside your range. $18.11 is yours to collect.');
     const lost = toBet({ deployment: 'main', mode: 'live', snap: snapOf({ status: 'Settled', winning: 9, open_price: 10_434_000n }), position: pos(5, 18.11), paid: 10 }, NOW)!;
-    expect(betSentence(lost, when)).toBe('It opened at $104.34, outside your range (between $99.50 and $100.50). The $10.00 you paid is gone.');
+    expect(betSentence(lost, when)).toBe('It opened at $104.34, outside your range ($99.50 to $100.50). The $10.00 you paid is gone.');
   });
 });
 

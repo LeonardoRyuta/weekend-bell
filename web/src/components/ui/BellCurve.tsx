@@ -99,14 +99,18 @@ export function BellCurve({
   const yAt = (x: number) => h - heightAt(x, pts) * (h - top);
 
   // Ghost of the silhouette before your buy: shown 1.2 s, then fades (or just goes).
+  // The timer outlives the prop: callers often clear ghostOdds themselves after 1.2 s, and that
+  // must not cancel the removal.
   const [ghost, setGhost] = useState<string | null>(null);
+  const ghostTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!ghostOdds || ghostOdds.length !== n || variant !== 'full') return;
     setGhost(smoothLine(knots(ghostOdds, spans), w, h, top));
-    const t = window.setTimeout(() => setGhost(null), reduce ? 1200 : 1500);
-    return () => window.clearTimeout(t);
+    window.clearTimeout(ghostTimer.current);
+    ghostTimer.current = window.setTimeout(() => setGhost(null), reduce ? 1200 : 1500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ghostOdds]);
+  useEffect(() => () => window.clearTimeout(ghostTimer.current), []);
 
   // Ring once when `ring` changes (not on first render).
   const [ringing, setRinging] = useState(false);

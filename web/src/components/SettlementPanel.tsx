@@ -6,7 +6,7 @@ import type { MarketSnapshot, Phase } from '../lib/types';
 import { localTime } from '../lib/rolling';
 import { copyFor, displayName, marketMode } from '../copy';
 import { roundTimes, type Schedule } from '../trade/schedule';
-import { describeBuckets } from '../trade/ticket';
+import { describeBuckets, whereNoun } from '../trade/ticket';
 import { rangeWords } from '../trade/RangePicker';
 import { useCollect } from '../bets/useCollect';
 import { useBets } from '../bets/BetsProvider';
@@ -112,7 +112,7 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
         </h2>
         {bet && (
           <p>
-            You picked {bet.where}. If it {c.verb} there you get <span className="fig won">{usd(bet.payMax)}</span>.
+            You picked {whereNoun(bet.where)}. If it {c.verb} there you get <span className="fig won">{usd(bet.payMax)}</span>.
           </p>
         )}
         {pyth ? (
@@ -154,7 +154,7 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
   else if (heldAny && bet)
     headline = (
       <>
-        Your {paid ? `${usd(paid)} ` : ''}bet on {bet.where} didn&rsquo;t land. It {c.verbPast} at {usd(open)}.
+        Your {paid ? `${usd(paid)} ` : ''}bet on {whereNoun(bet.where)} didn&rsquo;t land. It {c.verbPast} at {usd(open)}.
       </>
     );
   else

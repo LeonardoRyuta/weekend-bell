@@ -3,7 +3,7 @@
 
 import { bucketRanges, openUsd, phaseOf, toUsdc, usd } from '../lib/format';
 import type { Market, MarketSnapshot } from '../lib/types';
-import { describeBuckets } from '../trade/ticket';
+import { describeBuckets, whereNoun } from '../trade/ticket';
 import { copyFor, displayName, type CopyMode } from '../copy';
 
 export type BetState = 'open' | 'waiting' | 'won' | 'lost' | 'refund';
@@ -102,7 +102,7 @@ const money = (x: number) => usd(x, x >= 1000 ? 0 : 2);
 /** "You picked between $99.50 and $100.50 and paid $10.00." */
 export function pickedLine(b: Bet): string {
   const paid = b.paid !== null && b.paid > 0.004 ? ` and paid ${money(b.paid)}` : '';
-  return `You picked ${b.where}${paid}.`;
+  return `You picked ${whereNoun(b.where)}${paid}.`;
 }
 
 /** The plain summary sentence for one bet, by state. */
@@ -117,7 +117,7 @@ export function betSentence(b: Bet, when: (ms: number) => string): string {
     case 'won':
       return `It ${c.verbPast} at ${money(b.settledAt ?? 0)}, inside your range. ${money(b.collect)} is yours to collect.`;
     case 'lost':
-      return `It ${c.verbPast} at ${money(b.settledAt ?? 0)}, outside your range (${b.where}).${b.paid && b.paid > 0.004 ? ` The ${money(b.paid)} you paid is gone.` : ''}`;
+      return `It ${c.verbPast} at ${money(b.settledAt ?? 0)}, outside your range (${whereNoun(b.where)}).${b.paid && b.paid > 0.004 ? ` The ${money(b.paid)} you paid is gone.` : ''}`;
     case 'refund':
       return `This ${c.noun} was called off because no valid price arrived. You get ${money(b.collect)} back.`;
   }

@@ -69,6 +69,17 @@ export function describeRun(ranges: BucketRange[], run: number[]): string {
   return `between ${usd(lo)} and ${usd(hi)}`;
 }
 
+/**
+ * The same range as a noun, for "You hold ___" / "$10 on ___": "$589.85 or higher",
+ * "$99.50 to $100.50", "below $94.00". Works on stored ledger strings too.
+ */
+export function whereNoun(where: string): string {
+  return where
+    .replace(/\bat (\$[\d,.]+) or higher/g, '$1 or higher')
+    .replace(/\bbetween (\$[\d,.]+) and (\$[\d,.]+)/g, '$1 to $2')
+    .replace(/^at any price$/, 'every range');
+}
+
 export function describeBuckets(ranges: BucketRange[], buckets: number[]): string {
   return runs(buckets)
     .map((r) => describeRun(ranges, r))

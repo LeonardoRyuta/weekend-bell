@@ -5,7 +5,7 @@ import { bucketRanges, toUsdc, usd } from '../lib/format';
 import type { MarketSnapshot, Phase } from '../lib/types';
 import type { Copy } from '../copy';
 import { displayName } from '../copy';
-import { describeBuckets } from '../trade/ticket';
+import { describeBuckets, whereNoun } from '../trade/ticket';
 import { rangeWords } from '../trade/RangePicker';
 import { useTx } from '../status/TxStatus';
 import { recordTrade } from '../bets/ledger';
@@ -57,7 +57,7 @@ export function PositionPanel({ snap, position, phase, copy }: { snap: MarketSna
     <section className="position" aria-labelledby="pos-h">
       <h2 id="pos-h">Your bet here</h2>
       <p>
-        You hold {where}. If it {copy.verb} there you get{' '}
+        You hold {whereNoun(where)}. If it {copy.verb} there you get{' '}
         <span className="fig won">{same ? usd(pays[0]) : `${usd(Math.min(...pays))} to ${usd(Math.max(...pays))}`}</span>
         {same ? '' : ', depending on the range'}.
       </p>

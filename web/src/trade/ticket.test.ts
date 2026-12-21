@@ -81,3 +81,12 @@ describe('buy button', () => {
     expect(buyButton({ ...base, justBought: true }).disabled).toBe(true);
   });
 });
+
+describe('whereNoun', () => {
+  it('turns the ticket phrase into a noun', async () => {
+    const { whereNoun } = await import('./ticket');
+    expect(whereNoun('at $589.85 or higher')).toBe('$589.85 or higher');
+    expect(whereNoun('between $99.50 and $100.50 or below $94.00')).toBe('$99.50 to $100.50 or below $94.00');
+    expect(whereNoun('at any price')).toBe('every range');
+  });
+});
