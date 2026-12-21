@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { countdown, nyStamp, phaseOf } from '../lib/format';
 import { weekendWindow } from '../lib/nytime';
 import { oracleKind } from '../lib/oracle';
+import { isRolling, localTime, nextRun } from '../lib/rolling';
 import { useApp } from '../state';
 import type { MarketSnapshot } from '../lib/types';
 
@@ -58,9 +59,17 @@ export function WeekendClock({ now, markets: given }: { now: number; markets?: M
   if (practice) {
     title = 'Practice the Monday open.';
     sub = 'Fake prices, real contract.';
+    const rolling = isRolling(client.deployments);
+    const soonest = (markets ?? []).filter((m) => phaseOf(m.market, now) === 'Trading').sort((a, b) => Number(a.market.close_ts - b.market.close_ts))[0];
     if (count > 0 && nextClose) {
       n = countdown(nextClose - now);
-      label = `left to trade · ${plural(count, 'practice market', 'practice markets')} open, then the round settles`;
+      label = rolling && soonest
+        ? `left to trade · ${plural(count, 'practice round', 'practice rounds')} open, settles at ${localTime(Number(soonest.market.open_ts_us / 1000n))} (your time)`
+        : `left to trade · ${plural(count, 'practice market', 'practice markets')} open, then the round settles`;
+    } else if (rolling && markets) {
+      const next = nextRun(now, client.deployments?.schedule);
+      n = countdown(next - now);
+      label = `until the next practice round opens at ${localTime(next)} (your time)`;
     } else {
       n = markets ? '—' : '…';
       label = markets ? 'No practice round is trading right now. A new one opens every 30 minutes' : 'Reading markets';

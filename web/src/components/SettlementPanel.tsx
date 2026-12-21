@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../state';
 import { PythCredit } from './PythCredit';
 import { OFFICIAL_PYTH_VERIFIER, SYNTHETIC_ORACLE_LABEL, oracleKind } from '../lib/oracle';
-import { bucketRanges, contractUrl, num, nyStamp, openDate, openUsd, refUsd, signedPct, toUsdc, txUrl, usd } from '../lib/format';
+import { bucketRanges, contractUrl, countdown, num, nyStamp, openDate, openUsd, refUsd, signedPct, toUsdc, txUrl, usd } from '../lib/format';
 import type { MarketSnapshot, Phase } from '../lib/types';
+import { isRolling, localTime, nextRun, settleTimes } from '../lib/rolling';
+import { useNow } from '../state';
 
 
 function VoidedPanel({ snap, position, busy, onRefund }: { snap: MarketSnapshot; position: bigint[] | null; busy: boolean; onRefund: () => void }) {
@@ -72,6 +74,11 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
   const bellPassed = openDate(m).getTime() <= Date.now();
   const verifier = client.deployments?.pythVerifier ?? OFFICIAL_PYTH_VERIFIER;
   const synthetic = oracleKind(client) === 'synthetic';
+  const rolling = isRolling(client.deployments);
+  const schedule = client.deployments?.schedule;
+  const now = useNow(1000);
+  const times = settleTimes(m, schedule);
+  const nextRound = nextRun(now, schedule);
 
   useEffect(() => {
     if (phase === 'Settled') void client.settleTxHash(m.id).then(setSettleHash);
@@ -87,6 +94,34 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
       setBusy(false);
     }
   };
+
+  if (phase === 'Closed' && rolling) {
+    const fixed = times.priceAt <= now;
+    return (
+      <section className="panel settle" aria-labelledby="settle-h">
+        <h2 id="settle-h">
+          {fixed ? 'Settling at the next keeper run.' : `Trading is closed. Practice round settles at ${localTime(times.priceAt)} (your time).`}
+        </h2>
+        <ol className="settle-steps" aria-label="Where this practice round is">
+          <li className="is-done">Buy (trading closed)</li>
+          <li className={fixed ? 'is-done' : 'is-now'}>Wait: price fixed at {localTime(times.priceAt)}</li>
+          <li className={fixed ? 'is-now' : ''}>Claim after it settles</li>
+        </ol>
+        <p>
+          <strong className="synthetic-oracle">{SYNTHETIC_ORACLE_LABEL}.</strong> A test key signs the price for{' '}
+          {localTime(times.priceAt)} and the sandbox keeper submits it at its next run,{' '}
+          {times.settleRun > now ? (
+            <>
+              expected at <strong>{localTime(times.settleRun)}</strong> (in {countdown(times.settleRun - now)})
+            </>
+          ) : (
+            'due now'
+          )}
+          . GitHub Actions can start a run a few minutes late. Then come back here and press Claim if your range won.
+        </p>
+      </section>
+    );
+  }
 
   if (phase === 'Closed') {
     return (
@@ -148,10 +183,10 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
   return (
     <section className="panel settle settled" aria-labelledby="settle-h">
       <div className="settle-open">
-        <span className="muted small">{synthetic ? 'Opened at (synthetic)' : 'Opened at'}</span>
+        <span className="muted small">{rolling ? 'Settled at (synthetic)' : synthetic ? 'Opened at (synthetic)' : 'Opened at'}</span>
         <span className="display settle-price">{usd(open)}</span>
         <span className={gap >= 0 ? 'up' : 'down'}>
-          {signedPct(gap)} from Friday&rsquo;s {usd(ref)}
+          {signedPct(gap)} from {rolling ? 'the start price' : 'Friday’s'} {usd(ref)}
         </span>
         <PythCredit what="Verified price" />
       </div>
@@ -161,8 +196,8 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
         </h2>
         {synthetic ? (
           <p className="muted">
-            <strong className="synthetic-oracle">{SYNTHETIC_ORACLE_LABEL}.</strong> Price signed by a mock verifier for{' '}
-            {nyStamp(openDate(m)).replace(' ET', '')}:00.000 ET and checked on-chain by that mock verifier. Each winning share pays
+            <strong className="synthetic-oracle">{SYNTHETIC_ORACLE_LABEL}.</strong> Price signed by a test key for{' '}
+            {rolling ? `${localTime(times.priceAt)} (your time)` : `${nyStamp(openDate(m)).replace(' ET', '')}:00.000 ET`} and checked on-chain by that mock verifier. Each winning share pays
             1 test USDC.
           </p>
         ) : (
@@ -192,8 +227,8 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
           </li>
         </ul>
         {!address ? (
-          <button className="btn btn-quiet" onClick={() => void connect()}>
-            Connect to check for winnings
+          <button className={rolling ? 'btn btn-brass' : 'btn btn-quiet'} onClick={() => void connect()}>
+            {rolling ? 'Connect to claim' : 'Connect to check for winnings'}
           </button>
         ) : claimed ? (
           <p className="claim-state" role="status">
@@ -207,7 +242,7 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
         ) : claimable > 0n ? (
           <div className="claim-state">
             <button
-              className="btn btn-brass"
+              className={`btn btn-brass${rolling ? ' btn-claim' : ''}`}
               disabled={busy}
               onClick={() =>
                 void withWallet(async (u) => {
@@ -224,6 +259,13 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
           <p className="muted small">Your shares were in other ranges, so this wallet has nothing to claim here.</p>
         ) : (
           <p className="muted small">Nothing to claim for this wallet: it held no winning shares, or it has already claimed.</p>
+        )}
+        {rolling && (
+          <p className="next-round small">
+            Next practice round opens at <strong>{localTime(nextRound)}</strong> (your time
+            {nextRound > now ? `, in ${countdown(nextRound - now)}` : ''}).{' '}
+            <a href="#/">See the practice markets</a>
+          </p>
         )}
       </div>
     </section>

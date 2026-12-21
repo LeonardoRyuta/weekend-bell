@@ -7,6 +7,9 @@ import { OracleView } from '../components/OracleView';
 import { PythCredit } from '../components/PythCredit';
 import { oracleKind } from '../lib/oracle';
 import { SettlementPanel } from '../components/SettlementPanel';
+import { RecentTrades } from '../components/RecentTrades';
+import { LiveBotsNote } from '../components/BotLabel';
+import { isRolling, localTime, settleTimes } from '../lib/rolling';
 import { planDrawTrade, maxCostFor } from '../lib/draw';
 import { bucketForGap } from '../lib/lmsr';
 import { RangePicker } from '../trade/RangePicker';
@@ -141,7 +144,9 @@ export function MarketDetailPage({ id }: { id: number }) {
   const drawing = belief ?? snap.odds;
   const ref = refUsd(m);
   const markBps = ((snap.impliedOpen - ref) / ref) * 10_000;
-  const replay = isReplay(m);
+  const rolling = isRolling(client.deployments);
+  const replay = !rolling && isReplay(m);
+  const settleAt = localTime(settleTimes(m, client.deployments?.schedule).priceAt);
   const toClose = closeDate(m).getTime() - now;
   const toOpen = openDate(m).getTime() - now;
 
@@ -164,7 +169,8 @@ export function MarketDetailPage({ id }: { id: number }) {
       const paid = (r: { value?: bigint | number }) => usd(toUsdc(typeof r.value === 'bigint' ? r.value : BigInt(r.value ?? quote)));
       const done = await run(`Buy for ${usd(toUsdc(quote))}`, () => client.buy(user, id, shares, maxCostFor(quote)), (r) => `Bought for ${paid(r)}.`);
       if (done) {
-        setLastTx({ hash: done.hash, text: `Bought for ${paid(done)}.`, testnet: client.mode === 'testnet' });
+        const after = rolling ? ` Settles at ${settleAt} (your time): come back then and claim if you won.` : '';
+        setLastTx({ hash: done.hash, text: `Bought for ${paid(done)}.${after}`, testnet: client.mode === 'testnet' });
         // The drawing is now priced in: start the next one from the new market odds.
         setBelief(null);
       }
@@ -203,7 +209,14 @@ export function MarketDetailPage({ id }: { id: number }) {
         <div className="detail-title">
           <h1 className="display sym">{m.symbol}</h1>
           <div>
-            {replay ? (
+            {rolling ? (
+              <p className="detail-sub">
+                Practice round — settles at {settleAt} (your time). Where will {m.symbol} be then?{' '}
+                <span className="muted">
+                  {phase === 'Trading' ? 'Trading closes' : 'Trading closed'} {localTime(closeDate(m).getTime())}.
+                </span>
+              </p>
+            ) : replay ? (
               <p className="detail-sub">
                 Replay of the {nyDate(openDate(m), { weekday: 'short', day: 'numeric', month: 'short' })} open: where did {m.symbol}{' '}
                 open at {nyStamp(openDate(m)).replace(' ET', '').split(', ').pop()}:00.000 ET?{' '}
@@ -217,10 +230,11 @@ export function MarketDetailPage({ id }: { id: number }) {
               </p>
             )}
             <p className="muted small">
-              Reference:{' '}
-              {oracleKind(client) === 'pyth' ? 'Pyth price' : oracleKind(client) === 'synthetic' ? 'synthetic-oracle price' : 'synthetic price'} after the close of {weekendLabel(m)}.{' '}
+              {rolling ? 'Start price' : 'Reference'}:{' '}
+              {oracleKind(client) === 'pyth' ? 'Pyth price' : oracleKind(client) === 'synthetic' ? 'synthetic-oracle price' : 'synthetic price'} {rolling ? `at ${localTime(Number(m.ref_ts_us / 1000n))} (your time)` : `after the close of ${weekendLabel(m)}`}.{' '}
               {replay && <em className="chip chip-replay">Replay: the open already happened</em>}
               {client.mode === 'mock' && <em className="chip chip-synth">Synthetic data</em>}
+              {rolling && <em className="chip chip-practice">Practice round</em>}
               {oracleKind(client) === 'synthetic' && <em className="chip chip-synth">Synthetic oracle</em>}
               <span className={`chip chip-${phase?.toLowerCase()}`}>{phase === 'Trading' ? 'Trading' : phase}</span>
             </p>
@@ -228,12 +242,12 @@ export function MarketDetailPage({ id }: { id: number }) {
         </div>
         <dl className="facts">
           <div>
-            <dt>Friday close</dt>
+            <dt>{rolling ? 'Start price' : 'Friday close'}</dt>
             <dd>{usd(ref)}</dd>
           </div>
           {phase === 'Settled' ? (
             <div>
-              <dt>{oracleKind(client) === 'pyth' ? 'Monday open, verified' : 'Monday open (synthetic)'}</dt>
+              <dt>{rolling ? 'Settle price (synthetic)' : oracleKind(client) === 'pyth' ? 'Monday open, verified' : 'Monday open (synthetic)'}</dt>
               <dd>
                 {usd(openUsd(m))} <span className={openUsd(m) >= ref ? 'up' : 'down'}>{signedPct(((openUsd(m) - ref) / ref) * 10_000)}</span>
               </dd>
@@ -248,18 +262,26 @@ export function MarketDetailPage({ id }: { id: number }) {
           )}
           <div>
             <dt>{phase === 'Trading' ? 'Trading closes in' : 'Trading closed'}</dt>
-            <dd>{phase === 'Trading' ? countdown(toClose) : nyStamp(closeDate(m), false).replace(' ET', '')}</dd>
+            <dd>{phase === 'Trading' ? countdown(toClose) : rolling ? localTime(closeDate(m).getTime()) : nyStamp(closeDate(m), false).replace(' ET', '')}</dd>
           </div>
-          <div>
-            <dt>{replay ? 'Replays the open of' : toOpen > 0 ? 'Bell in' : 'Monday bell'}</dt>
-            <dd>{toOpen > 0 ? countdown(toOpen) : nyDate(openDate(m), { weekday: 'short', day: 'numeric', month: 'short' })}</dd>
-          </div>
+          {rolling ? (
+            <div>
+              <dt>{toOpen > 0 ? `Settles at ${settleAt}, in` : 'Settled at (your time)'}</dt>
+              <dd>{toOpen > 0 ? countdown(toOpen) : settleAt}</dd>
+            </div>
+          ) : (
+            <div>
+              <dt>{replay ? 'Replays the open of' : toOpen > 0 ? 'Bell in' : 'Monday bell'}</dt>
+              <dd>{toOpen > 0 ? countdown(toOpen) : nyDate(openDate(m), { weekday: 'short', day: 'numeric', month: 'short' })}</dd>
+            </div>
+          )}
           <div>
             <dt>Market maker can lose at most</dt>
             <dd>{usd(toUsdc(m.deposit), 0)}</dd>
           </div>
         </dl>
         <PythCredit what="Friday close and verified Monday open" />
+        {client.mode === 'testnet' && kind === 'pyth' && <LiveBotsNote />}
       </header>
 
       {phase === 'Trading' ? (
@@ -275,11 +297,19 @@ export function MarketDetailPage({ id }: { id: number }) {
                   Draw the odds
                 </button>
               </div>
-              <ol className="howto small muted" aria-label="How this works">
-                <li>Pick where you think {m.symbol} opens on Monday.</li>
-                <li>Pay now. Your ticket shows exactly what you can win.</li>
-                <li>At the bell, the verified opening price decides. Winners claim.</li>
-              </ol>
+              {rolling ? (
+                <ol className="howto small muted" aria-label="How this works">
+                  <li>Buy: pick where you think {m.symbol} settles at {settleAt} (your time).</li>
+                  <li>Wait up to 30 minutes. Trading stops 5 minutes before {settleAt}.</li>
+                  <li>Come back after it settles and press Claim if your range won.</li>
+                </ol>
+              ) : (
+                <ol className="howto small muted" aria-label="How this works">
+                  <li>Pick where you think {m.symbol} opens on Monday.</li>
+                  <li>Pay now. Your ticket shows exactly what you can win.</li>
+                  <li>At the bell, the verified opening price decides. Winners claim.</li>
+                </ol>
+              )}
             </div>
             {mode === 'range' ? (
               <RangePicker
@@ -329,6 +359,7 @@ export function MarketDetailPage({ id }: { id: number }) {
             chance={plan?.chance ?? 0}
             openDate={openDate(m)}
             oracle={kind}
+            practice={rolling}
             feeBps={m.fee_bps}
             budget={budget}
             setBudget={setBudget}
@@ -369,6 +400,7 @@ export function MarketDetailPage({ id }: { id: number }) {
         <div className="side-stack">
           {!(phase === 'Trading' && mode === 'range') && <PositionPanel snap={snap} position={position} phase={phase!} />}
           <OracleView symbol={m.symbol} snap={snap} live={phase === 'Trading'} />
+          <RecentTrades snap={snap} />
         </div>
       </div>
 

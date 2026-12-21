@@ -4,6 +4,8 @@ import { bucketForGap } from '../lib/lmsr';
 import type { MarketSnapshot } from '../lib/types';
 import { allPresets, type PresetId } from './presets';
 import { spanBetween } from './span';
+import { useApp } from '../state';
+import { isRolling, practiceText } from '../lib/rolling';
 
 interface Props {
   snap: MarketSnapshot;
@@ -81,6 +83,7 @@ export function RangePicker({ snap, selected, preset, onSelect, position, pendin
     else drag.current = null;
   };
 
+  const words = isRolling(useApp().client.deployments) ? practiceText : (x: string) => x;
   const lowOptions = ranges.map((r) => ({ i: r.index, label: r.loUsd === null ? 'No lower limit' : usd(r.loUsd) }));
   const highOptions = ranges.map((r) => ({ i: r.index, label: r.hiUsd === null ? 'No upper limit' : usd(r.hiUsd) }));
   const contiguous = selected.length > 0 && selected.every((x, k) => k === 0 || x === selected[k - 1] + 1);
@@ -95,18 +98,18 @@ export function RangePicker({ snap, selected, preset, onSelect, position, pendin
             aria-pressed={preset === p.id}
             disabled={p.buckets.length === 0}
             onClick={() => onSelect(p.buckets, p.id)}
-            title={p.definition}
+            title={words(p.definition)}
           >
-            {p.label}
+            {words(p.label)}
             {!p.exact && p.buckets.length > 0 && <span aria-hidden="true">*</span>}
           </button>
         ))}
       </div>
       <p className="muted small picker-def" aria-live="polite">
         {active
-          ? active.definition
+          ? words(active.definition)
           : selected.length > 0
-            ? 'Every range you pick pays the same amount if Monday opens in it.'
+            ? words('Every range you pick pays the same amount if Monday opens in it.')
             : 'Drag across the ladder, or tap one range and then another to cover everything between.'}
         {!active && presets.some((p) => !p.exact) && (
           <span className="picker-star"> * Closest match: this market has no range edge exactly at that level.</span>
@@ -159,7 +162,7 @@ export function RangePicker({ snap, selected, preset, onSelect, position, pendin
 
       <div className="picker-bounds">
         <label className="field">
-          <span>Opens at or above</span>
+          <span>{words('Opens at or above')}</span>
           <select
             value={contiguous ? selected[0] : ''}
             onChange={(e) => {

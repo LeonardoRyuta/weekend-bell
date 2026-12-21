@@ -2,6 +2,8 @@ import { bucketForGap } from '../lib/lmsr';
 import { bucketRanges, num, refUsd, toUsdc } from '../lib/format';
 import type { MarketSnapshot } from '../lib/types';
 import { sideOf } from '../trade/RangePicker';
+import { useApp } from '../state';
+import { isRolling } from '../lib/rolling';
 
 /** The opening ranges, highest at the top, with the market's odds and what a share pays. */
 export function Ladder({ snap, position, pending }: { snap: MarketSnapshot; position: bigint[] | null; pending: bigint[] | null }) {
@@ -11,6 +13,7 @@ export function Ladder({ snap, position, pending }: { snap: MarketSnapshot; posi
   const markBucket = bucketForGap(((snap.impliedOpen - ref) / ref) * 10_000, m.edges_bps);
   const settled = m.status === 'Settled';
   const maxOdds = Math.max(...snap.odds);
+  const rolling = isRolling(useApp().client.deployments);
 
   return (
     <section className="panel ladder" aria-labelledby="ladder-h">
@@ -18,7 +21,7 @@ export function Ladder({ snap, position, pending }: { snap: MarketSnapshot; posi
       <table>
         <thead>
           <tr>
-            <th scope="col">Monday open</th>
+            <th scope="col">{rolling ? 'Settle price' : 'Monday open'}</th>
             <th scope="col">Gap</th>
             <th scope="col" className="ladder-odds-h">
               Market odds
@@ -44,7 +47,7 @@ export function Ladder({ snap, position, pending }: { snap: MarketSnapshot; posi
               <tr key={i} className={cls}>
                 <th scope="row">
                   {r.priceLabel}
-                  {settled && m.winning === i && <span className="tag">opened here</span>}
+                  {settled && m.winning === i && <span className="tag">{rolling ? 'settled here' : 'opened here'}</span>}
                   {!settled && markBucket === i && <span className="tag tag-mark">weekend mark</span>}
                 </th>
                 <td className="muted">{r.label}</td>

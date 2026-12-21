@@ -1709,3 +1709,166 @@ tr.is-mark th {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- practice rounds (rolling sandbox) ---------- */
+.chip-practice {
+  border-color: #2b5e4f;
+  color: var(--up);
+}
+.chip-bot {
+  border-color: #3b4f78;
+  color: #a9bce0;
+}
+.chip-stale {
+  border-color: #6b2d36;
+  color: var(--down);
+}
+.practice-sched {
+  margin: 0 0 8px;
+}
+.practice-steps {
+  list-style: none;
+  counter-reset: step;
+  padding: 0;
+  margin: 12px 0 16px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.practice-steps li {
+  counter-increment: step;
+  border-top: 3px solid var(--brass);
+  padding-top: 8px;
+  display: grid;
+  gap: 2px;
+}
+.practice-steps li::before {
+  content: counter(step);
+  font: 600 13px/1 var(--display);
+  color: var(--brass-hi);
+}
+.practice-steps strong {
+  font-size: 16px;
+}
+.practice-steps span {
+  font-size: 13px;
+  color: var(--mute);
+}
+.practice-times {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 10px;
+}
+.practice-times dt {
+  font-size: 12px;
+  color: var(--mute);
+}
+.practice-times dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 500;
+}
+.practice-times dd.small {
+  font-size: 14px;
+}
+.claim-cue {
+  color: var(--brass-hi);
+}
+.btn-claim {
+  font-size: 17px;
+  padding: 12px 26px;
+}
+.next-round {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- trades and labelled bots ---------- */
+.bots-note {
+  color: var(--mute);
+  border-left: 3px solid #3b4f78;
+  padding: 2px 0 2px 10px;
+  margin: 10px 0;
+}
+.trades {
+  margin-top: 20px;
+}
+.trade-list,
+.bot-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 6px;
+}
+.trade-list li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas: 'when who tx' 'when what tx';
+  column-gap: 10px;
+  align-items: baseline;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.trade-when {
+  grid-area: when;
+}
+.trade-list .trader {
+  grid-area: who;
+}
+.trade-what {
+  grid-area: what;
+}
+.trade-list li > a {
+  grid-area: tx;
+}
+.trader {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 0;
+  min-width: 0;
+}
+.trader .chip {
+  white-space: normal;
+}
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+.bot-list li {
+  display: grid;
+  gap: 2px;
+}
+
+@media (max-width: 760px) {
+  .practice-steps,
+  .practice-times {
+    grid-template-columns: 1fr;
+  }
+  .practice-steps {
+    gap: 10px;
+  }
+}
+
+/* Narrow screens: let the ladder's price column wrap its tag instead of overflowing. */
+@media (max-width: 760px) {
+  .ladder tbody th {
+    white-space: normal;
+  }
+  .ladder .tag {
+    display: block;
+    width: max-content;
+    margin: 2px 0 0;
+  }
+  .ladder th,
+  .ladder td {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+  .trade-list li {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+  }
+}

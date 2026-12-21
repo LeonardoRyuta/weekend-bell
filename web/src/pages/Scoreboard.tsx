@@ -4,6 +4,31 @@ import { PythCredit } from '../components/PythCredit';
 import { contractUrl, signedPct, txUrl } from '../lib/format';
 import { parseScoreboard, summarise, type ParseResult, type ScoreboardMarket } from '../scoreboard/schema';
 import { SAMPLE_SCOREBOARD } from '../scoreboard/sample';
+import { DEPLOYMENT_FILES, loadDeployments } from '../lib/client';
+import { botDirectory } from '../lib/bots';
+import { Trader } from '../components/BotLabel';
+import type { BotInfo, Deployments } from '../lib/types';
+
+/** Bots per contract ID, from the main and sandbox deployment files (main's bots also traded its previous contract). */
+function useBotsByContract(): { byContract: Map<string, Map<string, BotInfo>>; all: Map<string, BotInfo> } {
+  const [deps, setDeps] = useState<(Deployments | null)[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([loadDeployments(DEPLOYMENT_FILES.main), loadDeployments(DEPLOYMENT_FILES.sandbox)]).then((d) => alive && setDeps(d));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const byContract = new Map<string, Map<string, BotInfo>>();
+  for (const d of deps) {
+    if (!d) continue;
+    const bots = botDirectory(d);
+    if (!bots.size) continue;
+    byContract.set(d.contractId, bots);
+    if (d.previous?.contractId) byContract.set(d.previous.contractId, bots);
+  }
+  return { byContract, all: botDirectory(...deps) };
+}
 
 type Load = { state: 'loading' } | { state: 'missing' } | { state: 'ok'; result: ParseResult; sample: boolean };
 
@@ -24,6 +49,7 @@ const absPct = (bps: number) => `${(Math.abs(bps) / 100).toFixed(2)}%`;
 export function ScoreboardPage() {
   const { client } = useApp();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
+  const bots = useBotsByContract();
 
   useEffect(() => {
     let alive = true;
@@ -89,14 +115,16 @@ export function ScoreboardPage() {
         <p className="muted small">{load.result.skipped} entries were skipped because they were incomplete.</p>
       )}
 
-      {live.length > 0 && <ScoreSection title="Live weekends, settled by Pyth" list={live} kind="pyth" sample={load.state === 'ok' && load.sample} />}
+      {live.length > 0 && (
+        <ScoreSection title="Live weekends, settled by Pyth" list={live} kind="pyth" sample={load.state === 'ok' && load.sample} bots={bots.byContract} />
+      )}
       {replays.length > 0 && (
         <ScoreSection
           title="Replays of past weekends"
           note="Replays reopen an archived weekend. Traders could know the answer, so these grade the mechanics, not the crowd."
           list={replays}
           kind="pyth"
-         
+          bots={bots.byContract}
           sample={load.state === 'ok' && load.sample}
         />
       )}
@@ -106,9 +134,31 @@ export function ScoreboardPage() {
           note="Practice markets settled on synthetic prices from a test key, not Pyth. They show the scoring, not real forecasting skill."
           list={synthetic}
           kind="synthetic"
-         
+          bots={bots.byContract}
           sample={load.state === 'ok' && load.sample}
         />
+      )}
+      {load.state === 'ok' && !load.sample && markets.length > 0 && bots.all.size > 0 && (
+        <section className="group score-bots" aria-labelledby="bots-h">
+          <h2 id="bots-h" className="group-title">
+            Our labelled bots <span className="count">{bots.all.size}</span>
+          </h2>
+          <p className="muted small">
+            Trade and trader counts include every address except the market&rsquo;s funder, so they include these test bots
+            whenever they traded. Each runs a published strategy; none is an outside user.
+          </p>
+          <ul className="bot-list">
+            {[...bots.all.values()].map((b) => (
+              <li key={b.address}>
+                <Trader address={b.address} bots={bots.all} />
+                <span className="muted small">
+                  {b.label}
+                  {b.strategy ? `: ${b.strategy}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {load.state === 'ok' && load.result.file?.generatedAt && !load.sample && (
         <p className="muted small detail-foot">Scores computed by the keeper from on-chain data, {new Date(load.result.file.generatedAt).toUTCString()}.</p>
@@ -123,12 +173,15 @@ function ScoreSection({
   list,
   kind,
   sample,
+  bots,
 }: {
   title: string;
   note?: string;
   list: ScoreboardMarket[];
   kind: 'pyth' | 'synthetic';
   sample: boolean;
+  /** Labelled bots per contract ID: trader counts on those contracts may include them. */
+  bots?: Map<string, Map<string, BotInfo>>;
 }) {
   const s = summarise(list)!;
   const maxMiss = Math.max(1, ...list.flatMap((m) => [Math.abs(m.crowdErrorBps), Math.abs(m.fridayErrorBps)]));
@@ -213,6 +266,12 @@ function ScoreSection({
                   <td>
                     {m.trades}
                     {m.traders !== undefined && <span className="muted small"> by {m.traders}</span>}
+                    {!sample && m.traders && m.contractId && bots?.get(m.contractId)?.size ? (
+                      <span className="muted small" title="Counts include our labelled test bots when they traded; see the list below.">
+                        {' '}
+                        (may include labelled bots)
+                      </span>
+                    ) : null}
                   </td>
                   <td>
                     {m.settleTx && !sample ? (

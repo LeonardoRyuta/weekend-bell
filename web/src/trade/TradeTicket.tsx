@@ -14,6 +14,8 @@ interface Props {
   chance: number;
   openDate: Date;
   oracle: OracleKindText;
+  /** Rolling practice round: settle time in the viewer's zone instead of a Monday open. */
+  practice?: boolean;
   feeBps: number;
   budget: string;
   setBudget: (v: string) => void;
@@ -28,7 +30,7 @@ interface Props {
 export function TradeTicket(p: Props) {
   const hasTrade = p.payouts.some((x) => x > 0);
   const cost = p.quote ?? p.estCost;
-  const t = formatTicket({ symbol: p.symbol, ranges: p.ranges, payouts: p.payouts, cost, chance: p.chance, openDate: p.openDate, oracle: p.oracle, past: p.openDate.getTime() < Date.now() });
+  const t = formatTicket({ symbol: p.symbol, ranges: p.ranges, payouts: p.payouts, cost, chance: p.chance, openDate: p.openDate, oracle: p.oracle, past: p.openDate.getTime() < Date.now(), practice: p.practice });
 
   return (
     <aside className="panel ticket" aria-labelledby="ticket-h">
