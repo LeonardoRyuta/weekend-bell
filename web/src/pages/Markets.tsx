@@ -59,7 +59,7 @@ function MarketsList() {
 
   return (
     <div className="page">
-      <WeekendClock now={now} />
+      <WeekendClock now={now} markets={markets} />
 
       {error && <p className="notice notice-error">Could not read markets from the contract. {error}</p>}
       {!markets && !error && <p className="muted loading">Reading markets…</p>}

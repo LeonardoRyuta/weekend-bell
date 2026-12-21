@@ -1,6 +1,6 @@
 // Typed client for the weekend_bell contract on Stellar testnet.
 // Reads: simulateTransaction with a placeholder source (no signature, no fee).
-// Writes: build, prepare (simulate + footprint), sign in Freighter, send, poll.
+// Writes: build, prepare (simulate + footprint), sign with the connected wallet (appSigner), send, poll.
 
 import {
   Account,
@@ -17,7 +17,7 @@ import {
   xdr,
   type Transaction,
 } from '@stellar/stellar-sdk';
-import { FreighterSigner, type Signer } from './signer';
+import { appSigner, type Signer } from './signer';
 import { Buffer } from 'buffer';
 import * as L from './lmsr';
 import { pythToUsd } from './format';
@@ -121,7 +121,7 @@ export class StellarClient implements WeekendBellClient {
 
   constructor(
     readonly deployments: Deployments,
-    private readonly signer: Signer = new FreighterSigner(),
+    private readonly signer: Signer = appSigner,
   ) {
     this.contractId = deployments.contractId;
     this.server = new rpc.Server(deployments.rpcUrl, { allowHttp: deployments.rpcUrl.startsWith('http://') });
