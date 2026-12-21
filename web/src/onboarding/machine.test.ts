@@ -47,7 +47,7 @@ describe('runOnboarding', () => {
     expect(st.calls).toEqual(['friendbot', 'trust', 'drip']);
     expect(final.done).toBe(true);
     expect(final.error).toBeNull();
-    expect(Object.values(final.steps).map((s) => s.status)).toEqual(['done', 'done', 'done']);
+    expect(final.order.map((id) => final.steps[id].status)).toEqual(['done', 'done', 'done']);
     expect(final.steps.trust.hash).toBe('h-trust');
     expect(final.steps.drip.hash).toBe('h-drip');
     const labels = seen.map(progressLabel);
@@ -62,7 +62,7 @@ describe('runOnboarding', () => {
     const final = await runOnboarding('GABC', deps);
     expect(st.calls).toEqual([]);
     expect(final.done).toBe(true);
-    expect(Object.values(final.steps).map((s) => s.status)).toEqual(['skipped', 'skipped', 'skipped']);
+    expect(final.order.map((id) => final.steps[id].status)).toEqual(['skipped', 'skipped', 'skipped']);
     expect(await needsOnboarding('GABC', deps)).toBe(false);
   });
 
@@ -117,5 +117,61 @@ describe('runOnboarding', () => {
     const b = withStep(a, 'fund', { status: 'running' });
     expect(a.steps.fund.status).toBe('pending');
     expect(b.current).toBe('fund');
+  });
+});
+
+describe('runOnboarding for a smart account (C-address)', () => {
+  const C = 'CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q';
+  function smartChain(opts: { deployed?: boolean; balance?: bigint; failDeploy?: boolean } = {}) {
+    const st = { deployed: !!opts.deployed, balance: opts.balance ?? 0n, calls: [] as string[] };
+    const deps: OnboardDeps = {
+      accountExists: async () => st.deployed,
+      deploy: async () => {
+        st.calls.push('deploy');
+        if (opts.failDeploy) throw new Error('The fee sponsor is busy right now.');
+        st.deployed = true;
+        return { hash: 'h-deploy' };
+      },
+      friendbot: async () => void st.calls.push('friendbot'),
+      hasTrustline: async () => true,
+      addTrustline: async () => (st.calls.push('trust'), { hash: '' }),
+      balance: async () => st.balance,
+      drip: async () => {
+        st.calls.push('drip');
+        st.balance += 1000n * 10_000_000n;
+        return { hash: 'h-drip' };
+      },
+      sleep: async () => {},
+    };
+    return { st, deps };
+  }
+
+  it('creates the account and drips: no Friendbot, no trustline', async () => {
+    const { st, deps } = smartChain();
+    const seen: string[] = [];
+    const final = await runOnboarding(C, deps, (s) => seen.push(progressLabel(s)));
+    expect(st.calls).toEqual(['deploy', 'drip']);
+    expect(final.order).toEqual(['deploy', 'drip']);
+    expect(final.steps.deploy).toMatchObject({ status: 'done', hash: 'h-deploy' });
+    expect(final.done).toBe(true);
+    expect(seen[0]).toBe('Setting up your account 1/2…');
+    expect(seen.at(-1)).toBe('Your account is ready.');
+  });
+
+  it('needs nothing once deployed and funded, and skips the deploy when it exists', async () => {
+    expect(await needsOnboarding(C, smartChain({ deployed: true, balance: ENOUGH_USDC }).deps)).toBe(false);
+    expect(await needsOnboarding(C, smartChain({ deployed: false }).deps)).toBe(true);
+    const { st, deps } = smartChain({ deployed: true });
+    const final = await runOnboarding(C, deps);
+    expect(st.calls).toEqual(['drip']);
+    expect(final.steps.deploy.status).toBe('skipped');
+  });
+
+  it('stops with the error on a failed deploy', async () => {
+    const { st, deps } = smartChain({ failDeploy: true });
+    const final = await runOnboarding(C, deps);
+    expect(st.calls).toEqual(['deploy']);
+    expect(final.error).toMatch(/busy/);
+    expect(final.current).toBe('deploy');
   });
 });

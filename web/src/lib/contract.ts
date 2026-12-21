@@ -1,6 +1,9 @@
 // Typed client for the weekend_bell contract on Stellar testnet.
 // Reads: simulateTransaction with a placeholder source (no signature, no fee).
-// Writes: build, prepare (simulate + footprint), sign with the connected wallet (appSigner), send, poll.
+// Writes from a smart account (C-address: Privy, passkey, demo key): simulate, sign the account's
+//   authorizations, submit through OpenZeppelin Channels, which pays the fee (lib/aa).
+// Writes from a classic G-account (extension wallets): build, prepare, sign the whole transaction,
+//   then Channels wraps it in a fee bump; if Channels is unavailable it is sent and paid as usual.
 
 import {
   Account,
@@ -18,6 +21,12 @@ import {
   type Transaction,
 } from '@stellar/stellar-sdk';
 import { appSigner, type Signer } from './signer';
+import { aaConfigFor } from './aa/config';
+import { SmartAccounts } from './aa/service';
+import { isContractAddress } from './aa/auth';
+import { ChannelsError } from './aa/channels';
+import { OnchainFailed, PriceMovedError, SimulationFailed, pollResult, type FeePayer } from './aa/invoke';
+import { friendbotAndWait } from './aa/friendbot';
 import { Buffer } from 'buffer';
 import * as L from './lmsr';
 import { pythToUsd } from './format';
@@ -51,6 +60,16 @@ function hexToBytes(hex: string): Buffer {
 
 /** Turn "Error(Contract, #3)" in RPC errors into a readable ContractError. */
 function toContractError(e: unknown): Error {
+  if (e instanceof PriceMovedError) return e;
+  if (e instanceof ChannelsError) {
+    const mapped = e.detail ? toContractError(e.detail) : null;
+    if (mapped instanceof ContractError) return mapped;
+    if (e.failure === 'unavailable') return new Error('The fee sponsor is busy right now. Try again in a minute.');
+    if (e.failure === 'auth') return new Error('The price kept moving while signing. Try again.');
+    return new Error(e.hash ? `${e.message} (${e.hash.slice(0, 8)}…)` : e.message);
+  }
+  if (e instanceof SimulationFailed) return toContractError(e.raw);
+  if (e instanceof OnchainFailed) return new Error(`The transaction failed on the ledger: ${e.hash}`);
   const text = typeof e === 'string' ? e : e instanceof Error ? e.message : JSON.stringify(e);
   const m = /Error\(Contract, #(\d+)\)/.exec(text);
   if (m) {
@@ -121,12 +140,24 @@ export class StellarClient implements WeekendBellClient {
   private server: rpc.Server;
   private contract: Contract;
   private token: Contract;
+  /** Smart accounts and fee sponsorship (testnet); null when switched off. */
+  readonly aa: SmartAccounts | null;
 
   constructor(
     readonly deployments: Deployments,
     private readonly signer: Signer = appSigner,
   ) {
     this.contractId = deployments.contractId;
+    const cfg = aaConfigFor(deployments);
+    this.aa = cfg
+      ? new SmartAccounts({
+          cfg,
+          rpcUrl: deployments.rpcUrl,
+          networkPassphrase: deployments.networkPassphrase,
+          simSource: deployments.admin,
+          store: typeof window !== 'undefined' ? window.localStorage : null,
+        })
+      : null;
     this.server = new rpc.Server(deployments.rpcUrl, { allowHttp: deployments.rpcUrl.startsWith('http://') });
     this.contract = new Contract(deployments.contractId);
     this.token = new Contract(deployments.token.contractId);
@@ -242,7 +273,8 @@ export class StellarClient implements WeekendBellClient {
   }
 
   async balance(user: string): Promise<bigint | null> {
-    if (!(await this.hasTrustline(user))) return -1n;
+    // Smart accounts hold the token in contract storage: no trustline exists or is needed.
+    if (!isContractAddress(user) && !(await this.hasTrustline(user))) return -1n;
     try {
       return big(await this.read(this.token, 'balance', addr(user)));
     } catch {
@@ -252,7 +284,7 @@ export class StellarClient implements WeekendBellClient {
 
   async hasTrustline(user: string): Promise<boolean> {
     const { code, issuer } = this.deployments.token;
-    if (user === issuer) return true;
+    if (user === issuer || isContractAddress(user)) return true;
     const key = xdr.LedgerKey.trustline(
       new xdr.LedgerKeyTrustLine({
         accountId: Keypair.fromPublicKey(user).xdrAccountId(),
@@ -366,6 +398,18 @@ export class StellarClient implements WeekendBellClient {
 
   private async signAndSend(user: string, tx: Transaction): Promise<rpc.Api.GetSuccessfulTransactionResponse & { hash: string }> {
     const signedXdr = await this.signer.sign(tx.toXDR(), this.deployments.networkPassphrase, user);
+    // Sponsored first: Channels wraps the signed envelope in a fee bump and pays for it.
+    if (this.aa) {
+      try {
+        const { hash } = await this.aa.channels.submitXdr(signedXdr);
+        this.lastSponsored = true;
+        return { ...(await pollResult(this.server, hash, (ms) => new Promise((r) => setTimeout(r, ms)))), hash };
+      } catch (e) {
+        if (!(e instanceof ChannelsError) || e.failure !== 'unavailable') throw toContractError(e);
+        // Channels is down or refusing this browser: send it ourselves, paid from the wallet's XLM.
+      }
+    }
+    this.lastSponsored = false;
     const ready = TransactionBuilder.fromXDR(signedXdr, this.deployments.networkPassphrase) as Transaction;
     const sent = await this.server.sendTransaction(ready);
     if (sent.status === 'ERROR') {
@@ -390,7 +434,44 @@ export class StellarClient implements WeekendBellClient {
     throw new Error(`Timed out waiting for ${hash}. Check it on stellar.expert.`);
   }
 
+  /** Whether the last write had its fee paid by the sponsor (for the "fees covered" line). */
+  lastSponsored: boolean | null = null;
+
+  /** A classic G-key that can pay its own fees if the sponsor is unavailable (smart accounts only). */
+  private feePayer(): FeePayer | null {
+    const p = this.signer.feePayer?.();
+    if (!p) return null;
+    const np = this.deployments.networkPassphrase;
+    return {
+      address: p.address,
+      sign: (x) => p.signer.sign(x, np, p.address),
+      ensureFunded: () => friendbotAndWait(this.server, p.address),
+    };
+  }
+
+  /** The signed-in smart account's owner, or an error that says what to do. */
+  smartOwner(user: string) {
+    const owner = this.signer.smartOwner?.() ?? null;
+    if (!owner) throw new Error(`Sign in again to use the account ${user.slice(0, 4)}…${user.slice(-4)}.`);
+    return owner;
+  }
+
+  /** Calls from a smart account: authorizations signed by its owner (or Quick trades), fees by Channels. */
+  private async invokeSmart(user: string, method: string, args: xdr.ScVal[], target: Contract): Promise<TxResult> {
+    if (!this.aa) throw new Error('Smart accounts are switched off for this deployment.');
+    const owner = this.smartOwner(user);
+    try {
+      const r = await this.aa.invoke(owner, user, target.contractId(), method, args, { wb: this.contractId, feePayer: () => this.feePayer() });
+      this.lastSponsored = r.sponsored;
+      const rv = r.returnValue ? scValToNative(r.returnValue) : undefined;
+      return { hash: r.hash, value: typeof rv === 'bigint' || typeof rv === 'number' ? rv : undefined };
+    } catch (e) {
+      throw toContractError(e);
+    }
+  }
+
   private async invoke(user: string, method: string, args: xdr.ScVal[], target: Contract = this.contract): Promise<TxResult> {
+    if (isContractAddress(user)) return this.invokeSmart(user, method, args, target);
     const account = await this.server.getAccount(user).catch(() => {
       throw new Error('This wallet has no testnet XLM yet. Fund it with Friendbot first.');
     });

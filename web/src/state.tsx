@@ -2,8 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { TxResult, WeekendBellClient } from './lib/types';
 import type { DeploymentName } from './lib/client';
 import { appSigner, WalletsKitSigner, type NamedSigner, type WalletKind } from './lib/signer';
-import { burnerSigner, forgetBurner, loadBurner } from './wallet/burner';
+import { forgetBurner, loadBurner } from './wallet/burner';
 import { privyEnabled, privySignIn, privySignOut } from './wallet/privyStore';
+import { demoWallet, passkeyModeFor, passkeySignOut, passkeyWallet, privyWallet, smartAccountsOf } from './wallet/smart';
+import { isContractAddress } from './lib/aa/auth';
 import { needsOnboarding, runOnboarding, type OnboardState } from './onboarding/machine';
 import { clientDeps } from './onboarding/deps';
 
@@ -20,6 +22,20 @@ export interface WalletInfo {
   label: string;
   /** Each signature needs the user's approval in a popup. */
   prompts: boolean;
+  /** 'smart': a Weekend Bell smart account (C-address, fees covered); 'classic': a G-account. */
+  account?: 'smart' | 'classic';
+}
+
+/** Quick trades (session key) for the signed-in smart account. */
+export interface QuickTradesView {
+  /** Off, on, or not possible for this wallet (classic account, mock mode). */
+  status: 'off' | 'on' | 'unavailable';
+  /** Wall-clock expiry (ms) when on. */
+  untilMs?: number;
+  /** Cap in token base units when on. */
+  cap?: bigint;
+  /** A turn-on or turn-off is in flight. */
+  busy: boolean;
 }
 
 interface AppState {
@@ -33,8 +49,13 @@ interface AppState {
   connecting: boolean;
   /** Asks the user to pick a wallet (testnet) and sets it up. Resolves with the address, or null if cancelled. */
   connect: () => Promise<string | null>;
-  /** Connects a specific wallet kind (used by the chooser). */
-  connectWith: (kind: WalletKind) => Promise<string | null>;
+  /** Connects a specific wallet kind (used by the chooser). Passkeys: 'create' or 'signin' (default: sign in if this browser has one). */
+  connectWith: (kind: WalletKind, opts?: { passkey?: 'create' | 'signin' }) => Promise<string | null>;
+  /** Network fees are paid by the sponsor (OpenZeppelin Channels) on this deployment. */
+  feesCovered: boolean;
+  quickTrades: QuickTradesView;
+  /** Turns Quick trades on or off (owner signs twice; passkeys prompt twice). */
+  setQuickTrades: (on: boolean) => Promise<void>;
   disconnect: () => Promise<void>;
   chooserOpen: boolean;
   closeChooser: () => void;
@@ -92,6 +113,8 @@ export function AppProvider({
   const [onboarding, setOnboarding] = useState<OnboardState | null>(null);
   const [version, setVersion] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [quickTick, setQuickTick] = useState(0);
   const chooserWaiter = useRef<((a: string | null) => void) | null>(null);
 
   const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((t) => t.id !== id)), []);
@@ -132,11 +155,22 @@ export function AppProvider({
 
   /** Activates a signer, reads its address, and sets the account up if it is new. */
   const activate = useCallback(
-    async (signer: NamedSigner, remember: boolean) => {
+    async (signerIn: NamedSigner, remember: boolean) => {
+      let signer = signerIn;
       appSigner.use(signer);
-      const a = await client.connect();
+      let a: string;
+      try {
+        a = await client.connect();
+      } catch (e) {
+        // Could not look up the smart account (network): carry on with the same key's classic account.
+        const classic = (signer as { classic?: NamedSigner | null }).classic;
+        if (!signer.owner || !classic) throw e;
+        signer = classic;
+        appSigner.use(signer);
+        a = await client.connect();
+      }
       setAddress(a);
-      setWallet({ kind: signer.kind, label: signer.label, prompts: signer.prompts });
+      setWallet({ kind: signer.kind, label: signer.label, prompts: signer.prompts, account: isContractAddress(a) ? 'smart' : 'classic' });
       if (remember && signer.kind !== 'extension') store?.setItem(WALLET_KEY, signer.kind);
       if (client.mode === 'testnet') {
         const need = await needsOnboarding(a, clientDeps(client)).catch(() => false);
@@ -148,18 +182,22 @@ export function AppProvider({
   );
 
   const connectWith = useCallback(
-    async (kind: WalletKind) => {
+    async (kind: WalletKind, opts?: { passkey?: 'create' | 'signin' }) => {
       setConnecting(true);
       // Close the chooser first: wallet popups (Privy, the kit's picker) must not sit under a modal.
       setChooserOpen(false);
       let result: string | null = null;
       try {
         if (kind === 'burner') {
-          result = await activate(burnerSigner(window.localStorage), true);
+          result = await activate(demoWallet(client, window.localStorage), true);
         } else if (kind === 'privy') {
           setPrivyMounted(true);
           const signed = await privySignIn(true);
-          if (signed) result = await activate(signed.signer, true);
+          if (signed) result = await activate(privyWallet(client, signed.signer, signed.who), true);
+        } else if (kind === 'passkey') {
+          const mode = opts?.passkey ?? (await passkeyModeFor(client));
+          const signer = await passkeyWallet(client, mode);
+          if (signer) result = await activate(signer, true);
         } else {
           result = await activate(new WalletsKitSigner(), false);
         }
@@ -173,7 +211,7 @@ export function AppProvider({
       chooserWaiter.current = null;
       return result;
     },
-    [activate, notify],
+    [activate, notify, client],
   );
 
   const connect = useCallback(async () => {
@@ -214,8 +252,9 @@ export function AppProvider({
     setWallet(null);
     store?.removeItem(WALLET_KEY);
     if (kind === 'privy') await privySignOut();
+    if (kind === 'passkey') await passkeySignOut(client).catch(() => undefined);
     if (kind === 'extension') await import('./wallet/kit').then((k) => k.kitDisconnect()).catch(() => undefined);
-  }, [wallet]);
+  }, [wallet, client]);
 
   const setupAccount = useCallback(async () => {
     if (address) await onboard(address);
@@ -229,21 +268,34 @@ export function AppProvider({
     const kind = store.getItem(WALLET_KEY);
     let cancelled = false;
     (async () => {
-      if (kind === 'burner') {
-        if (!loadBurner(store)) return store.removeItem(WALLET_KEY);
-        const s = burnerSigner(store);
+      const restore = async (s: NamedSigner) => {
         appSigner.use(s);
-        const a = await client.connect();
+        let a: string;
+        try {
+          a = await client.connect();
+        } catch {
+          const classic = (s as { classic?: NamedSigner | null }).classic;
+          if (!classic) return;
+          s = classic;
+          appSigner.use(s);
+          a = await client.connect();
+        }
         if (!cancelled) {
           setAddress(a);
-          setWallet({ kind: s.kind, label: s.label, prompts: false });
+          setWallet({ kind: s.kind, label: s.label, prompts: s.prompts, account: isContractAddress(a) ? 'smart' : 'classic' });
         }
+      };
+      if (kind === 'burner') {
+        if (!loadBurner(store)) return store.removeItem(WALLET_KEY);
+        await restore(demoWallet(client, store));
       } else if (kind === 'privy' && privyEnabled) {
         const signed = await privySignIn(false).catch(() => null);
         if (!signed || cancelled) return;
-        appSigner.use(signed.signer);
-        setAddress(await client.connect());
-        setWallet({ kind: 'privy', label: signed.signer.label, prompts: false });
+        await restore(privyWallet(client, signed.signer, signed.who));
+      } else if (kind === 'passkey') {
+        const s = await passkeyWallet(client, 'restore').catch(() => null);
+        if (!s || cancelled) return;
+        await restore(s);
       }
     })();
     return () => {
@@ -251,14 +303,60 @@ export function AppProvider({
     };
   }, [client]);
 
+  const aa = smartAccountsOf(client);
+  const feesCovered = client.mode === 'testnet' && !!aa;
+  const quickTrades = useMemo<QuickTradesView>(() => {
+    void quickTick;
+    if (!aa || !address || wallet?.account !== 'smart') return { status: 'unavailable', busy: false };
+    const rec = aa.quick.get(address, client.contractId);
+    return rec ? { status: 'on', untilMs: rec.untilMs, cap: BigInt(rec.cap), busy: quickBusy } : { status: 'off', busy: quickBusy };
+  }, [aa, address, wallet, client.contractId, quickBusy, quickTick]);
+
+  // Re-read Quick trades when it expires.
+  useEffect(() => {
+    if (quickTrades.status !== 'on' || !quickTrades.untilMs) return;
+    const t = setTimeout(() => setQuickTick((n) => n + 1), Math.max(1000, Math.min(quickTrades.untilMs - Date.now() + 500, 2 ** 31 - 1)));
+    return () => clearTimeout(t);
+  }, [quickTrades]);
+
+  const setQuickTrades = useCallback(
+    async (on: boolean) => {
+      const owner = appSigner.smartOwner();
+      const token = client.deployments?.token.contractId;
+      if (!aa || !address || !owner || !token) return;
+      setQuickBusy(true);
+      const how = owner.prompts ? ' Confirm twice with your passkey.' : '';
+      const pending = notify({ kind: 'info', text: on ? `Turning on Quick trades…${how}` : `Turning off Quick trades…${how}` });
+      try {
+        if (on) {
+          const { record } = await aa.enableQuickTrades(owner, address, client.contractId, token);
+          const until = new Date(record.untilMs).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+          notify({ kind: 'ok', text: `Quick trades on until ${until}. Trades up to 100 tUSDC in total go through without a prompt.` });
+        } else {
+          await aa.disableQuickTrades(owner, address, client.contractId);
+          notify({ kind: 'ok', text: 'Quick trades off. Each trade asks again.' });
+        }
+      } catch (e) {
+        notify({ kind: 'error', text: `Quick trades: ${(e as Error).message}` });
+      } finally {
+        dismiss(pending);
+        setQuickBusy(false);
+        setQuickTick((n) => n + 1);
+      }
+    },
+    [aa, address, client, notify, dismiss],
+  );
+
   const run = useCallback(
     async (label: string, fn: () => Promise<TxResult>, doneText?: (r: TxResult) => string) => {
       const how =
         client.mode === 'mock'
           ? `${label}…`
-          : wallet?.prompts
-            ? `${label}: approve it in ${wallet.label}, then wait a few seconds for the ledger.`
-            : `${label}: signing with ${wallet?.label ?? 'your wallet'} and waiting a few seconds for the ledger.`;
+          : wallet?.kind === 'passkey' && quickTrades.status !== 'on'
+            ? `${label}: confirm with your passkey, then wait a few seconds for the ledger.`
+            : wallet?.prompts && wallet.kind !== 'passkey'
+              ? `${label}: approve it in ${wallet.label}, then wait a few seconds for the ledger.`
+              : `${label}: signing with ${wallet?.label ?? 'your wallet'} and waiting a few seconds for the ledger.`;
       const pending = notify({ kind: 'info', text: how });
       try {
         const r = await fn().finally(() => dismiss(pending));
@@ -270,7 +368,7 @@ export function AppProvider({
         return null;
       }
     },
-    [bump, client.mode, wallet, notify, dismiss],
+    [bump, client.mode, wallet, notify, dismiss, quickTrades.status],
   );
 
   const value = useMemo<AppState>(
@@ -285,6 +383,9 @@ export function AppProvider({
       connecting,
       connect,
       connectWith,
+      feesCovered,
+      quickTrades,
+      setQuickTrades,
       disconnect,
       chooserOpen,
       closeChooser,
@@ -311,6 +412,9 @@ export function AppProvider({
       connecting,
       connect,
       connectWith,
+      feesCovered,
+      quickTrades,
+      setQuickTrades,
       disconnect,
       chooserOpen,
       closeChooser,

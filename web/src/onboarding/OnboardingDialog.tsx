@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useApp } from '../state';
 import { txUrl } from '../lib/format';
 import { progressLabel, STEP_ORDER, STEP_TEXT, type StepStatus } from './machine';
+import { FeesCovered } from '../wallet/FeesCovered';
 
 const MARK: Record<StepStatus, string> = { pending: '○', running: '◌', done: '✓', skipped: '✓', error: '!' };
 
@@ -26,9 +27,11 @@ export function OnboardingDialog() {
       onClose={closeOnboarding}
     >
       <h2 aria-live="polite">{s ? progressLabel(s) : ''}</h2>
-      {busy && wallet?.prompts && <p className="muted">Approve each step in {wallet.label} when it asks.</p>}
+      {busy && wallet?.prompts && (
+        <p className="muted">{wallet.kind === 'passkey' ? 'Confirm with your passkey when your device asks.' : `Approve each step in ${wallet.label} when it asks.`}</p>
+      )}
       <ol className="onboard-steps">
-        {STEP_ORDER.map((id) => {
+        {(s?.order ?? STEP_ORDER).map((id) => {
           const st = s?.steps[id] ?? { status: 'pending' as const };
           return (
             <li key={id} className={`onboard-step is-${st.status}`}>
@@ -48,6 +51,7 @@ export function OnboardingDialog() {
           );
         })}
       </ol>
+      {s?.order.includes('deploy') && <FeesCovered />}
       <div className="dialog-foot">
         {s?.error && (
           <button className="btn btn-brass" onClick={() => void setupAccount()}>

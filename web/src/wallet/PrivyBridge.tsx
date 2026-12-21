@@ -38,10 +38,12 @@ export default function PrivyBridge({ appId }: { appId: string }) {
           theme: 'dark',
           accentColor: '#d4a64a',
           landingHeader: 'Sign in to Weekend Bell',
-          loginMessage: 'Stellar testnet only. You get a test wallet with no real money in it.',
+          loginMessage: 'Stellar testnet only. You get a test account with no real money in it.',
         },
-        // We create a Stellar wallet ourselves after login; no EVM or Solana wallets.
-        embeddedWallets: { ethereum: { createOnLogin: 'off' }, solana: { createOnLogin: 'off' } },
+        // We create a Stellar wallet ourselves after login; no EVM or Solana wallets. Its key owns the
+        // user's Weekend Bell smart account and signs silently (no Privy confirm modal per trade):
+        // everything is testnet, and Weekend Bell shows its own confirmation before each trade.
+        embeddedWallets: { ethereum: { createOnLogin: 'off' }, solana: { createOnLogin: 'off' }, showWalletUIs: false },
       }}
     >
       <Registrar />
