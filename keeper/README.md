@@ -70,8 +70,8 @@ Both files are gitignored and testnet only.
 | Command | What it does |
 |---|---|
 | `npm run deploy [-- --wasm <path>] [--token-only] [--keep-contract]` | Creates/funds identities (friendbot), creates classic `USDC` issued by `wb-admin` and its SAC, adds trustlines and funds `wb-funder` (100k) and bots (10k each), uploads + deploys `weekend_bell` with `(admin, token, pyth verifier)`, writes `deployments/testnet.json` and `web/public/deployments.json`. Idempotent for identities/token. |
-| `npm run sandbox` | Creates the shared judge sandbox. **Synthetic oracle.** It has its own `weekend_bell` on a mock verifier, whose signer key lives outside the repo in `~/.wbsecrets/sandbox-signer.key` (override with `WB_SECRETS_DIR`). It uses the official USDC and faucet, registers SYNTH_A/B/C, and opens 3 `replay=true` markets for about 29 days. Writes `deployments/sandbox.json` and `web/public/deployments.sandbox.json`. |
-| `npm run sandbox:settle [-- --wait]` | After the sandbox close: settles each market with the synthetic open signed by the sandbox key, then withdraws the funder's leftover. |
+| `npm run sandbox:deploy [-- --edges v2\|v3] [--fund 20000] [--verifier <C...>]` | Creates the **rolling practice sandbox** (**synthetic oracle**: not Pyth data). Admin and funder are one identity, `wb-sbx-admin`. It deploys its own `weekend_bell` on the existing mock verifier (which trusts the sandbox test signer, `~/.wbsecrets/sandbox-signer.key`, outside the repo), trading the official test USDC with the official faucet. It registers SYNTH_A/B/C, funds the funder from `wb-admin` once, and writes `deployments/sandbox.json` and `web/public/deployments.sandbox.json` with `"rolling": true`, the schedule and the labelled sandbox bots. |
+| `npm run sandbox:cycle [-- --dry-run] [--no-create] [--no-bots]` | One rolling-sandbox step (GitHub Actions runs it at :02 and :32, `.github/workflows/sandbox-keeper.yml`). (1) It settles markets whose open has passed with a synthetic signed open at exactly `open_ts`, (2) withdraws the funder's leftover, then (3) opens the next SYNTH_A/B/C markets: trading closes 5 min before the next half hour, and the market opens and settles at it. Prices follow a seeded, mean-reverting random walk whose seed is derived from the signer key, so they are unpredictable but reproducible. It is idempotent (one market per symbol per slot) and safe when cron runs late or twice. In CI the keys come from `WB_SECRET_SBX_ADMIN` and `WB_SANDBOX_SIGNER_KEY`. Two labelled noise bots, with keys derived from the admin secret, trade small amounts on new markets. |
 | `npm run extend-ttl` | Extends to the network maximum (about 180 days): the instance and code TTLs of official and sandbox `weekend_bell`, the USDC SAC, the faucet, the mock verifier and the Pyth testnet verifier, plus the USDC balance entries held by those contracts. |
 | `npm run withdraw -- <id>...` | Funder withdraws a settled or voided market's leftover. |
 | `npm run set-feeds` | Admin registers TSLA->1435, QQQ->1363, VOO->1472 (v2 needs this before `create_market`; `deploy` does it automatically). |
@@ -81,22 +81,25 @@ Both files are gitignored and testnet only.
 | `npm run settle -- [<market_id>...] [--wait] [--payload-file f]` | Uses the archived open message if one exists (fixtures or `live/`), otherwise fetches it from Pyth at `open_ts_us`, and calls `settle`. No id = all Open markets. `--wait` waits until ledger time ≥ `close_ts`. |
 | `npm run claim -- <market_id>...` | Bots claim (or refund if voided); funder withdraws. |
 | `npm run replay -- <fixture> [--minutes 3] [--rounds 2] [--no-bots] [--no-settle]` | Demo: creates a market with the fixture's real signed reference, `close_ts` = now + N min, `open_ts` = the fixture's (past) open; bots trade; after close it shows the pre-market message being rejected, settles with the archived signed open via the real verifier, then claims. |
-| `npm run bots -- [--market <id>] [--rounds 2]` | `wb-alice`, `wb-bob`, `wb-carol` place randomized buys/sells on trading markets. |
+| `npm run bots -- [--strategy random\|weekend] [--market <id>] [--rounds 1] [--loop <min>] [--write-labels]` | Keeper bots on trading markets. `random`: randomized demo buys/sells. `weekend`: the labelled weekend crowd: `wb-alice` and `wb-bob` trade toward the Sunday-perp signal (the Hyperliquid 24/7 perp's move since the Friday reference; QQQ uses the Nasdaq-100 perp, VOO the S&P 500 perp) only when the trade has positive expected value after fees, and `wb-carol` is a small noise trader. `--loop 60` repeats hourly until trading closes. `--write-labels` records the bot wallets and strategies under `"bots"` in the deployments file. |
+| `npm run scoreboard` | Writes `web/public/scoreboard.json` (schema `web/src/scoreboard/schema.ts`, version 1) for every settled live market and the newest sandbox markets. It holds only derived numbers: the crowd mark's and Friday close's errors vs the open (bps), odds, Brier scores, and trade, trader and settle-tx counts. There are no prices. Rows found earlier are kept once RPC has dropped the events (about 7 days). |
 | `npm run status -- [<market_id>...]` | Markets with status, odds ladder, shares, weekend mark. |
-| `npm test` | Unit tests: NY time helpers, payload decoding, prior. |
+| `npm test` / `npm run lint` / `npm run typecheck` | Unit tests (NY time, payload decoding, prior, rolling schedule and walk, bot math, Brier, settle freshness), ESLint, `tsc`. |
 
-## Live weekend runbook (Fri 18 Dec 2026)
+## Live weekend runbook
+
+Weekend 1 (Fri 18 → Mon 21 Dec) is done. Weekend 2 is the Christmas gap: the reference is **Thu 24 Dec 12:59:59.800 ET**
+(early close), trading closes Sun 27 Dec 18:00 ET, and the open is **Mon 28 Dec 09:30:00.000 ET**.
 
 ```
-# after 21:00 UTC Friday (16:00 ET):
-npm run open-weekend -- --symbols TSLA,QQQ,VOO
-npm run bots              # optional activity
-# Monday 21 Dec after 14:30 UTC (09:30 ET); close was Sun 23:00 UTC:
-npm run settle
+# Thu 24 Dec after 18:00 UTC (13:00 ET), on the v3 official deployment:
+npm run open-weekend -- --symbols TSLA,QQQ,VOO --edges v3 --dry-run   # then without --dry-run
+npm run bots -- --strategy weekend --write-labels --loop 180   # labelled bot crowd until the close
+# Mon 28 Dec after 14:35 UTC (the fallback message exists from 09:35 ET):
+npm run settle          # settle, or settle_late if the 09:30:00.000 price is stale
 npm run claim -- <ids>
+npm run scoreboard      # web/public/scoreboard.json: crowd vs Friday close
 ```
-
-Note: the Christmas weekend's reference is Thu 24 Dec 12:59:59.800 ET (early close) and the open is Mon 28 Dec.
 
 ## Building the contract on this Windows machine
 There is no MSVC `link.exe`, so build with the GNU host toolchain through the Stellar CLI (soroban-sdk 30 requires that):
@@ -108,10 +111,19 @@ RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu stellar contract build --optimize
 Set `WB_DEPLOYMENTS_FILE=<path>` to do a scratch deploy that doesn't touch `deployments/testnet.json` or `web/public`.
 
 ## Layout
-- `src/config.ts` network constants, paths, deployments file, CLI identities
+- `src/cli.ts` command dispatcher; `src/commands/*.ts` one module per command group (deploy, weekend, status, bots, replay, demo, ttl, sandbox, scoreboard)
+- `src/config.ts` network constants, paths, deployments file and its type, identities (Stellar CLI, or `WB_SECRET_<NAME>` in CI)
 - `src/time.ts` New York calendar (holidays, early closes, reference/open/close times)
 - `src/pyth.ts` Pyth Pro client, signed message decoder, fixture store
 - `src/prior.ts` prior fitting
+- `src/rolling.ts` rolling sandbox schedule and seeded price walk
+- `src/strategy.ts` bot beliefs and LMSR trade sizing
 - `src/soroban.ts` RPC client (simulate, assemble, sign, send, poll) and Horizon helpers
-- `src/wb.ts` typed `weekend_bell` wrapper
-- `src/cli.ts` commands
+- `src/wb.ts` typed `weekend_bell` wrapper (v2 and v3: `settle_late`, 2..16 buckets)
+- `src/util.ts` shared helpers
+
+## Settlement (v3)
+`settle` reads the signed 09:30:00.000 message and checks its `feedUpdateTimestamp`. If the price is fresh (updated
+at most 1 s before), it calls `settle`. If it is stale, it fetches the fixed fallback message at 09:35:00.000 and calls
+`settle_late(id, stale_open, fallback)`. The contract re-checks both messages, so the keeper cannot choose a price.
+On a v2 contract (no `settle_late`) it settles with the 09:30:00.000 message as before.

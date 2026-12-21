@@ -1,7 +1,7 @@
 // Live weekend lifecycle: open markets from Pyth signed references, settle at the 09:30:00.000 open, claim, withdraw.
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { BOTS, keypair } from "../config.ts";
+import { BOTS, DEFAULT_EDGES_BPS, V3_EDGES_BPS, keypair } from "../config.ts";
 import {
   PythRecord, decodeSigned, describe, feedIdOf, fetchLatest, fetchPriceAt, fetchReference, findArchived,
   isRegularWithPrice, saveLive,
@@ -29,7 +29,7 @@ export async function cmdFetchPyth(argv: string[]) {
   console.log(`saved ${saveLive(rec)}`);
 }
 
-interface OpenOpts { b: number; fee: number; dryRun: boolean }
+interface OpenOpts { b: number; fee: number; dryRun: boolean; edges: number[] }
 
 async function openOne(sym: string, refTsUs: bigint, openTsUs: bigint, closeTs: bigint, o: OpenOpts) {
   sym = sym.toUpperCase();
@@ -37,12 +37,12 @@ async function openOne(sym: string, refTsUs: bigint, openTsUs: bigint, closeTs: 
   if (steppedBackMs) console.log(`  ${sym}: reference stepped back ${steppedBackMs}ms`);
   saveLive(rec);
   const { payload } = decodeSigned(Buffer.from(rec.payload_hex, "hex"));
-  const prior = priorForSymbol(sym);
+  const prior = priorForSymbol(sym, o.edges);
   console.log(`${sym}: ref ${describe(rec)}\n  ref time ${fmtUs(payload.timestampUs)}\n  close ${fmtNy(Number(closeTs) * 1000)}  open ${fmtUs(openTsUs)}`);
   console.log(`  prior (n=${prior.n}, mu ${prior.mu.toFixed(1)} sd ${prior.sd.toFixed(1)} bps): ${prior.bps.join(",")}`);
   const params = {
     funder: keypair("wb-funder"), symbol: sym, feedId: feedIdOf(sym), refPayloadHex: rec.payload_hex,
-    refTsUs: payload.timestampUs, openTsUs, closeTs, b: toBase(o.b), feeBps: o.fee, prior: prior.bps,
+    refTsUs: payload.timestampUs, openTsUs, closeTs, b: toBase(o.b), feeBps: o.fee, prior: prior.bps, edges: o.edges,
     admin: keypair("wb-admin"), replay: closeTs * 1_000_000n > openTsUs,
   };
   if (params.replay) console.log("  (replay=true: close is after the open, so this is a demo market that never feeds lastprice)");
@@ -61,8 +61,9 @@ export async function cmdOpenWeekend(argv: string[]) {
   const { values } = parseArgs({ args: argv, options: {
     symbols: { type: "string", default: "TSLA,QQQ,VOO" }, "ref-ts": { type: "string" }, "open-ts": { type: "string" },
     "close-ts": { type: "string" }, "close-in": { type: "string" }, b: { type: "string", default: "100" },
-    fee: { type: "string", default: "100" }, "dry-run": { type: "boolean" },
+    fee: { type: "string", default: "100" }, "dry-run": { type: "boolean" }, edges: { type: "string", default: "v2" },
   } });
+  const edges = values.edges === "v3" ? V3_EDGES_BPS : DEFAULT_EDGES_BPS;
   // the schedule: by default the gap after the most recent session close
   let sched = currentWeekend();
   if (values["ref-ts"]) {
@@ -84,7 +85,7 @@ export async function cmdOpenWeekend(argv: string[]) {
   }
   const out = [];
   for (const s of values.symbols!.split(",")) {
-    try { out.push(await openOne(s, sched.refTsUs, openTsUs, closeTs, { b: Number(values.b), fee: Number(values.fee), dryRun: !!values["dry-run"] })); }
+    try { out.push(await openOne(s, sched.refTsUs, openTsUs, closeTs, { b: Number(values.b), fee: Number(values.fee), dryRun: !!values["dry-run"], edges })); }
     catch (e) { console.error(`  ${s}: FAILED ${errMsg(e)}`); process.exitCode = 1; }
   }
   return out;
