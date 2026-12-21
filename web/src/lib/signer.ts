@@ -1,5 +1,8 @@
-// Who signs transactions. The app uses Freighter; the Node e2e test uses a Keypair.
-import { Keypair, TransactionBuilder } from '@stellar/stellar-sdk';
+// Who signs transactions. The web app routes every signature through `appSigner`, which forwards to
+// the wallet the user picked: a Stellar wallet extension (via Stellar Wallets Kit), a Privy
+// social-login wallet (Google or email), or an in-browser burner. Node scripts use KeypairSigner.
+import { Keypair, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Buffer } from 'buffer';
 
 export interface Signer {
   /** Returns the address that will sign (asks the wallet for access if needed). */
@@ -8,32 +11,26 @@ export interface Signer {
   sign(txXdr: string, networkPassphrase: string, address: string): Promise<string>;
 }
 
-/** Default signer: the Freighter browser extension. Loaded lazily so Node never imports it. */
-export class FreighterSigner implements Signer {
-  async connect(networkPassphrase: string): Promise<string> {
-    const freighter = await import('@stellar/freighter-api');
-    const conn = await freighter.isConnected();
-    if (!conn.isConnected) throw new Error('Freighter is not installed. Get it at freighter.app, then switch it to Testnet.');
-    const access = await freighter.requestAccess();
-    if (access.error) throw new Error(access.error.message ?? 'Freighter refused access.');
-    const net = await freighter.getNetworkDetails();
-    if (!net.error && net.networkPassphrase && net.networkPassphrase !== networkPassphrase) {
-      throw new Error('Freighter is on the wrong network. Switch it to Testnet and connect again.');
-    }
-    return access.address;
-  }
+/** How a wallet signs, so the UI can say "approve in your wallet" or nothing at all. */
+export type WalletKind = 'extension' | 'privy' | 'burner';
 
-  async sign(txXdr: string, networkPassphrase: string, address: string): Promise<string> {
-    const freighter = await import('@stellar/freighter-api');
-    const signed = await freighter.signTransaction(txXdr, { networkPassphrase, address });
-    if (signed.error) throw new Error(signed.error.message ?? 'Signing was cancelled in Freighter.');
-    return signed.signedTxXdr;
-  }
+/** A signer with a name and whether each signature needs the user's click. */
+export interface NamedSigner extends Signer {
+  readonly kind: WalletKind;
+  /** Short name for messages, e.g. "Varial" or "your Google wallet". */
+  readonly label: string;
+  /** True when every signature pops up a prompt the user has to approve. */
+  readonly prompts: boolean;
 }
 
-/** For tests and scripts only: signs with a local keypair. Never used by the web app. */
-export class KeypairSigner implements Signer {
-  constructor(private readonly kp: Keypair) {}
+/** For tests, scripts and the in-browser burner: signs with a local keypair, no prompt. */
+export class KeypairSigner implements NamedSigner {
+  readonly kind = 'burner' as const;
+  readonly prompts = false;
+  constructor(
+    private readonly kp: Keypair,
+    readonly label = 'the demo wallet',
+  ) {}
 
   async connect(): Promise<string> {
     return this.kp.publicKey();
@@ -44,5 +41,103 @@ export class KeypairSigner implements Signer {
     const tx = TransactionBuilder.fromXDR(txXdr, networkPassphrase);
     tx.sign(this.kp);
     return tx.toXDR();
+  }
+}
+
+/** The shape of Privy's `signRawHash` for extended chains (`@privy-io/react-auth/extended-chains`). */
+export type SignRawHashFn = (input: { address: string; chainType: 'stellar'; hash: `0x${string}` }) => Promise<{ signature: `0x${string}` }>;
+
+/**
+ * Signs with a Privy embedded Stellar wallet. Privy signs a raw 32-byte hash with the wallet's
+ * ed25519 key, so we hash the transaction ourselves (sha256 of the network-bound signature base),
+ * check the signature against the address, and attach it as a DecoratedSignature.
+ */
+export class PrivySigner implements NamedSigner {
+  readonly kind = 'privy' as const;
+  readonly prompts = false;
+  constructor(
+    readonly address: string,
+    private readonly signRawHash: SignRawHashFn,
+    readonly label = 'your Privy wallet',
+  ) {}
+
+  async connect(): Promise<string> {
+    return this.address;
+  }
+
+  async sign(txXdr: string, networkPassphrase: string, address: string): Promise<string> {
+    if (address !== this.address) throw new Error(`This Privy wallet is ${this.address}, not ${address}`);
+    const tx = TransactionBuilder.fromXDR(txXdr, networkPassphrase);
+    const hash = Buffer.from(tx.hash());
+    const { signature } = await this.signRawHash({ address, chainType: 'stellar', hash: `0x${hash.toString('hex')}` });
+    tx.addDecoratedSignature(decorate(address, hash, signature));
+    return tx.toXDR();
+  }
+}
+
+/** Turns a raw ed25519 signature (0x hex) over `hash` into a verified DecoratedSignature for `address`. */
+export function decorate(address: string, hash: Buffer, signatureHex: string): xdr.DecoratedSignature {
+  const sig = Buffer.from(signatureHex.replace(/^0x/, ''), 'hex');
+  if (sig.length !== 64) throw new Error(`Expected a 64-byte ed25519 signature, got ${sig.length} bytes.`);
+  const kp = Keypair.fromPublicKey(address);
+  if (!kp.verify(hash, sig)) throw new Error('The wallet returned a signature that does not match this transaction.');
+  return new xdr.DecoratedSignature({ hint: kp.signatureHint(), signature: sig });
+}
+
+/** Stellar Wallets Kit: Varial (formerly Freighter), xBull, Lobstr, Albedo, Rabet, Hana. Loaded lazily. */
+export class WalletsKitSigner implements NamedSigner {
+  readonly kind = 'extension' as const;
+  readonly prompts = true;
+  label = 'your wallet';
+
+  async connect(networkPassphrase: string): Promise<string> {
+    const { openWalletPicker } = await import('../wallet/kit');
+    const { address, walletName } = await openWalletPicker(networkPassphrase);
+    this.label = walletName;
+    return address;
+  }
+
+  async sign(txXdr: string, networkPassphrase: string, address: string): Promise<string> {
+    const { kitSign } = await import('../wallet/kit');
+    return kitSign(txXdr, networkPassphrase, address);
+  }
+}
+
+/** Forwards to whichever wallet is active. The app's single signer. */
+export class AppSigner implements Signer {
+  private inner: NamedSigner | null = null;
+
+  use(s: NamedSigner | null): void {
+    this.inner = s;
+  }
+
+  get current(): NamedSigner | null {
+    return this.inner;
+  }
+
+  connect(networkPassphrase: string): Promise<string> {
+    if (!this.inner) return Promise.reject(new Error('Choose a wallet first.'));
+    return this.inner.connect(networkPassphrase);
+  }
+
+  sign(txXdr: string, networkPassphrase: string, address: string): Promise<string> {
+    if (!this.inner) return Promise.reject(new Error('No wallet is connected.'));
+    return this.inner.sign(txXdr, networkPassphrase, address);
+  }
+}
+
+export const appSigner = new AppSigner();
+
+/**
+ * Kept for compatibility: StellarClient's default signer is `new FreighterSigner()`. It now routes
+ * to `appSigner`, i.e. the wallet the user picked (Varial and other extensions, Privy, or burner).
+ * @deprecated use `appSigner`.
+ */
+export class FreighterSigner implements Signer {
+  connect(networkPassphrase: string): Promise<string> {
+    return appSigner.connect(networkPassphrase);
+  }
+  sign(txXdr: string, networkPassphrase: string, address: string): Promise<string> {
+    return appSigner.sign(txXdr, networkPassphrase, address);
   }
 }

@@ -1,12 +1,25 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { TxResult, WeekendBellClient } from './lib/types';
 import type { DeploymentName } from './lib/client';
+import { appSigner, WalletsKitSigner, type NamedSigner, type WalletKind } from './lib/signer';
+import { burnerSigner, forgetBurner, loadBurner } from './wallet/burner';
+import { privyEnabled, privySignIn, privySignOut } from './wallet/privyStore';
+import { needsOnboarding, runOnboarding, type OnboardState } from './onboarding/machine';
+import { clientDeps } from './onboarding/deps';
 
 export interface Toast {
   id: number;
   kind: 'ok' | 'error' | 'info';
   text: string;
   hash?: string;
+}
+
+export interface WalletInfo {
+  kind: WalletKind | 'mock';
+  /** "Varial", "your Privy wallet (me@example.com)", "the demo wallet"... */
+  label: string;
+  /** Each signature needs the user's approval in a popup. */
+  prompts: boolean;
 }
 
 interface AppState {
@@ -16,8 +29,22 @@ interface AppState {
   available: DeploymentName[];
   address: string | null;
   balance: bigint | null;
+  wallet: WalletInfo | null;
   connecting: boolean;
+  /** Asks the user to pick a wallet (testnet) and sets it up. Resolves with the address, or null if cancelled. */
   connect: () => Promise<string | null>;
+  /** Connects a specific wallet kind (used by the chooser). */
+  connectWith: (kind: WalletKind) => Promise<string | null>;
+  disconnect: () => Promise<void>;
+  chooserOpen: boolean;
+  closeChooser: () => void;
+  /** Whether the lazy Privy bridge should be mounted. */
+  privyMounted: boolean;
+  /** Test-account setup progress; null when the dialog is closed. */
+  onboarding: OnboardState | null;
+  /** Runs (or re-runs) the test-account setup for the connected wallet. */
+  setupAccount: () => Promise<void>;
+  closeOnboarding: () => void;
   refreshWallet: () => Promise<void>;
   /** Bumped after every successful write, so views re-read the chain. */
   version: number;
@@ -39,6 +66,10 @@ export function useApp(): AppState {
 
 let toastId = 0;
 
+/** Which wallet to restore on reload. Extensions are not restored silently: they would prompt. */
+const WALLET_KEY = 'weekend-bell.wallet.v1';
+const store = typeof window !== 'undefined' ? window.localStorage : null;
+
 export function AppProvider({
   client,
   mockReason,
@@ -54,9 +85,14 @@ export function AppProvider({
 }) {
   const [address, setAddress] = useState<string | null>(null);
   const [balance, setBalance] = useState<bigint | null>(null);
+  const [wallet, setWallet] = useState<WalletInfo | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const [privyMounted, setPrivyMounted] = useState(() => privyEnabled && store?.getItem(WALLET_KEY) === 'privy');
+  const [onboarding, setOnboarding] = useState<OnboardState | null>(null);
   const [version, setVersion] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const chooserWaiter = useRef<((a: string | null) => void) | null>(null);
 
   const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((t) => t.id !== id)), []);
   const notify = useCallback(
@@ -79,23 +115,151 @@ export function AppProvider({
     void refreshWallet();
   }, [refreshWallet, version]);
 
-  const connect = useCallback(async () => {
-    setConnecting(true);
-    try {
+  /** Runs the 3-step setup with a progress dialog. Resolves when it ends (ok or not). */
+  const onboard = useCallback(
+    async (addr: string) => {
+      if (client.mode !== 'testnet') return;
+      const deps = clientDeps(client);
+      setOnboarding(null);
+      const final = await runOnboarding(addr, deps, (s) => setOnboarding(s));
+      setBalance(await client.balance(addr).catch(() => null));
+      bump();
+      // Close the dialog by itself shortly after a clean finish.
+      if (final.done) setTimeout(() => setOnboarding((s) => (s === final ? null : s)), 2500);
+    },
+    [client, bump],
+  );
+
+  /** Activates a signer, reads its address, and sets the account up if it is new. */
+  const activate = useCallback(
+    async (signer: NamedSigner, remember: boolean) => {
+      appSigner.use(signer);
       const a = await client.connect();
       setAddress(a);
+      setWallet({ kind: signer.kind, label: signer.label, prompts: signer.prompts });
+      if (remember && signer.kind !== 'extension') store?.setItem(WALLET_KEY, signer.kind);
+      if (client.mode === 'testnet') {
+        const need = await needsOnboarding(a, clientDeps(client)).catch(() => false);
+        if (need) await onboard(a);
+      }
       return a;
-    } catch (e) {
-      notify({ kind: 'error', text: (e as Error).message });
-      return null;
-    } finally {
-      setConnecting(false);
+    },
+    [client, onboard],
+  );
+
+  const connectWith = useCallback(
+    async (kind: WalletKind) => {
+      setConnecting(true);
+      // Close the chooser first: wallet popups (Privy, the kit's picker) must not sit under a modal.
+      setChooserOpen(false);
+      let result: string | null = null;
+      try {
+        if (kind === 'burner') {
+          result = await activate(burnerSigner(window.localStorage), true);
+        } else if (kind === 'privy') {
+          setPrivyMounted(true);
+          const signed = await privySignIn(true);
+          if (signed) result = await activate(signed.signer, true);
+        } else {
+          result = await activate(new WalletsKitSigner(), false);
+        }
+      } catch (e) {
+        appSigner.use(null);
+        notify({ kind: 'error', text: (e as Error).message });
+      } finally {
+        setConnecting(false);
+      }
+      chooserWaiter.current?.(result);
+      chooserWaiter.current = null;
+      return result;
+    },
+    [activate, notify],
+  );
+
+  const connect = useCallback(async () => {
+    if (client.mode === 'mock') {
+      setConnecting(true);
+      try {
+        const a = await client.connect();
+        setAddress(a);
+        setWallet({ kind: 'mock', label: 'the demo wallet', prompts: false });
+        return a;
+      } catch (e) {
+        notify({ kind: 'error', text: (e as Error).message });
+        return null;
+      } finally {
+        setConnecting(false);
+      }
     }
-  }, [client, notify]);
+    if (address) return address;
+    chooserWaiter.current?.(null);
+    setChooserOpen(true);
+    return new Promise<string | null>((resolve) => {
+      chooserWaiter.current = resolve;
+    });
+  }, [client, address, notify]);
+
+  const closeChooser = useCallback(() => {
+    if (connecting) return;
+    setChooserOpen(false);
+    chooserWaiter.current?.(null);
+    chooserWaiter.current = null;
+  }, [connecting]);
+
+  const disconnect = useCallback(async () => {
+    const kind = wallet?.kind;
+    appSigner.use(null);
+    setAddress(null);
+    setBalance(null);
+    setWallet(null);
+    store?.removeItem(WALLET_KEY);
+    if (kind === 'privy') await privySignOut();
+    if (kind === 'extension') await import('./wallet/kit').then((k) => k.kitDisconnect()).catch(() => undefined);
+  }, [wallet]);
+
+  const setupAccount = useCallback(async () => {
+    if (address) await onboard(address);
+  }, [address, onboard]);
+
+  const closeOnboarding = useCallback(() => setOnboarding(null), []);
+
+  // Restore the last burner or Privy session without prompting.
+  useEffect(() => {
+    if (client.mode !== 'testnet' || !store) return;
+    const kind = store.getItem(WALLET_KEY);
+    let cancelled = false;
+    (async () => {
+      if (kind === 'burner') {
+        if (!loadBurner(store)) return store.removeItem(WALLET_KEY);
+        const s = burnerSigner(store);
+        appSigner.use(s);
+        const a = await client.connect();
+        if (!cancelled) {
+          setAddress(a);
+          setWallet({ kind: s.kind, label: s.label, prompts: false });
+        }
+      } else if (kind === 'privy' && privyEnabled) {
+        const signed = await privySignIn(false).catch(() => null);
+        if (!signed || cancelled) return;
+        appSigner.use(signed.signer);
+        setAddress(await client.connect());
+        setWallet({ kind: 'privy', label: signed.signer.label, prompts: false });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [client]);
 
   const run = useCallback(
     async (label: string, fn: () => Promise<TxResult>, doneText?: (r: TxResult) => string) => {
-      const pending = notify({ kind: 'info', text: client.mode === 'mock' ? `${label}…` : `${label}: confirm in Freighter, then wait a few seconds for the ledger.` });
+      const how =
+        client.mode === 'mock'
+          ? `${label}…`
+          : wallet?.prompts
+            ? `${label}: approve it in ${wallet.label}, then wait a few seconds for the ledger.`
+            : `${label}: signing with ${wallet?.label ?? 'your wallet'} and waiting a few seconds for the ledger.`;
+      const pending = notify({ kind: 'info', text: how });
       try {
         const r = await fn().finally(() => dismiss(pending));
         notify({ kind: 'ok', text: doneText ? doneText(r) : `${label}: done.`, hash: r.hash || undefined });
@@ -106,12 +270,62 @@ export function AppProvider({
         return null;
       }
     },
-    [bump, client.mode, notify, dismiss],
+    [bump, client.mode, wallet, notify, dismiss],
   );
 
   const value = useMemo<AppState>(
-    () => ({ client, mockReason, deployment, available, address, balance, connecting, connect, refreshWallet, version, bump, toasts, notify, dismiss, run }),
-    [client, mockReason, deployment, available, address, balance, connecting, connect, refreshWallet, version, bump, toasts, notify, dismiss, run],
+    () => ({
+      client,
+      mockReason,
+      deployment,
+      available,
+      address,
+      balance,
+      wallet,
+      connecting,
+      connect,
+      connectWith,
+      disconnect,
+      chooserOpen,
+      closeChooser,
+      privyMounted,
+      onboarding,
+      setupAccount,
+      closeOnboarding,
+      refreshWallet,
+      version,
+      bump,
+      toasts,
+      notify,
+      dismiss,
+      run,
+    }),
+    [
+      client,
+      mockReason,
+      deployment,
+      available,
+      address,
+      balance,
+      wallet,
+      connecting,
+      connect,
+      connectWith,
+      disconnect,
+      chooserOpen,
+      closeChooser,
+      privyMounted,
+      onboarding,
+      setupAccount,
+      closeOnboarding,
+      refreshWallet,
+      version,
+      bump,
+      toasts,
+      notify,
+      dismiss,
+      run,
+    ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -139,4 +353,9 @@ export function useRoute(): string[] {
     return () => window.removeEventListener('hashchange', on);
   }, []);
   return route;
+}
+
+/** Forget the browser's demo wallet key (TEST ONLY). */
+export function forgetDemoWallet(): void {
+  if (store) forgetBurner(store);
 }

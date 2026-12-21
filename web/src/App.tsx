@@ -1,17 +1,25 @@
+import { lazy, Suspense } from 'react';
 import { useApp, useRoute } from './state';
-import { WalletButton } from './components/Wallet';
+import { WalletButton, WalletChooser } from './components/Wallet';
+import { OnboardingDialog } from './onboarding/OnboardingDialog';
+import { PRIVY_APP_ID, privyEnabled } from './wallet/privyStore';
+import { defaultDeployment, deploymentHref, mockHref } from './onboarding/site';
 import { Toasts } from './components/Toasts';
 import { MarketsPage } from './pages/Markets';
 import { MarketDetailPage } from './pages/MarketDetail';
 import { AboutPage } from './pages/About';
 import { contractUrl } from './lib/format';
 import { BellMark } from './components/BellMark';
-import { DEPLOYMENT_FILES } from './lib/client';
-import { SYNTHETIC_ORACLE_LABEL, oracleKind } from './lib/oracle';
+import { oracleKind } from './lib/oracle';
+
+const PrivyBridge = lazy(() => import('./wallet/PrivyBridge'));
 
 export function App() {
   const route = useRoute();
-  const { client, mockReason, deployment, available } = useApp();
+  const { client, mockReason, deployment, available, privyMounted } = useApp();
+  // "main" is always present on testnet; the switch appears when there is a sandbox to switch to.
+  const hasPractice = available.includes('sandbox');
+  const hasLive = deployment !== 'main';
   const synthetic = oracleKind(client) === 'synthetic';
   const page = route[0] ?? '';
 
@@ -26,17 +34,19 @@ export function App() {
           and balances are invented and simulated in your browser. Nothing is sent to Stellar.
         </div>
       )}
-      {synthetic && (
-        <div className="synthetic-banner" role="alert">
-          <strong>{SYNTHETIC_ORACLE_LABEL}.</strong> This deployment settles on prices signed by a mock verifier, not on Pyth.
-          Prices and settlements here only demonstrate the contract. {client.deployments?.oracleNote && client.deployments.oracleNote !== SYNTHETIC_ORACLE_LABEL ? client.deployments.oracleNote : ''}
-        </div>
-      )}
-      {deployment !== 'main' && client.mode === 'testnet' && (
-        <div className="demo-banner" role="status">
-          <strong>{deployment === 'demo' ? 'Your demo deployment.' : 'Sandbox deployment.'}</strong> Reading contract{' '}
-          {client.contractId.slice(0, 6)}…{client.contractId.slice(-4)} from {DEPLOYMENT_FILES[deployment]} on Stellar testnet.{' '}
-          <a href="./">Back to the main deployment</a>
+      {synthetic && client.mode === 'testnet' && (
+        <div className="practice-line" role="status">
+          {deployment === 'sandbox' ? (
+            <>
+              <strong>Practice markets.</strong> Fake prices from a test signer, not Pyth data. A new round opens and settles every
+              30 minutes, so you can watch a full cycle.{' '}
+              {hasLive && <a href={deploymentHref('main')}>See the live markets settled by Pyth</a>}
+            </>
+          ) : (
+            <>
+              <strong>Your demo deployment.</strong> Fake prices from a test signer, not Pyth data.
+            </>
+          )}
         </div>
       )}
       <header className="topbar">
@@ -52,6 +62,16 @@ export function App() {
             How it works
           </a>
         </nav>
+        {client.mode === 'testnet' && hasPractice && (
+          <nav className="dep-switch" aria-label="Markets">
+            <a href={deploymentHref('sandbox')} aria-current={deployment === 'sandbox'}>
+              Practice
+            </a>
+            <a href={deploymentHref('main')} aria-current={deployment === 'main'}>
+              Live (real Pyth)
+            </a>
+          </nav>
+        )}
         <WalletButton />
       </header>
       <main id="main">
@@ -65,12 +85,11 @@ export function App() {
       </main>
       <footer className="foot">
         <span>Stellar testnet only. Test USDC has no value.</span>
-        {available.includes('demo') && deployment !== 'demo' && <a href="?deployment=demo">View your own demo deployment</a>}
-        {available.includes('sandbox') && deployment !== 'sandbox' && <a href="?deployment=sandbox">View the sandbox deployment</a>}
+        {available.includes('demo') && deployment !== 'demo' && <a href={deploymentHref('demo')}>View your own demo deployment</a>}
         {client.mode === 'testnet' ? (
-          <a href="?mock=1">Try the offline mock demo</a>
+          <a href={mockHref()}>Try the offline mock demo</a>
         ) : mockReason?.includes('mock=1') ? (
-          <a href="./">Use the testnet contract</a>
+          <a href={deploymentHref(defaultDeployment())}>Use the testnet contract</a>
         ) : null}
         {client.mode === 'testnet' ? (
           <a href={contractUrl(client.contractId)} target="_blank" rel="noreferrer">
@@ -81,6 +100,13 @@ export function App() {
         )}
       </footer>
       <Toasts />
+      <WalletChooser />
+      <OnboardingDialog />
+      {privyEnabled && privyMounted && (
+        <Suspense fallback={null}>
+          <PrivyBridge appId={PRIVY_APP_ID} />
+        </Suspense>
+      )}
     </>
   );
 }
