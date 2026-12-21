@@ -15,7 +15,8 @@ export const CLOSE_BEFORE_OPEN_S = 300;
 export const MIN_TRADING_S = 900;
 /** Walk slot 0 (Mon 21 Dec 2026 00:00 UTC). */
 export const GENESIS_S = Date.UTC(2026, 11, 21) / 1000;
-export const CRON = "*/30 * * * *";
+/** GitHub cron (off the :00/:30 peak, when scheduled runs are most delayed). */
+export const CRON = "2,32 * * * *";
 
 export const ROLLING_SYMBOLS = [
   { symbol: "SYNTH_A", feedId: 990101, start: 100 },

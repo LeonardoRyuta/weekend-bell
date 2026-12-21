@@ -1,0 +1,34 @@
+# Rolling practice sandbox (SYNTHETIC ORACLE: not Pyth data). Every 30 minutes: settle the sandbox markets whose
+# open has passed (synthetic signed open), withdraw the funder's leftover, open the next SYNTH_A/B/C markets.
+# Idempotent: one market per symbol per slot, and a late or repeated run only does what is still due.
+# Secrets: the sandbox admin (wb-sbx-admin, testnet only) and the sandbox test signer. Nothing else.
+name: sandbox keeper
+
+on:
+  schedule:
+    - cron: "2,32 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sandbox-keeper
+  cancel-in-progress: false
+
+jobs:
+  cycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: sandbox cycle
+        run: npm run sandbox:cycle -w keeper
+        env:
+          WB_SECRET_SBX_ADMIN: ${{ secrets.WB_SECRET_SBX_ADMIN }}
+          WB_SANDBOX_SIGNER_KEY: ${{ secrets.WB_SANDBOX_SIGNER_KEY }}

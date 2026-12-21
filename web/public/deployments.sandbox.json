@@ -9,42 +9,60 @@
     "issuer": "GBM42LKQIZN2TOWOM2C4FBU62GKDJAWIKMLOYQ6HVVMPUNUED6HYXFBU",
     "decimals": 7
   },
-  "pythVerifier": "CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4",
-  "admin": "GBM42LKQIZN2TOWOM2C4FBU62GKDJAWIKMLOYQ6HVVMPUNUED6HYXFBU",
-  "funder": "GBUCEY7DNA6JPX2DAPU44WB525UOERM2DE4C5FQ4QE3NOMZVYSPFOXJD",
-  "contractId": "CD25AXV332BTH76O6CRBCST5TJNMB74F2S7WGAQPUCOHBO7BVYZMXU5B",
-  "wasmHash": "2a12c48da3047a0edc84ff1ac2d313e63ed4bef42296efb224ec30e891843171",
-  "deployedAt": "2026-12-17T23:13:17.412Z",
   "faucet": "CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM",
+  "contractId": "CCYPYYD3TYO5RIVRIM2T2IXRTVSSVUB5EZGYCWE7X72LJ34T6POHIHLZ",
+  "wasmHash": "2a12c48da3047a0edc84ff1ac2d313e63ed4bef42296efb224ec30e891843171",
+  "deployTx": "da70d6e697a80a31e4af2b81e7e90ad3e40b7deae2654fbe918b1897f233d013",
+  "pythVerifier": "CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4",
+  "admin": "GCWD4BONSTPJFD7KKRMQCD2YZH2LSLJTLCKHWQFGQQ7FCVASBF6452NQ",
+  "funder": "GCWD4BONSTPJFD7KKRMQCD2YZH2LSLJTLCKHWQFGQQ7FCVASBF6452NQ",
+  "deployedAt": "2026-12-21T18:59:33.510Z",
   "oracle": "synthetic",
-  "oracleNote": "SYNTHETIC ORACLE: not Pyth data. Shared judge sandbox: fake round prices signed by a sandbox test key, checked by a mock verifier.",
-  "markets": [
+  "oracleNote": "SYNTHETIC ORACLE: not Pyth data. Rolling practice sandbox: a new market every 30 minutes on made-up prices, signed by a sandbox test key and checked by a mock verifier.",
+  "rolling": true,
+  "schedule": {
+    "cron": "2,32 * * * *",
+    "cycleSecs": 1800,
+    "closeBeforeOpenSecs": 300,
+    "minTradingSecs": 900,
+    "note": "Every 30 min (GitHub Actions, may start a few minutes late): settle markets whose open has passed, then open new ones that close 5 min before the next half hour and settle at it."
+  },
+  "edgesBps": [
+    -600,
+    -400,
+    -250,
+    -150,
+    -50,
+    50,
+    150,
+    250,
+    400,
+    600
+  ],
+  "symbols": [
     {
-      "id": 0,
       "symbol": "SYNTH_A",
-      "feedId": 990101,
-      "refPrice": 100,
-      "refTsUs": "1797022799800000",
-      "openTsUs": "1797258600000000",
-      "closeTs": "1800054812"
+      "feedId": 990101
     },
     {
-      "id": 1,
       "symbol": "SYNTH_B",
-      "feedId": 990102,
-      "refPrice": 200,
-      "refTsUs": "1797022799800000",
-      "openTsUs": "1797258600000000",
-      "closeTs": "1800054833"
+      "feedId": 990102
     },
     {
-      "id": 2,
       "symbol": "SYNTH_C",
-      "feedId": 990103,
-      "refPrice": 50,
-      "refTsUs": "1797022799800000",
-      "openTsUs": "1797258600000000",
-      "closeTs": "1800054852"
+      "feedId": 990103
+    }
+  ],
+  "bots": [
+    {
+      "address": "GCFOORK37DCR7BJETOXXKJVKHGWURACVXXLSPYZGIHXOUQODYI74O36F",
+      "label": "Sandbox bot (bot-1)",
+      "strategy": "noise trader: small random trades on new sandbox markets, max $8"
+    },
+    {
+      "address": "GBDC2ZTCV7G6GQ3OLJ254PRQ5VBU3LYYCUYLX4ATTLN7NVEC3JHIB3Y6",
+      "label": "Sandbox bot (bot-2)",
+      "strategy": "noise trader: small random trades on new sandbox markets, max $5"
     }
   ]
 }
