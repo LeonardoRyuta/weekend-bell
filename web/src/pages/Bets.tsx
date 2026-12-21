@@ -39,7 +39,7 @@ function BetRow({ b, href, act }: { b: Bet; href: string; act: boolean }) {
       </a>
       <p className="bet-text">{betSentence(b, whenFor(b))}</p>
       {can && (
-        <button className="btn btn-brass btn-small" disabled={inFlight} onClick={() => void collect(asCollectable(b))}>
+        <button className="btn btn-act btn-sm" disabled={inFlight} onClick={() => void collect(asCollectable(b))}>
           {inFlight ? 'Collecting…' : `${b.state === 'refund' ? 'Refund' : 'Collect'} ${usd(b.collect)}`}
         </button>
       )}
@@ -58,7 +58,7 @@ const otherName = (d: string) => (d === 'main' ? 'real-price markets' : d === 's
 /** #/bets: every position this account holds, and one button to collect what it won. */
 export function BetsPage() {
   const { address, connect, connecting } = useApp();
-  const { bets, here, elsewhere, toCollect, ledger, loading, error, reload } = useBets();
+  const { bets, here, elsewhere, toCollect, ledger, error, reload } = useBets();
   const { collectAll, progress } = useCollect();
   const ready = here.filter((b) => (b.state === 'won' || b.state === 'refund') && b.collect > 0);
   const history = Object.entries(ledger)
@@ -73,7 +73,7 @@ export function BetsPage() {
       {!address ? (
         <div className="empty-state">
           <p>Sign in to see your bets and collect what you won.</p>
-          <button className="btn btn-brass" onClick={() => void connect()} disabled={connecting}>
+          <button className="btn btn-act" onClick={() => void connect()} disabled={connecting}>
             {connecting ? 'Signing in…' : 'Sign in'}
           </button>
         </div>
@@ -100,7 +100,7 @@ export function BetsPage() {
               </h2>
               {ready.length > 1 && (
                 <p>
-                  <button className="btn btn-brass" disabled={!!progress} onClick={() => void collectAll(ready.map(asCollectable))}>
+                  <button className="btn btn-act" disabled={!!progress} onClick={() => void collectAll(ready.map(asCollectable))}>
                     {progress ? `Collecting ${progress.done + 1} of ${progress.total}…` : `Collect all ${usd(toCollect)}`}
                   </button>
                 </p>
@@ -177,7 +177,6 @@ export function BetsPage() {
               </ul>
             </section>
           )}
-          {loading && bets.length > 0 && <p className="muted small" role="status">Checking for changes…</p>}
         </>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useApp } from '../state';
-import { TESTNET_LOG_URL, botDirectory, botName, botTag } from '../lib/bots';
+import { TESTNET_LOG_URL, botDirectory, botKind, botName } from '../lib/bots';
 import { accountUrl, shortAddr } from '../lib/format';
 import type { BotInfo } from '../lib/types';
 
@@ -10,7 +10,7 @@ export function useBots(): Map<string, BotInfo> {
   return useMemo(() => botDirectory(client.deployments), [client]);
 }
 
-/** An address, with "bot · strategy (labelled test bot)" when it is one of ours. */
+/** An address, with "our test bot, strategy" when it is one of ours. */
 export function Trader({ address, bots, me }: { address: string; bots: Map<string, BotInfo>; me?: string | null }) {
   const bot = bots.get(address);
   return (
@@ -18,10 +18,10 @@ export function Trader({ address, bots, me }: { address: string; bots: Map<strin
       <a href={accountUrl(address)} target="_blank" rel="noreferrer" className="mono">
         {shortAddr(address)}
       </a>
-      {me && address === me && <span className="label label-you">you</span>}
+      {me && address === me && <span className="label label-you"> (you)</span>}
       {bot && (
         <span className="label label-bot" title={`${bot.label ?? 'Weekend Bell test bot'}${bot.strategy ? `: ${bot.strategy}` : ''}`}>
-          {botTag(bot)}
+          {' '}our test bot, {botKind(bot).toLowerCase()}
         </span>
       )}
     </span>

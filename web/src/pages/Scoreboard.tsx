@@ -72,13 +72,15 @@ export function ScoreboardPage() {
 
   return (
     <div className="page scoreboard">
-      <header className="page-head score-head">
+      <header className="page-head">
+        <div>
         <h1 className="question">How close was the crowd?</h1>
         <p className="page-dek">
           Every weekend, the market&rsquo;s odds add up to one forecast of Monday&rsquo;s opening price: the weekend mark. Was
           it closer to the real open than simply assuming Friday&rsquo;s close would hold?
         </p>
         <p className="muted">A miss is how far a guess was from the verified opening price, as a share of that price. Smaller is better.</p>
+        </div>
       </header>
 
       {load.state === 'loading' && <p className="muted loading">Reading the scoreboard…</p>}
@@ -207,7 +209,7 @@ function ScoreSection({
 
       <p className="dotplot-key" aria-hidden="true">
         <span>Bronze dot: the crowd&rsquo;s miss</span>
-        <span>Hollow dot: {ref.toLowerCase()}&rsquo;s miss</span>
+        <span>Hollow dot: {kind === 'synthetic' ? 'the start price' : 'Friday’s close'}, if nothing moved</span>
       </p>
       <ul className="dotplot" aria-label={`How far each guess missed. Bronze: the crowd. Hollow: ${ref}.`}>
         {list.map((m) => {
@@ -227,7 +229,7 @@ function ScoreSection({
                 {quiet
                   ? `No trades. The starting odds missed by ${absPct(crowd)}.`
                   : crowd < fri
-                    ? `Crowd missed by ${absPct(crowd)}, ${ref.toLowerCase()} by ${absPct(fri)}.`
+                    ? `Crowd missed by ${absPct(crowd)}, ${kind === 'synthetic' ? 'the start price' : 'Friday’s close'} by ${absPct(fri)}.`
                     : crowd === fri
                       ? `Both missed by ${absPct(crowd)}.`
                       : `${ref} was closer: ${absPct(fri)} against the crowd’s ${absPct(crowd)}.`}

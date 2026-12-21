@@ -39,3 +39,8 @@
 .settle .details {
   margin-top: var(--sp-5);
 }
+.foot-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}

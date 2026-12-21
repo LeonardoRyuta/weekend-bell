@@ -11,11 +11,13 @@ export function AboutPage() {
   return (
     <article className="page about prose">
       <header className="page-head">
+        <div>
         <h1 className="question">Stocks stop trading on Friday. The news doesn&rsquo;t.</h1>
         <p className="page-dek">
           Weekend Bell is a market for one question: where will a stock open on Monday morning? You trade it over the weekend,
           you pay in full up front, and it settles on the signed opening price at 09:30:00.000 New York time.
         </p>
+        </div>
       </header>
 
       <section className="about-sec">
