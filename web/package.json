@@ -15,7 +15,9 @@
   "dependencies": {
     "@creit.tech/stellar-wallets-kit": "^2.8.0",
     "@fontsource/big-shoulders-display": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/ibm-plex-sans-condensed": "^5.3.1",
     "@privy-io/react-auth": "^3.54.0",
     "@stellar/freighter-api": "^6.0.2",
     "@stellar/stellar-sdk": "~17.4",
