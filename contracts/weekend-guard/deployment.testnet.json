@@ -1,0 +1,71 @@
+{
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "guard": {
+    "contractId": "CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT",
+    "wasmSha256": "7ae7dca7019495145a992a7e43b2cd9cc2f126c112c3f1bd7a9d77847fa1733c",
+    "wasmHash": "44eee87484cd384e42fd4e89f4993c55293f3712591f88fda5bce30f2f36ab07",
+    "admin": "GCEQT5TSXULQL4EEQEELSQB454EECSW7ZAPCMCDRY776KE2YDFN43F5Z",
+    "uploadTx": "2575c8c59f91a9fc8fb9c4b49171d54ed4476bff71718e2f355a64d23e087c81",
+    "deployTx": "3f95500281ca1b3b0a1666e5dfb2877332ad032affde8bc727527a8ce7b82a1b",
+    "verifier": "CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52",
+    "markOracle": "CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT",
+    "markOracleNote": "Weekend Bell v2 (lastprice(Asset::Other(symbol))); switch with set_mark_oracle once v3 is deployed",
+    "config": "default_config()"
+  },
+  "stockIssuer": "GBP6PEVCLJNYFILQYELNXPSFC3PQJBWYIHXOGZL23YQCZKW4OU7AQNMW",
+  "assets": [
+    {
+      "code": "wbTSLA",
+      "token": "CBBOWUGDCU3QNFX65RONMVMMRFJXOPNORUVI7CHLQ5MSBN67CVYBOGYG",
+      "feedId": 1435,
+      "markAsset": {
+        "Other": "TSLA"
+      },
+      "setAssetTx": "26f5ee234a331e28bbe49c8891575270ff2022b43a30b9db1727242924a9b998"
+    },
+    {
+      "code": "wbQQQ",
+      "token": "CBLHIELTISSFXXBH255DCUCJZELMU453ZGDF2XL4DES6AMLIRYYV35J5",
+      "feedId": 1363,
+      "markAsset": {
+        "Other": "QQQ"
+      },
+      "setAssetTx": "86150e5ac4a845e2ecba1f7cd53a5c1a51fb816f5fa2019d75db87e8b9af1970",
+      "sacDeployTx": "974aa3a856cb81414b226e6726333294b707b3da3dfe64cfa0a253664619332b"
+    },
+    {
+      "code": "wbVOO",
+      "token": "CB3SYRETVKHQPSNKDYKMVUTWPU3OWAYWNEA557YOIJVDOWCX3H2EFDA6",
+      "feedId": 1472,
+      "markAsset": {
+        "Other": "VOO"
+      },
+      "setAssetTx": "2d76879bdb53974a2140dcb28ffd98b5a31f783d081108e56e10f9d4ff53bb7c",
+      "sacDeployTx": "2a7760556e73ea24fab884c213cf65d380d8faa67183c432d60715f09f7357d3"
+    }
+  ],
+  "txs": {
+    "pythRefresh_realPyth_3feeds": [
+      "e1ba05131fc8eeeb5339eb2f552c37610dfe9bcce36bf2914084a5c6ef8505cb",
+      "1021ce54cf50069eb8cbcbde0341a2cf05c1cc42453ef09a358423c8ee98a3f8"
+    ],
+    "lastprice_wbTSLA": "bf30f2a2612c4203368f286033506f2525cdcbaa622d7265b0a6e2fe8b5a43b5",
+    "lender_deposit_10_wbTSLA": "fc5fa18d0f27dc7437cf606cdb9d9e7bb27b761d23a8b6194e3d9ef58e57168d",
+    "lender_borrow_1000_USDC": "dda81b52e4faac5f3e32e2fc6025840b7968ec33fd0450a56267a6bac3d5c1ca",
+    "lender_repay_100_USDC": "67ea079a3ae676816fd27141626c70c9046349673abbc2e4f74642f9d1066f9d",
+    "lender_overborrow_simulation": "rejected in simulation with Error(Contract, #2) ExceedsLtv (no tx)",
+    "lender_borrow_when_guard_stale": "2026-12-21 19:00 UTC: quote -> StalePrice; borrow rejected in simulation with Error(Contract, #1) PriceUnavailable (no tx)",
+    "pending_weekend": "refresh_mark txs need the weekend window (from Fri 2026-12-25 20:00 UTC) and a live Weekend Bell market"
+  },
+  "lender": {
+    "contractId": "CDNZHUSMHCZVSU4WAM33RC7CFUDSNDQW7MAEFGGGQKLYP4A5OCTTMDNS",
+    "wasmSha256": "7096f3a969084e0b88a17abf97a50c5db021865caa3062dce481dce18be4de82",
+    "uploadTx": "9e9e0a58971bc2cfe1fdbd594319929832ffbc8e63da1d5f9371e29de7aeef0d",
+    "deployTx": "09ffc7548e4ffef47b03e4665c17c37219cccb74dff5c38a1710996850b5ca71",
+    "collateral": "wbTSLA",
+    "debt": "CD4KG7GW5FOMMHOLHCO5XQ7FLAXQ36EPYHQXKS23HG5CTHPOGXLW4LSS",
+    "ltvBps": 5000,
+    "fundTx": "c30d0b16bbdf1cd3807a6c4a55da9968d3634a01c6ff5b13a27e9e0f262b64dd"
+  }
+}
