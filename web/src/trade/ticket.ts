@@ -16,6 +16,8 @@ export interface TicketInput {
   chance: number;
   openDate: Date;
   oracle: OracleKindText;
+  /** Replays: the open already happened, so the headline uses the past tense. */
+  past?: boolean;
 }
 
 export interface Ticket {
@@ -85,12 +87,13 @@ export function formatTicket(t: TicketInput): Ticket {
   const min = Math.min(...paying.map((p) => p.x));
   const equal = paying.length > 0 && max - min < 0.005;
   const when = openWhen(t.openDate);
+  const opens = t.past ? 'opened' : 'opens';
   const headline =
     paying.length === 0
       ? 'Pick at least one range to see what you would receive.'
       : equal
-        ? `If ${t.symbol} opens ${where} on ${when} you receive ${usd(max)}.`
-        : `If ${t.symbol} opens ${where} on ${when} you receive between ${usd(min)} and ${usd(max)}, depending on the range.`;
+        ? `If ${t.symbol} ${opens} ${where} on ${when} you receive ${usd(max)}.`
+        : `If ${t.symbol} ${opens} ${where} on ${when} you receive between ${usd(min)} and ${usd(max)}, depending on the range.`;
   // Max loss: what you pay minus the least you can get back in any outcome.
   const floor = paying.length === t.payouts.length ? min : 0;
   const loss = Math.max(0, t.cost - floor);

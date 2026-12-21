@@ -48,7 +48,7 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
   const marketId = snap?.market.id;
   useEffect(() => {
     setChainCost(null);
-    if (marketId === undefined || !live || !canMarkCost(client)) return;
+    if (marketId === undefined || !live || view?.price == null || !canMarkCost(client)) return;
     let alive = true;
     void Promise.all([client.markCost(marketId, MOVE_BPS), client.markCost(marketId, -MOVE_BPS)]).then(([up, down]) => {
       if (alive && (up || down)) setChainCost({ up: up?.cost ?? null, down: down?.cost ?? null });
@@ -56,12 +56,12 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
     return () => {
       alive = false;
     };
-  }, [client, marketId, live, version]);
+  }, [client, marketId, live, version, view?.price == null]);
 
   const price = view?.price != null ? Number(view.price) / 10 ** view.decimals : null;
   const m = snap?.market;
   const ref = m ? refUsd(m) : null;
-  const local = m && live ? { up: costToMoveMark(m, MOVE_BPS).cost, down: costToMoveMark(m, -MOVE_BPS).cost } : null;
+  const local = m && live && view?.price != null ? { up: costToMoveMark(m, MOVE_BPS).cost, down: costToMoveMark(m, -MOVE_BPS).cost } : null;
   const guard = guardId(client.deployments);
   const fmtCost = (x: number) => (Number.isFinite(x) ? usd(x) : 'not possible (past the outer range)');
 

@@ -34,6 +34,11 @@ describe('ticket text', () => {
     expect(t.settlement).toContain('not by Pyth');
   });
 
+  it('replays use the past tense', () => {
+    const t = formatTicket({ symbol: 'SYNTH', ranges, payouts: pay([0], 5), cost: 1, chance: 0.1, openDate: open, oracle: 'synthetic', past: true });
+    expect(t.headline).toBe('If SYNTH opened below $94.00 on Monday 28 Dec, 09:30 ET you receive $5.00.');
+  });
+
   it('empty trade asks for a pick', () => {
     const t = formatTicket({ symbol: 'SYNTH', ranges, payouts: pay([], 0), cost: 0, chance: 0, openDate: open, oracle: 'mock' });
     expect(t.headline).toMatch(/^Pick at least one range/);

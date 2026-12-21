@@ -28,7 +28,7 @@ interface Props {
 export function TradeTicket(p: Props) {
   const hasTrade = p.payouts.some((x) => x > 0);
   const cost = p.quote ?? p.estCost;
-  const t = formatTicket({ symbol: p.symbol, ranges: p.ranges, payouts: p.payouts, cost, chance: p.chance, openDate: p.openDate, oracle: p.oracle });
+  const t = formatTicket({ symbol: p.symbol, ranges: p.ranges, payouts: p.payouts, cost, chance: p.chance, openDate: p.openDate, oracle: p.oracle, past: p.openDate.getTime() < Date.now() });
 
   return (
     <aside className="panel ticket" aria-labelledby="ticket-h">

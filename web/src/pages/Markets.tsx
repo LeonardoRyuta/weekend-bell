@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useApp, useNow } from '../state';
+import { useApp, useNow, useRoute } from '../state';
+import { ScoreboardPage } from './Scoreboard';
 import { WeekendClock } from '../components/WeekendClock';
 import { OddsSpark } from '../components/OddsSpark';
 import { PythCredit } from '../components/PythCredit';
@@ -26,8 +27,17 @@ const GROUPS: { phase: Phase; title: string; empty: string }[] = [
   { phase: 'Voided', title: 'Voided and refunded', empty: '' },
 ];
 
+/**
+ * App.tsx renders this page for every route it does not know, so #/scoreboard is
+ * served from here until App.tsx registers it directly.
+ */
 export function MarketsPage() {
-  const { client, version } = useApp();
+  const route = useRoute();
+  return route[0] === 'scoreboard' ? <ScoreboardPage /> : <MarketsList />;
+}
+
+function MarketsList() {
+  const { client, version, deployment, available } = useApp();
   const now = useNow(1000);
   const [markets, setMarkets] = useState<MarketSnapshot[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +68,11 @@ export function MarketsPage() {
       )}
 
       {markets && markets.length > 0 && <PythCredit what="Friday closes and Monday opens" />}
+      {markets && markets.some((x) => x.market.status === 'Settled') && (
+        <p className="small score-link">
+          <a href="#/scoreboard">Scoreboard: was the weekend crowd closer to the open than Friday&rsquo;s close?</a>
+        </p>
+      )}
       {markets &&
         GROUPS.map((g) => {
           const list = markets
@@ -72,14 +87,24 @@ export function MarketsPage() {
                 {g.title} <span className="count">{list.length}</span>
               </h2>
               {list.length === 0 ? (
-                <p className="muted">{g.empty}</p>
+                <div className="empty-state">
+                  <p className="muted">{g.empty}</p>
+                  {g.phase === 'Trading' && available.includes('sandbox') && deployment !== 'sandbox' && (
+                    <p>
+                      <a className="btn btn-brass btn-small" href="?deployment=sandbox">
+                        Try the practice sandbox now
+                      </a>{' '}
+                      <span className="muted small">Same contract code on testnet, with synthetic prices and free test USDC.</span>
+                    </p>
+                  )}
+                </div>
               ) : (
                 <div className="ledger" role="list">
                   <div className="ledger-head" aria-hidden="true">
                     <span>Stock</span>
                     <span>Friday close</span>
                     <span>{g.phase === 'Settled' ? 'Monday open' : 'Weekend mark'}</span>
-                    <span>Odds over the gap</span>
+                    <span>Where the market thinks it opens</span>
                     <span>Timing (New York)</span>
                   </div>
                   {list.map((s) => (
