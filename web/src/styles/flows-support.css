@@ -135,7 +135,7 @@
   justify-content: space-between;
   gap: var(--sp-3) var(--sp-5);
   padding: var(--sp-4) var(--sp-5);
-  background: var(--bronze-wash);
+  background: var(--well);
   border-radius: var(--r-ticket);
   margin: var(--sp-4) 0 var(--sp-6);
 }

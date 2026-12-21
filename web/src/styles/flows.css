@@ -63,10 +63,14 @@
   margin-top: var(--sp-3);
 }
 .trade-grid:has(> .ladder) {
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
 }
-.ladder thead th {
-  white-space: nowrap;
+.ladder {
+  min-width: 0;
+}
+.ladder td.range-odds {
+  min-width: 96px;
+  width: auto;
 }
 @media (max-width: 1000px) {
   .trade-grid:has(> .ladder) {
@@ -140,4 +144,12 @@ body:has(.sheet) .foot {
   --steps: 4;
   max-width: none;
   column-gap: var(--sp-4);
+}
+.ladder th,
+.ladder td {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.ladder thead th {
+  white-space: nowrap;
 }
