@@ -8,6 +8,7 @@ import { Toasts } from './components/Toasts';
 import { MarketsPage } from './pages/Markets';
 import { MarketDetailPage } from './pages/MarketDetail';
 import { AboutPage } from './pages/About';
+import { ScoreboardPage } from './pages/Scoreboard';
 import { contractUrl } from './lib/format';
 import { BellMark } from './components/BellMark';
 import { oracleKind } from './lib/oracle';
@@ -58,6 +59,9 @@ export function App() {
           <a href="#/" aria-current={page === '' || page === 'market' ? 'page' : undefined}>
             Markets
           </a>
+          <a href="#/scoreboard" aria-current={page === 'scoreboard' ? 'page' : undefined}>
+            Scoreboard
+          </a>
           <a href="#/about" aria-current={page === 'about' ? 'page' : undefined}>
             How it works
           </a>
@@ -79,6 +83,8 @@ export function App() {
           <MarketDetailPage id={Number(route[1])} />
         ) : page === 'about' ? (
           <AboutPage />
+        ) : page === 'scoreboard' ? (
+          <ScoreboardPage />
         ) : (
           <MarketsPage />
         )}

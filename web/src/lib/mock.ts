@@ -21,10 +21,13 @@ const FEE_BPS = 100;
 const EXP = -2; // synthetic prices in cents
 
 /** Synthetic instruments: invented names, round reference prices, typical gap sizes. */
+/** 12 buckets with an edge at 0 bps, so "Higher" / "Lower than Friday" are exact ranges. */
+export const EDGES_12_BPS = [-600, -400, -250, -150, -50, 0, 50, 150, 250, 400, 600];
+
 const SYNTH = [
-  { symbol: 'DEMO-A', price: 250, sigma: 230 },
-  { symbol: 'DEMO-B', price: 600, sigma: 110 },
-  { symbol: 'DEMO-C', price: 40, sigma: 320 },
+  { symbol: 'DEMO-A', price: 250, sigma: 230, edges: L.DEFAULT_EDGES_BPS },
+  { symbol: 'DEMO-B', price: 600, sigma: 110, edges: EDGES_12_BPS },
+  { symbol: 'DEMO-C', price: 40, sigma: 320, edges: L.DEFAULT_EDGES_BPS },
 ];
 
 export const SYNTHETIC_NOTE = 'Synthetic data: invented instruments and prices, not market data.';
@@ -76,7 +79,7 @@ export class MockClient implements WeekendBellClient {
     const windows = [w0, ...past];
     let id = 0;
     SYNTH.forEach((inst, n) => {
-      const prior = L.normalPriorBps(inst.sigma, L.DEFAULT_EDGES_BPS);
+      const prior = L.normalPriorBps(inst.sigma, inst.edges);
       const phases = ['trading', 'closed', 'settled', ...(n === 0 ? ['voided'] : [])] as const;
       phases.forEach((phase, k) => {
         const w = windows[k];
@@ -94,7 +97,7 @@ export class MockClient implements WeekendBellClient {
           phase === 'trading'
             ? Math.min(now + (2.2 + n * 3.5) * 3600_000, Math.max(w.sundayCutoff.getTime(), now + 600_000))
             : w.sundayCutoff.getTime();
-        const m = this.blank(id++, wk, prior, Math.floor(close / 1000), false);
+        const m = this.blank(id++, wk, prior, Math.floor(close / 1000), false, inst.edges);
         this.markets.push(m);
         this.opens.set(m.id, wk.openPrice);
         this.seedTrades(m, wk, phase === 'trading' ? 6 : 10);
@@ -121,7 +124,7 @@ export class MockClient implements WeekendBellClient {
     return (x - 3) / Math.sqrt(0.5);
   }
 
-  private blank(id: number, w: SynthWeekend, prior: number[], closeTs: number, replay: boolean): Market {
+  private blank(id: number, w: SynthWeekend, prior: number[], closeTs: number, replay: boolean, edges: number[] = L.DEFAULT_EDGES_BPS): Market {
     const b = BigInt(B_USDC) * UNIT;
     const deposit = fromUsdc(L.maxLoss(B_USDC, prior.map((p) => p / 10_000))) + 1n;
     return {
@@ -136,9 +139,9 @@ export class MockClient implements WeekendBellClient {
       close_ts: BigInt(closeTs),
       b,
       fee_bps: FEE_BPS,
-      edges_bps: [...L.DEFAULT_EDGES_BPS],
+      edges_bps: [...edges],
       prior_bps: prior,
-      shares: Array(11).fill(0n),
+      shares: Array(edges.length + 1).fill(0n),
       collateral: deposit,
       fees: 0n,
       deposit,
@@ -157,7 +160,7 @@ export class MockClient implements WeekendBellClient {
     for (let t = 0; t < n; t++) {
       const view = w.gapBps * (0.3 + this.r() * 0.6) + (this.r() - 0.5) * 220;
       const k = L.bucketForGap(view, m.edges_bps);
-      const delta = Array(11).fill(0n);
+      const delta = Array(m.edges_bps.length + 1).fill(0n);
       delta[k] = fromUsdc(4 + this.r() * 18);
       if (k > 0 && this.r() > 0.5) delta[k - 1] = fromUsdc(3 + this.r() * 6);
       if (k < 10 && this.r() > 0.5) delta[k + 1] = fromUsdc(3 + this.r() * 6);
@@ -222,7 +225,7 @@ export class MockClient implements WeekendBellClient {
     return g - (g * BigInt(m.fee_bps) + 9_999n) / 10_000n;
   }
   async position(id: number, user: string) {
-    return [...(this.positions.get(`${id}:${user}`) ?? Array(11).fill(0n))];
+    return [...(this.positions.get(`${id}:${user}`) ?? Array((this.markets.find((m) => m.id === id)?.edges_bps.length ?? 10) + 1).fill(0n))];
   }
 
   private requireTrading(m: Market) {

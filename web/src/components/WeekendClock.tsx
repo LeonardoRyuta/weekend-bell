@@ -57,10 +57,10 @@ export function WeekendClock({ now, markets: given }: { now: number; markets?: M
   let label: string;
   if (practice) {
     title = 'Practice the Monday open.';
-    sub = 'Fake prices, the real contract on Stellar testnet.';
+    sub = 'Fake prices, real contract.';
     if (count > 0 && nextClose) {
       n = countdown(nextClose - now);
-      label = `${plural(count, 'practice market', 'practice markets')} trading. Trading closes, then the round settles`;
+      label = `left to trade · ${plural(count, 'practice market', 'practice markets')} open, then the round settles`;
     } else {
       n = markets ? '—' : '…';
       label = markets ? 'No practice round is trading right now. A new one opens every 30 minutes' : 'Reading markets';
@@ -69,7 +69,7 @@ export function WeekendClock({ now, markets: given }: { now: number; markets?: M
     title = inside ? 'The stock market is closed.' : 'Markets are trading.';
     sub = 'Trade where it opens on Monday.';
     n = countdown(nextClose - now);
-    label = `${plural(count, 'market', 'markets')} trading. Time left to trade`;
+    label = `left to trade · ${plural(count, 'market', 'markets')} open`;
   } else {
     title = inside ? 'The stock market is closed.' : 'Stocks close Friday at 16:00.';
     sub = inside ? 'Trade where it opens on Monday.' : 'Trade where they open on Monday.';
