@@ -15,7 +15,7 @@ const QQQ: u32 = 1363;
 
 /// Synthetic TSLA weekend (+224 bps -> bucket 7) and a replay market on it.
 fn market() -> (Ctx, Fixture, u32) {
-    let fx = fixtures::synthetic("TSLA_2026-01-05").unwrap();
+    let fx = fixtures::synthetic("TSLA_2026-02-09").unwrap();
     let c = Ctx::with_signer(fx.open.ts_us / 1_000_000 + 100, fixtures::test_signer);
     let id = c.create(&fx);
     c.close();
@@ -205,7 +205,7 @@ fn multi_feed_payload() {
     ];
     let env_bytes = signing::sign_envelope(
         &signing::TEST_SECRET,
-        &signing::encode_payload(fx.open.ts_us, CHANNEL_200MS, &feeds),
+        &signing::encode_payload_upd(fx.open.ts_us, CHANNEL_200MS, &feeds, Some(fx.open.ts_us)),
     );
     // -250 bps -> bucket 3 ([-250, -150)).
     assert_eq!(settle_with(&c, id, &hex::encode(env_bytes)), Ok(3));

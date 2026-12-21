@@ -23,8 +23,14 @@ const SQRT2: i128 = 1_414_213_562_373_095_049;
 const EXP_MIN: i128 = -42 * SCALE;
 /// Extra base units charged on buys and withheld on sells to absorb series error.
 pub const ROUNDING_GUARD: i128 = 1;
-/// Number of outcome buckets.
+/// Number of outcome buckets of the default layout (10 edges).
 pub const N: u32 = 11;
+/// v3: most buckets a market may have (edges + 1).
+pub const MAX_N: usize = 16;
+/// v3: fewest buckets a market may have.
+pub const MIN_N: usize = 2;
+/// Fixed-size scratch array; a market with `n` buckets uses the first `n` entries.
+pub type Arr = [i128; MAX_N];
 
 /// `a * b / SCALE`, truncated toward zero.
 #[inline]
@@ -120,14 +126,11 @@ pub fn ln_bps(p_bps: u32) -> i128 {
     ln(p_bps as i128 * SCALE / 10_000)
 }
 
-/// LMSR state vector `x_i = ln(p_i) + s_i / b` (fixed point).
-pub fn state(
-    ln_prior: &[i128; N as usize],
-    shares: &[i128; N as usize],
-    b: i128,
-) -> [i128; N as usize] {
-    let mut x = [0i128; N as usize];
-    for i in 0..N as usize {
+/// LMSR state vector `x_i = ln(p_i) + s_i / b` (fixed point) for the first
+/// `ln_prior.len()` buckets; the rest of the array is zero.
+pub fn state(ln_prior: &[i128], shares: &[i128], b: i128) -> Arr {
+    let mut x = [0i128; MAX_N];
+    for i in 0..ln_prior.len() {
         x[i] = ln_prior[i] + shares[i] * SCALE / b;
     }
     x
@@ -135,26 +138,18 @@ pub fn state(
 
 /// Cost in token base units of moving the outstanding shares from `before` to
 /// `after` (componentwise `after >= before`), rounded up plus the guard.
-pub fn buy_cost(
-    ln_prior: &[i128; N as usize],
-    before: &[i128; N as usize],
-    after: &[i128; N as usize],
-    b: i128,
-) -> i128 {
-    let d = lse(&state(ln_prior, after, b)) - lse(&state(ln_prior, before, b));
+pub fn buy_cost(ln_prior: &[i128], before: &[i128], after: &[i128], b: i128) -> i128 {
+    let n = ln_prior.len();
+    let d = lse(&state(ln_prior, after, b)[..n]) - lse(&state(ln_prior, before, b)[..n]);
     let d = if d < 0 { 0 } else { d };
     div_ceil(b * d, SCALE) + ROUNDING_GUARD
 }
 
 /// Proceeds in token base units of moving the outstanding shares from `before`
 /// down to `after`, rounded down minus the guard (never negative).
-pub fn sell_proceeds(
-    ln_prior: &[i128; N as usize],
-    before: &[i128; N as usize],
-    after: &[i128; N as usize],
-    b: i128,
-) -> i128 {
-    let d = lse(&state(ln_prior, before, b)) - lse(&state(ln_prior, after, b));
+pub fn sell_proceeds(ln_prior: &[i128], before: &[i128], after: &[i128], b: i128) -> i128 {
+    let n = ln_prior.len();
+    let d = lse(&state(ln_prior, before, b)[..n]) - lse(&state(ln_prior, after, b)[..n]);
     let v = b * d / SCALE - ROUNDING_GUARD;
     if v < 0 {
         0
@@ -170,11 +165,12 @@ pub fn max_loss(min_prior_bps: u32, b: i128) -> i128 {
     div_ceil(b * neg_ln, SCALE) + ROUNDING_GUARD
 }
 
-/// Instantaneous prices `exp(x_i - LSE(x))`, scaled to `out_scale` and rounded down.
-pub fn prices(x: &[i128; N as usize], out_scale: i128) -> [i128; N as usize] {
+/// Instantaneous prices `exp(x_i - LSE(x))` of the buckets in `x`, scaled to
+/// `out_scale` and rounded down; the rest of the array is zero.
+pub fn prices(x: &[i128], out_scale: i128) -> Arr {
     let l = lse(x);
-    let mut p = [0i128; N as usize];
-    for i in 0..N as usize {
+    let mut p = [0i128; MAX_N];
+    for i in 0..x.len() {
         p[i] = exp_neg(x[i] - l) * out_scale / SCALE;
     }
     p
@@ -296,7 +292,7 @@ mod tests {
             123_456_789,
         ];
         let x = state(&ln_p, &s, 1_000_000_000);
-        let p = prices(&x, 10_000_000);
+        let p = prices(&x[..11], 10_000_000);
         let sum: i128 = p.iter().sum();
         assert!((10_000_000 - 11..=10_000_000).contains(&sum), "sum {sum}");
     }

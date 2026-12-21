@@ -159,7 +159,7 @@ impl Ctx {
 
     /// An 11-entry vector with `amount` in bucket `i`.
     pub fn one(&self, i: u32, amount: i128) -> Vec<i128> {
-        let mut v = crate::storage::zeros(&self.env);
+        let mut v = crate::storage::zeros(&self.env, 11);
         v.set(i, amount);
         v
     }

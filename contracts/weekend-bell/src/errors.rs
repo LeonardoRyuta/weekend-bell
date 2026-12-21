@@ -45,4 +45,16 @@ pub enum Error {
     UnknownSymbol = 17,
     /// v2: the open message's `publisherCount` is below the market's `min_publishers`.
     TooFewPublishers = 18,
+    /// v3: the open message's price is stale: its `feedUpdateTimestamp` is missing or
+    /// more than `FRESH_TOL_US` before the open. Use `settle_late`.
+    StaleOpen = 19,
+    /// v3: `settle_late` was given an open message that does not prove staleness
+    /// (it is fresh, or it lacks `feedUpdateTimestamp`), so `settle` must be used.
+    NotStale = 20,
+    /// v3: the fallback message at `open_ts_us + FALLBACK_DELAY_US` is stale too, or
+    /// lacks `feedUpdateTimestamp`. The market can then only be voided.
+    StaleFallback = 21,
+    /// v3: `mark_cost` asked for a move the market cannot reach (beyond the outer
+    /// bucket's midpoint).
+    Unreachable = 22,
 }

@@ -6,9 +6,13 @@ use super::fixtures;
 use super::setup::*;
 use crate::{Asset, Error, Status, MAX_B, ODDS_SCALE, VOID_AFTER};
 
-/// TSLA 2026-01-05 gapped +224 bps, so bucket 7 ([150, 250)) wins.
-const FX: &str = "TSLA_2026-01-05";
-const WIN: u32 = 7;
+/// TSLA 2026-02-09 (synthetic: +224 bps, so bucket 7 ([150, 250)) wins).
+const FX: &str = "TSLA_2026-02-09";
+
+/// Winning bucket of `FX` (from the real archive or the synthetic prices).
+fn win() -> u32 {
+    fixtures::load(FX).bucket()
+}
 
 #[test]
 fn buy_settle_claim_withdraw_drains_exactly() {
@@ -24,12 +28,12 @@ fn buy_settle_claim_withdraw_drains_exactly() {
 
     let a0 = c.balance(&c.alice);
     let paid_a =
-        c.wb.buy(&c.alice, &id, &c.one(WIN, 50 * ONE), &(1_000 * ONE));
+        c.wb.buy(&c.alice, &id, &c.one(win(), 50 * ONE), &(1_000 * ONE));
     assert_eq!(c.balance(&c.alice), a0 - paid_a);
-    assert!(c.wb.quote_buy(&id, &c.one(WIN, ONE)) > 0);
+    assert!(c.wb.quote_buy(&id, &c.one(win(), ONE)) > 0);
     let paid_b = c.wb.buy(&c.bob, &id, &c.one(2, 30 * ONE), &(1_000 * ONE));
     assert!(paid_a > 0 && paid_b > 0);
-    assert_eq!(c.wb.position(&id, &c.alice), c.one(WIN, 50 * ONE));
+    assert_eq!(c.wb.position(&id, &c.alice), c.one(win(), 50 * ONE));
 
     // Claims are not possible before settlement; trading stops at close.
     assert_eq!(c.wb.try_claim(&c.alice, &id), Err(Ok(Error::NotSettled)));
@@ -40,11 +44,11 @@ fn buy_settle_claim_withdraw_drains_exactly() {
         Err(Ok(Error::TradingClosed))
     );
     assert_eq!(
-        c.wb.try_sell(&c.alice, &id, &c.one(WIN, ONE), &0),
+        c.wb.try_sell(&c.alice, &id, &c.one(win(), ONE), &0),
         Err(Ok(Error::TradingClosed))
     );
 
-    assert_eq!(c.wb.settle(&id, &fx.open.bytes(&c.env)), WIN);
+    assert_eq!(c.wb.settle(&id, &fx.open.bytes(&c.env)), win());
     let a1 = c.balance(&c.alice);
     assert_eq!(c.wb.claim(&c.alice, &id), 50 * ONE);
     assert_eq!(c.balance(&c.alice), a1 + 50 * ONE);
@@ -68,8 +72,8 @@ fn withdraw_before_claims_keeps_winners_whole() {
     let fx = fixtures::load(FX);
     let c = Ctx::for_fixture(&fx);
     let id = c.create(&fx);
-    c.wb.buy(&c.alice, &id, &c.one(WIN, 400 * ONE), &(10_000 * ONE));
-    c.wb.buy(&c.bob, &id, &c.one(WIN, 300 * ONE), &(10_000 * ONE));
+    c.wb.buy(&c.alice, &id, &c.one(win(), 400 * ONE), &(10_000 * ONE));
+    c.wb.buy(&c.bob, &id, &c.one(win(), 300 * ONE), &(10_000 * ONE));
     c.close();
     c.wb.settle(&id, &fx.open.bytes(&c.env));
     c.wb.withdraw_funder(&id);
@@ -116,7 +120,10 @@ fn sell_and_slippage() {
     assert_eq!(c.balance(&c.wb.address), m.collateral + m.fees);
     // Selling the rest deletes the position entirely.
     c.wb.sell(&c.alice, &id, &half, &0);
-    assert_eq!(c.wb.position(&id, &c.alice), crate::storage::zeros(&c.env));
+    assert_eq!(
+        c.wb.position(&id, &c.alice),
+        crate::storage::zeros(&c.env, 11)
+    );
 }
 
 #[test]
@@ -227,7 +234,7 @@ fn rejects_bad_params() {
     assert!(try_create(B, 100, e, p).is_ok());
 
     let id = 0u32;
-    let z = crate::storage::zeros(env);
+    let z = crate::storage::zeros(env, 11);
     let bad_trade = Err(Ok(Error::BadParams));
     assert_eq!(c.wb.try_buy(&c.alice, &id, &z, &ONE), bad_trade);
     assert_eq!(c.wb.try_buy(&c.alice, &id, &c.one(0, -1), &ONE), bad_trade);
@@ -284,6 +291,7 @@ fn live_market_odds_implied_open_and_lastprice() {
         c.wb.lastprice(&Asset::Other(Symbol::new(&c.env, "QQQ"))),
         None
     );
+    // Unmapped tokens have no mark (see test::sep40 for map_asset).
     assert_eq!(c.wb.lastprice(&Asset::Stellar(c.alice.clone())), None);
 
     // A replay market for the same symbol does not take over the mark.
@@ -312,8 +320,11 @@ fn live_market_odds_implied_open_and_lastprice() {
         Err(Ok(Error::TooEarly))
     );
     c.to_open(&fx);
-    assert_eq!(c.wb.settle(&id, &fx.open.bytes(&c.env)), WIN);
-    assert_eq!(c.wb.lastprice(&tsla), None);
+    assert_eq!(c.wb.settle(&id, &fx.open.bytes(&c.env)), win());
+    // v3: after settlement the mark is the verified open, stamped with its time.
+    let lp = c.wb.lastprice(&tsla).unwrap();
+    assert_eq!(lp.price, fx.open_price as i128 * 100);
+    assert_eq!(lp.timestamp, fx.open.ts_us / 1_000_000);
 }
 
 #[test]
@@ -322,7 +333,7 @@ fn emits_events() {
     let c = Ctx::for_fixture(&fx);
     let id = c.create(&fx);
     assert!(!c.env.events().all().events().is_empty());
-    c.wb.buy(&c.alice, &id, &c.one(WIN, ONE), &(10 * ONE));
+    c.wb.buy(&c.alice, &id, &c.one(win(), ONE), &(10 * ONE));
     // The last event of the buy is ours: ("wb", "buy", id).
     let evs = c.env.events().all().filter_by_contract(&c.wb.address);
     let last = evs.events().last().unwrap().clone();

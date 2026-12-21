@@ -2,15 +2,20 @@
 //!
 //! Fully paid prediction markets on where a US stock or ETF opens on Monday.
 //!
-//! Each market has 11 outcome buckets over the gap (in basis points) between the
-//! Monday 09:30:00.000 ET open and a Friday reference price. The contract is the
+//! Each market has 2 to 16 outcome buckets (11 by default) over the gap (in basis
+//! points) between the Monday 09:30:00.000 ET open and a Friday reference price. The contract is the
 //! market maker: a logarithmic market scoring rule (LMSR) with liquidity `b` quotes
 //! every trade, and the funder deposits the LMSR's maximum loss up front, so every
 //! winning share is always fully backed. Settlement takes a Pyth Pro signed message,
 //! checks it with Pyth's on-chain verifier, and requires the exact timestamp,
-//! channel, feed and regular session, so exactly one message can settle a market.
+//! channel, feed and regular session, and (v3) a fresh `feedUpdateTimestamp`, so
+//! exactly one message can settle a market. If that message is provably stale, the
+//! one fixed fallback message five minutes later settles it instead (`settle_late`).
 //! If no valid message ever arrives, the market is voided and every position is
 //! refunded at the odds frozen at void time.
+//!
+//! The contract is also a SEP-40 price feed (`base`, `assets`, `decimals`,
+//! `resolution`, `price`, `prices`, `lastprice`) for each symbol's weekend mark.
 //!
 //! Module map:
 //! - [`math`]: fixed-point exp/ln/log-sum-exp and the LMSR cost function
@@ -34,11 +39,12 @@ pub mod storage;
 #[cfg(test)]
 mod test;
 
-use soroban_sdk::{contract, contractimpl, token, Address, Bytes, Env, Symbol, Vec};
+use soroban_sdk::{contract, contractimpl, contracttype, token, Address, Bytes, Env, Symbol, Vec};
 
 pub use errors::Error;
-use math::{N, SCALE};
-pub use storage::{Asset, Market, PriceData, Status};
+use math::{Arr, MAX_N, MIN_N, SCALE};
+pub use oracle::{FALLBACK_DELAY_US, FRESH_TOL_US};
+pub use storage::{Asset, Market, PriceData, Status, MARK_HISTORY};
 
 /// Seconds after the later of the planned open and `close_ts` before an unsettled
 /// market can be voided (72 h).
@@ -71,8 +77,25 @@ pub const UNSETTLED: u32 = 99;
 pub const DECIMALS: u32 = 7;
 /// Scale of `odds`.
 pub const ODDS_SCALE: i128 = 10_000_000;
+/// v3: SEP-40 `resolution()`: marks are event-driven, timestamps exact seconds.
+pub const RESOLUTION: u32 = 1;
 
-type Arr = [i128; N as usize];
+/// v3: result of `mark_cost`: the cheapest single trade that moves the weekend
+/// mark by the requested number of bps.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MarkCost {
+    /// Bucket bought: the top bucket for an upward move, bucket 0 for a downward one.
+    pub bucket: u32,
+    /// Shares of `bucket` to buy, in token base units.
+    pub shares: i128,
+    /// Total price of the trade including the fee, in token base units.
+    pub cost: i128,
+    /// `implied_open` now (7 decimals).
+    pub mark_before: i128,
+    /// `implied_open` after the trade (7 decimals).
+    pub mark_after: i128,
+}
 
 #[contract]
 pub struct WeekendBell;
@@ -104,6 +127,21 @@ impl WeekendBell {
         events::VerifierSet { old, new: pyth }.publish(&env);
     }
 
+    /// v3, admin only: maps a token (e.g. a tokenized-stock SAC) to a registered
+    /// symbol, so SEP-40 calls with `Asset::Stellar(token)` read that symbol's
+    /// weekend mark (as Blend does). Remapping overwrites. `UnknownSymbol` if the
+    /// symbol has no feed.
+    pub fn map_asset(env: Env, token: Address, symbol: Symbol) -> Result<(), Error> {
+        storage::admin(&env).require_auth();
+        if storage::feed(&env, &symbol).is_none() {
+            return Err(Error::UnknownSymbol);
+        }
+        storage::set_asset(&env, &token, &symbol);
+        storage::bump_instance(&env);
+        events::AssetMapped { token, symbol }.publish(&env);
+        Ok(())
+    }
+
     // ----- lifecycle -----
 
     /// Creates a market and pulls the funder's deposit, `ceil(b * ln(1 / min p)) + 1`.
@@ -120,6 +158,9 @@ impl WeekendBell {
     /// market (a demo of a past weekend) never feeds `lastprice`.
     ///
     /// `min_publishers` (default 3) is the `publisherCount` the open message needs.
+    ///
+    /// v3: `edges_bps` may hold 1 to 15 edges (2 to 16 buckets) and `prior_bps`
+    /// one entry per bucket; trade vectors then have that many entries.
     #[allow(clippy::too_many_arguments)]
     pub fn create_market(
         env: Env,
@@ -148,7 +189,7 @@ impl WeekendBell {
             return Err(Error::BadParams);
         }
         check_edges(&edges_bps)?;
-        let min_prior = check_prior(&prior_bps)?;
+        let min_prior = check_prior(&prior_bps, edges_bps.len() + 1)?;
         if storage::feed(&env, &symbol) != Some(feed_id) {
             return Err(Error::UnknownSymbol);
         }
@@ -178,9 +219,9 @@ impl WeekendBell {
             close_ts,
             b,
             fee_bps,
+            shares: storage::zeros(&env, edges_bps.len() + 1),
             edges_bps,
             prior_bps,
-            shares: storage::zeros(&env),
             collateral: deposit,
             fees: 0,
             deposit,
@@ -191,10 +232,12 @@ impl WeekendBell {
             min_publishers: min_publishers.unwrap_or(DEFAULT_MIN_PUBLISHERS),
             created_at: now,
             last_trade_ts: now,
+            settle_ts_us: 0,
         };
         storage::set_market(&env, &m);
         if !replay && b >= LASTPRICE_MIN_B {
             storage::set_latest(&env, &symbol, id);
+            record_mark(&env, &m, implied_open_of(&m), now);
         }
         storage::bump_instance(&env);
         events::Created {
@@ -213,7 +256,9 @@ impl WeekendBell {
         Ok(id)
     }
 
-    /// Buys `shares` (11 non-negative amounts in token base units). Fails with
+    /// Buys `shares` (one non-negative amount per bucket, in token base units). Any
+    /// mix of buckets is allowed, so a "span" (e.g. every bucket above 0 bps) is a
+    /// single call. Fails with
     /// `Slippage` if the total including the fee exceeds `max_cost`. Returns the
     /// total paid.
     pub fn buy(
@@ -225,9 +270,10 @@ impl WeekendBell {
     ) -> Result<i128, Error> {
         user.require_auth();
         let mut m = trading_market(&env, market_id)?;
-        let delta = parse_delta(&shares)?;
+        let n = n_of(&m) as usize;
+        let delta = parse_delta(&shares, n)?;
         let (before, after) = add_shares(&m, &delta)?;
-        let cost = math::buy_cost(&ln_prior(&m), &before, &after, m.b);
+        let cost = math::buy_cost(&ln_prior(&m)[..n], &before[..n], &after[..n], m.b);
         let fee = fee_of(cost, m.fee_bps);
         let total = cost + fee;
         if total > max_cost {
@@ -235,20 +281,24 @@ impl WeekendBell {
         }
         token_client(&env).transfer(&user, env.current_contract_address(), &total);
 
-        m.shares = to_vec(&env, &after);
+        m.shares = to_vec(&env, &after, n as u32);
         m.collateral += cost;
         m.fees += fee;
         m.last_trade_ts = env.ledger().timestamp();
         check_solvent(&m, &after)?;
 
-        let pos = storage::position(&env, market_id, &user);
+        let n = n_of(&m);
+        let pos = storage::position(&env, market_id, &user, n);
         storage::set_position(
             &env,
             market_id,
             &user,
-            &to_vec(&env, &add(&to_arr(&pos), &delta)),
+            &to_vec(&env, &add(&to_arr(&pos), &delta), n),
         );
         storage::set_market(&env, &m);
+        if feeds_mark(&env, &m) {
+            record_mark(&env, &m, implied_open_of(&m), m.last_trade_ts);
+        }
         storage::bump_instance(&env);
         events::Bought {
             market_id,
@@ -273,20 +323,21 @@ impl WeekendBell {
     ) -> Result<i128, Error> {
         user.require_auth();
         let mut m = trading_market(&env, market_id)?;
-        let delta = parse_delta(&shares)?;
-        let held = to_arr(&storage::position(&env, market_id, &user));
-        if (0..N as usize).any(|i| delta[i] > held[i]) {
+        let n = n_of(&m) as usize;
+        let delta = parse_delta(&shares, n)?;
+        let held = to_arr(&storage::position(&env, market_id, &user, n as u32));
+        if (0..n).any(|i| delta[i] > held[i]) {
             return Err(Error::InsufficientPosition);
         }
         let (before, after) = sub_shares(&m, &delta)?;
-        let proceeds = math::sell_proceeds(&ln_prior(&m), &before, &after, m.b);
+        let proceeds = math::sell_proceeds(&ln_prior(&m)[..n], &before[..n], &after[..n], m.b);
         let fee = fee_of(proceeds, m.fee_bps);
         let net = proceeds - fee;
         if net < min_return {
             return Err(Error::Slippage);
         }
 
-        m.shares = to_vec(&env, &after);
+        m.shares = to_vec(&env, &after, n as u32);
         m.collateral -= proceeds;
         m.fees += fee;
         m.last_trade_ts = env.ledger().timestamp();
@@ -295,8 +346,16 @@ impl WeekendBell {
             token_client(&env).transfer(&env.current_contract_address(), &user, &net);
         }
 
-        storage::set_position(&env, market_id, &user, &to_vec(&env, &sub(&held, &delta)));
+        storage::set_position(
+            &env,
+            market_id,
+            &user,
+            &to_vec(&env, &sub(&held, &delta), n as u32),
+        );
         storage::set_market(&env, &m);
+        if feeds_mark(&env, &m) {
+            record_mark(&env, &m, implied_open_of(&m), m.last_trade_ts);
+        }
         storage::bump_instance(&env);
         events::Sold {
             market_id,
@@ -311,18 +370,13 @@ impl WeekendBell {
     }
 
     /// Settles the market with the signed Pyth message at exactly `open_ts_us`.
-    /// Anyone can call it once ledger time is at least `close_ts`. If the open's
-    /// exponent differs from the reference's, both prices are compared in a common
-    /// scale and `open_price` is stored in the reference's exponent. Returns the
-    /// winning bucket.
+    /// Anyone can call it once ledger time is at least `close_ts`. v3: the message's
+    /// `feedUpdateTimestamp` must be present and at most `FRESH_TOL_US` (1 s) before
+    /// the open, else `StaleOpen` (use `settle_late`). If the open's exponent differs
+    /// from the reference's, both prices are compared in a common scale and
+    /// `open_price` is stored in the reference's exponent. Returns the winning bucket.
     pub fn settle(env: Env, market_id: u32, open_payload: Bytes) -> Result<u32, Error> {
-        let mut m = storage::market(&env, market_id);
-        if m.status != Status::Open {
-            return Err(Error::AlreadySettled);
-        }
-        if env.ledger().timestamp() < m.close_ts {
-            return Err(Error::TooEarly);
-        }
+        let m = settleable_market(&env, market_id)?;
         let obs = oracle::verified_price(
             &env,
             &storage::pyth(&env),
@@ -331,22 +385,51 @@ impl WeekendBell {
             m.open_ts_us,
             m.min_publishers,
         )?;
-        let (gap, open_price) = gap_and_open(m.ref_price, m.exponent, obs.price, obs.exponent)
-            .ok_or(Error::BadPayload)?;
-        let winning = bucket_of(&m.edges_bps, gap);
-        m.status = Status::Settled;
-        m.open_price = open_price;
-        m.winning = winning;
-        storage::set_market(&env, &m);
-        storage::bump_instance(&env);
-        events::Settled {
-            market_id,
-            open_price,
-            gap_bps: gap,
-            winning,
+        if !oracle::is_fresh(obs.feed_update_us, m.open_ts_us) {
+            return Err(Error::StaleOpen);
         }
-        .publish(&env);
-        Ok(winning)
+        let ts = m.open_ts_us;
+        finish_settle(&env, m, obs, ts, false)
+    }
+
+    /// v3: settles a market whose open message is provably stale, with the one
+    /// message at exactly `open_ts_us + FALLBACK_DELAY_US` (5 minutes later).
+    ///
+    /// `stale_open_payload` must be the signed message at exactly `open_ts_us`
+    /// (channel, feed and regular session as for `settle`) whose
+    /// `feedUpdateTimestamp` is present and more than `FRESH_TOL_US` before the
+    /// open, else `NotStale`. A message without `feedUpdateTimestamp` does not prove
+    /// staleness: the settler chooses which properties to request, so accepting it
+    /// would let them pick between two prices. `fallback_payload` must pass every
+    /// `settle` check at `open_ts_us + FALLBACK_DELAY_US` and be fresh, else
+    /// `StaleFallback`. If neither path works the market voids after 72 h.
+    pub fn settle_late(
+        env: Env,
+        market_id: u32,
+        stale_open_payload: Bytes,
+        fallback_payload: Bytes,
+    ) -> Result<u32, Error> {
+        let m = settleable_market(&env, market_id)?;
+        let pyth = storage::pyth(&env);
+        let proof =
+            oracle::verified_feed(&env, &pyth, &stale_open_payload, m.feed_id, m.open_ts_us)?;
+        match proof.feed_update_us {
+            Some(t) if !oracle::is_fresh(Some(t), m.open_ts_us) => {}
+            _ => return Err(Error::NotStale),
+        }
+        let ts = m.open_ts_us.saturating_add(FALLBACK_DELAY_US);
+        let obs = oracle::verified_price(
+            &env,
+            &pyth,
+            &fallback_payload,
+            m.feed_id,
+            ts,
+            m.min_publishers,
+        )?;
+        if !oracle::is_fresh(obs.feed_update_us, ts) {
+            return Err(Error::StaleFallback);
+        }
+        finish_settle(&env, m, obs, ts, true)
     }
 
     /// Pays the user's winning shares (1 base unit per share base unit, i.e. one
@@ -357,7 +440,7 @@ impl WeekendBell {
         if m.status != Status::Settled {
             return Err(Error::NotSettled);
         }
-        let pos = storage::position(&env, market_id, &user);
+        let pos = storage::position(&env, market_id, &user, n_of(&m));
         let w = m.winning;
         let payout = pos.get(w).unwrap_or(0);
         if payout <= 0 {
@@ -390,15 +473,19 @@ impl WeekendBell {
         if env.ledger().timestamp() < start.saturating_add(VOID_AFTER) {
             return Err(Error::TooEarly);
         }
+        let n = n_of(&m) as usize;
         let shares = to_arr(&m.shares);
-        let p = math::prices(&math::state(&ln_prior(&m), &shares, m.b), SCALE);
+        let p = math::prices(
+            &math::state(&ln_prior(&m)[..n], &shares[..n], m.b)[..n],
+            SCALE,
+        );
         let mut value: i128 = 0;
-        for i in 0..N as usize {
+        for i in 0..n {
             value += shares[i] * p[i];
         }
         // sum_i s_i p_i <= max_i s_i <= collateral up to rounding; clamp to be safe.
         let reserved = math::div_ceil(value, SCALE).min(m.collateral);
-        let prices = to_vec(&env, &p);
+        let prices = to_vec(&env, &p, n as u32);
         storage::set_void_prices(&env, market_id, &prices);
         storage::set_reserved(&env, market_id, reserved);
         m.status = Status::Voided;
@@ -423,20 +510,21 @@ impl WeekendBell {
         if m.status != Status::Voided {
             return Err(Error::NotVoided);
         }
-        let pos = to_arr(&storage::position(&env, market_id, &user));
+        let n = n_of(&m);
+        let pos = to_arr(&storage::position(&env, market_id, &user, n));
         if pos.iter().all(|&s| s == 0) {
             return Err(Error::NothingToClaim);
         }
         let p = to_arr(&storage::void_prices(&env, market_id));
         let mut value: i128 = 0;
-        for i in 0..N as usize {
+        for i in 0..n as usize {
             value += pos[i] * p[i];
         }
         let reserved = storage::reserved(&env, market_id);
         let amount = (value / SCALE).min(reserved);
         m.collateral -= amount;
         let left = sub(&to_arr(&m.shares), &pos);
-        m.shares = to_vec(&env, &left);
+        m.shares = to_vec(&env, &left, n);
         // Once every position is refunded, release the rounding dust to the funder.
         let still_reserved = if left.iter().all(|&s| s == 0) {
             0
@@ -515,18 +603,19 @@ impl WeekendBell {
     }
 
     /// Current bucket probabilities scaled by 1e7 (rounded down, so the sum is at
-    /// most 1e7 and at least 1e7 - 11).
+    /// most 1e7 and at least 1e7 - n).
     pub fn odds(env: Env, market_id: u32) -> Vec<i128> {
         let m = storage::market(&env, market_id);
-        to_vec(&env, &odds_of(&m))
+        to_vec(&env, &odds_of(&m), n_of(&m))
     }
 
     /// Total cost of buying `shares`, including the fee.
     pub fn quote_buy(env: Env, market_id: u32, shares: Vec<i128>) -> Result<i128, Error> {
         let m = storage::market(&env, market_id);
-        let delta = parse_delta(&shares)?;
+        let n = n_of(&m) as usize;
+        let delta = parse_delta(&shares, n)?;
         let (before, after) = add_shares(&m, &delta)?;
-        let cost = math::buy_cost(&ln_prior(&m), &before, &after, m.b);
+        let cost = math::buy_cost(&ln_prior(&m)[..n], &before[..n], &after[..n], m.b);
         Ok(cost + fee_of(cost, m.fee_bps))
     }
 
@@ -534,16 +623,17 @@ impl WeekendBell {
     /// `InsufficientPosition` if the market does not have that many outstanding.
     pub fn quote_sell(env: Env, market_id: u32, shares: Vec<i128>) -> Result<i128, Error> {
         let m = storage::market(&env, market_id);
-        let delta = parse_delta(&shares)?;
+        let n = n_of(&m) as usize;
+        let delta = parse_delta(&shares, n)?;
         let (before, after) = sub_shares(&m, &delta)?;
-        let proceeds = math::sell_proceeds(&ln_prior(&m), &before, &after, m.b);
+        let proceeds = math::sell_proceeds(&ln_prior(&m)[..n], &before[..n], &after[..n], m.b);
         Ok(proceeds - fee_of(proceeds, m.fee_bps))
     }
 
-    /// The user's shares per bucket (11 zeros if none). `NotFound` for unknown markets.
+    /// The user's shares per bucket (zeros if none). `NotFound` for unknown markets.
     pub fn position(env: Env, market_id: u32, user: Address) -> Vec<i128> {
-        storage::market(&env, market_id);
-        storage::position(&env, market_id, &user)
+        let m = storage::market(&env, market_id);
+        storage::position(&env, market_id, &user, n_of(&m))
     }
 
     /// Expected opening price with 7 decimals: `ref_price * (1 + sum odds_i * mid_i)`,
@@ -554,26 +644,93 @@ impl WeekendBell {
         implied_open_of(&m)
     }
 
-    /// SEP-40: decimals of `lastprice` (7).
+    /// v3: the cheapest single trade that moves `implied_open` by `target_bps`
+    /// (relative to the current mark; positive = up). Buying only the outer bucket
+    /// in the direction of the move is the minimum-capital way to shift the LMSR
+    /// mean, so `cost` is a lower bound on what any one trade needs to push the mark
+    /// that far. `Unreachable` if the move goes past the outer bucket's midpoint or
+    /// needs more than the share cap; `BadParams` for 0 or `|target_bps| > 10000`.
+    pub fn mark_cost(env: Env, market_id: u32, target_bps: i32) -> Result<MarkCost, Error> {
+        let m = storage::market(&env, market_id);
+        mark_cost_of(&m, target_bps)
+    }
+
+    // ----- SEP-40 price feed (sep-40-oracle 1.4.0 surface) -----
+
+    /// SEP-40: the quote asset, `Other("USD")` (marks are in US dollars).
+    pub fn base(env: Env) -> Asset {
+        Asset::Other(Symbol::new(&env, "USD"))
+    }
+
+    /// SEP-40: every registered symbol as `Other(symbol)`, then every mapped token
+    /// as `Stellar(token)`.
+    pub fn assets(env: Env) -> Vec<Asset> {
+        let mut out = Vec::new(&env);
+        for s in storage::symbols(&env).iter() {
+            out.push_back(Asset::Other(s));
+        }
+        for t in storage::tokens(&env).iter() {
+            out.push_back(Asset::Stellar(t));
+        }
+        out
+    }
+
+    /// SEP-40: decimals of every price (7).
     pub fn decimals() -> u32 {
         DECIMALS
     }
 
-    /// SEP-40 "weekend mark": for `Asset::Other(symbol)`, the implied open of the
-    /// newest live (non-replay, `b >= 10 tokens`) market for that symbol while it is
-    /// still `Open`; otherwise `None`. `timestamp` is the market's last trade time.
-    pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
-        let Asset::Other(symbol) = asset else {
-            return None;
-        };
-        let m = storage::market(&env, storage::latest(&env, &symbol)?);
-        if m.status != Status::Open || m.replay || m.b < LASTPRICE_MIN_B {
+    /// SEP-40: 1 second. Marks are event-driven (one point per trade), not on a
+    /// fixed tick, so `price(asset, ts)` is an as-of lookup at any second.
+    pub fn resolution() -> u32 {
+        RESOLUTION
+    }
+
+    /// SEP-40: the mark in force at `timestamp`: the newest history point with
+    /// `point.timestamp <= timestamp`. `None` if `timestamp` is before the oldest
+    /// point kept (the last `MARK_HISTORY` = 32), or the asset is unknown.
+    pub fn price(env: Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
+        let h = storage::history(&env, &symbol_of(&env, &asset)?);
+        let mut i = h.len();
+        while i > 0 {
+            i -= 1;
+            let p = h.get_unchecked(i);
+            if p.timestamp <= timestamp {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    /// SEP-40: the last `records` points, newest first (fewer if the history is
+    /// shorter). `None` for an unknown asset, an empty history or `records == 0`.
+    pub fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>> {
+        let h = storage::history(&env, &symbol_of(&env, &asset)?);
+        if h.is_empty() || records == 0 {
             return None;
         }
-        Some(PriceData {
-            price: implied_open_of(&m),
-            timestamp: m.last_trade_ts,
-        })
+        let mut out = Vec::new(&env);
+        let mut i = h.len();
+        while i > 0 && out.len() < records {
+            i -= 1;
+            out.push_back(h.get_unchecked(i));
+        }
+        Some(out)
+    }
+
+    /// SEP-40 "weekend mark": the newest history point of the asset's symbol
+    /// (`Other(symbol)`, or `Stellar(token)` after `map_asset`).
+    ///
+    /// Points are written only by the symbol's current live market (non-replay,
+    /// `b >= 10 tokens`): at creation and after every trade (its `implied_open`,
+    /// stamped with the ledger time), and at settlement (the verified open price,
+    /// stamped with the settling message's time). So while the market trades,
+    /// `lastprice` is exactly `implied_open`; once it settles, it is the last
+    /// settled open price until the next market for the symbol is created; after a
+    /// void it stays at the last traded mark, with that trade's timestamp. `None`
+    /// only before the first live market or for an unknown asset.
+    pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
+        storage::history(&env, &symbol_of(&env, &asset)?).last()
     }
 }
 
@@ -581,6 +738,78 @@ impl WeekendBell {
 
 fn token_client(env: &Env) -> token::TokenClient<'_> {
     token::TokenClient::new(env, &storage::token(env))
+}
+
+/// Number of buckets of a market.
+fn n_of(m: &Market) -> u32 {
+    m.edges_bps.len() + 1
+}
+
+/// Loads a market that may be settled now (`Open`, ledger time `>= close_ts`).
+fn settleable_market(env: &Env, id: u32) -> Result<Market, Error> {
+    let m = storage::market(env, id);
+    if m.status != Status::Open {
+        return Err(Error::AlreadySettled);
+    }
+    if env.ledger().timestamp() < m.close_ts {
+        return Err(Error::TooEarly);
+    }
+    Ok(m)
+}
+
+/// Records the verified price, the winning bucket and (for the symbol's live
+/// market) the settled open as the newest mark.
+fn finish_settle(
+    env: &Env,
+    mut m: Market,
+    obs: oracle::Observation,
+    ts_us: u64,
+    late: bool,
+) -> Result<u32, Error> {
+    let (gap, open_price) =
+        gap_and_open(m.ref_price, m.exponent, obs.price, obs.exponent).ok_or(Error::BadPayload)?;
+    let winning = bucket_of(&m.edges_bps, gap);
+    m.status = Status::Settled;
+    m.open_price = open_price;
+    m.winning = winning;
+    m.settle_ts_us = ts_us;
+    storage::set_market(env, &m);
+    if feeds_mark(env, &m) {
+        record_mark(
+            env,
+            &m,
+            to_decimals(open_price, m.exponent),
+            ts_us / 1_000_000,
+        );
+    }
+    storage::bump_instance(env);
+    events::Settled {
+        market_id: m.id,
+        open_price,
+        gap_bps: gap,
+        winning,
+        settle_ts_us: ts_us,
+        late,
+    }
+    .publish(env);
+    Ok(winning)
+}
+
+/// True if `m` is the symbol's current live market, i.e. it writes the mark history.
+fn feeds_mark(env: &Env, m: &Market) -> bool {
+    !m.replay && m.b >= LASTPRICE_MIN_B && storage::latest(env, &m.symbol) == Some(m.id)
+}
+
+fn record_mark(env: &Env, m: &Market, price: i128, timestamp: u64) {
+    storage::push_mark(env, &m.symbol, PriceData { price, timestamp });
+}
+
+/// Symbol a SEP-40 asset refers to.
+fn symbol_of(env: &Env, asset: &Asset) -> Option<Symbol> {
+    match asset {
+        Asset::Other(s) => Some(s.clone()),
+        Asset::Stellar(a) => storage::asset_symbol(env, a),
+    }
 }
 
 /// Loads a market that is still trading.
@@ -618,9 +847,10 @@ fn check_times(
     }
 }
 
-/// 10 strictly increasing edges within ±`MAX_EDGE_BPS`.
+/// `MIN_N - 1 ..= MAX_N - 1` strictly increasing edges within ±`MAX_EDGE_BPS`.
 fn check_edges(edges: &Vec<i32>) -> Result<(), Error> {
-    if edges.len() != N - 1 {
+    let len = edges.len() as usize;
+    if !(MIN_N - 1..=MAX_N - 1).contains(&len) {
         return Err(Error::BadParams);
     }
     let mut prev = i32::MIN;
@@ -633,9 +863,9 @@ fn check_edges(edges: &Vec<i32>) -> Result<(), Error> {
     Ok(())
 }
 
-/// 11 entries, each at least 1, summing to 10000. Returns the smallest.
-fn check_prior(prior: &Vec<u32>) -> Result<u32, Error> {
-    if prior.len() != N {
+/// `n` entries, each at least 1, summing to 10000. Returns the smallest.
+fn check_prior(prior: &Vec<u32>, n: u32) -> Result<u32, Error> {
+    if prior.len() != n {
         return Err(Error::BadParams);
     }
     let mut sum: u32 = 0;
@@ -653,9 +883,9 @@ fn check_prior(prior: &Vec<u32>) -> Result<u32, Error> {
     Ok(min)
 }
 
-/// Validates a trade vector: 11 entries in `0..=MAX_SHARES`, not all zero.
-fn parse_delta(v: &Vec<i128>) -> Result<Arr, Error> {
-    if v.len() != N {
+/// Validates a trade vector: `n` entries in `0..=MAX_SHARES`, not all zero.
+fn parse_delta(v: &Vec<i128>, n: usize) -> Result<Arr, Error> {
+    if v.len() as usize != n {
         return Err(Error::BadParams);
     }
     let a = to_arr(v);
@@ -727,35 +957,112 @@ pub fn bucket_of(edges: &Vec<i32>, gap: i128) -> u32 {
 }
 
 fn ln_prior(m: &Market) -> Arr {
-    let mut a = [0i128; N as usize];
+    let mut a = [0i128; MAX_N];
     for (i, p) in m.prior_bps.iter().enumerate() {
         a[i] = math::ln_bps(p);
     }
     a
 }
 
-fn odds_of(m: &Market) -> Arr {
-    let x = math::state(&ln_prior(m), &to_arr(&m.shares), m.b);
-    math::prices(&x, ODDS_SCALE)
+/// Bucket probabilities at `out_scale` for outstanding `shares`.
+fn probs(m: &Market, shares: &Arr, out_scale: i128) -> Arr {
+    let n = n_of(m) as usize;
+    let x = math::state(&ln_prior(m)[..n], &shares[..n], m.b);
+    math::prices(&x[..n], out_scale)
 }
 
-fn implied_open_of(m: &Market) -> i128 {
-    let odds = odds_of(m);
+fn odds_of(m: &Market) -> Arr {
+    probs(m, &to_arr(&m.shares), ODDS_SCALE)
+}
+
+/// Bucket midpoints in bps; the tails use `e_0 - 100` and `e_last + 100`.
+fn mids(m: &Market) -> Arr {
     let e = &m.edges_bps;
-    let last = (N - 2) as usize;
-    let mut weighted: i128 = 0;
-    for (i, p) in odds.iter().enumerate() {
-        let mid = if i == 0 {
+    let n = n_of(m) as usize;
+    let last = n - 2;
+    let mut out = [0i128; MAX_N];
+    for (i, mid) in out.iter_mut().enumerate().take(n) {
+        *mid = if i == 0 {
             e.get_unchecked(0) as i128 - 100
         } else if i > last {
             e.get_unchecked(last as u32) as i128 + 100
         } else {
             (e.get_unchecked(i as u32 - 1) as i128 + e.get_unchecked(i as u32) as i128) / 2
         };
-        weighted += p * mid;
+    }
+    out
+}
+
+fn implied_open_of(m: &Market) -> i128 {
+    implied_open_at(m, &to_arr(&m.shares))
+}
+
+/// `implied_open` for outstanding `shares`.
+fn implied_open_at(m: &Market, shares: &Arr) -> i128 {
+    let odds = probs(m, shares, ODDS_SCALE);
+    let mid = mids(m);
+    let mut weighted: i128 = 0;
+    for i in 0..n_of(m) as usize {
+        weighted += odds[i] * mid[i];
     }
     let p7 = to_decimals(m.ref_price, m.exponent);
     (p7 + p7 * weighted / (ODDS_SCALE * 10_000)).max(0)
+}
+
+/// See [`WeekendBell::mark_cost`]. With `E` the market's expected gap (bps) and
+/// `p` the outer bucket's probability, buying that bucket alone leaves the other
+/// buckets' conditional mean `E_r` unchanged, so the new mean is
+/// `(1 - p') E_r + p' mid` and `p'` follows in closed form; the shares are then
+/// `b * (logit p' - logit p)`.
+fn mark_cost_of(m: &Market, target_bps: i32) -> Result<MarkCost, Error> {
+    if target_bps == 0 || !(-MAX_EDGE_BPS..=MAX_EDGE_BPS).contains(&target_bps) {
+        return Err(Error::BadParams);
+    }
+    let n = n_of(m) as usize;
+    let shares = to_arr(&m.shares);
+    // Probabilities at 1e12 keep every product below i128::MAX.
+    const P: i128 = 1_000_000_000_000;
+    let p = probs(m, &shares, P);
+    let mid = mids(m);
+    let k = if target_bps > 0 { n - 1 } else { 0 };
+    // Expected gap E in bps, scaled by P.
+    let mut e: i128 = 0;
+    for i in 0..n {
+        e += p[i] * mid[i];
+    }
+    // mark = ref * (1 + E / 1e4), so moving it by X bps needs E' = E + X (1e4 + E) / 1e4.
+    let x = target_bps as i128;
+    let target = e + x * (10_000 * P + e) / 10_000;
+    let pk = p[k];
+    if pk <= 0 || pk >= P {
+        return Err(Error::Unreachable);
+    }
+    let e_rest = (e - pk * mid[k]) * P / (P - pk);
+    let denom = mid[k] * P - e_rest;
+    if denom == 0 {
+        return Err(Error::Unreachable);
+    }
+    let p_new = (target - e_rest) * P / denom;
+    if p_new <= pk || p_new >= P {
+        return Err(Error::Unreachable);
+    }
+    let up = SCALE / P;
+    let (pk, p_new) = (pk * up, p_new * up);
+    let logit = |q: i128| math::ln(q) - math::ln(SCALE - q);
+    let s = math::div_ceil(m.b * (logit(p_new) - logit(pk)), SCALE);
+    if s <= 0 || shares[k] + s > MAX_SHARES {
+        return Err(Error::Unreachable);
+    }
+    let mut after = shares;
+    after[k] += s;
+    let cost = math::buy_cost(&ln_prior(m)[..n], &shares[..n], &after[..n], m.b);
+    Ok(MarkCost {
+        bucket: k as u32,
+        shares: s,
+        cost: cost + fee_of(cost, m.fee_bps),
+        mark_before: implied_open_at(m, &shares),
+        mark_after: implied_open_at(m, &after),
+    })
 }
 
 /// Converts a Pyth mantissa/exponent to 7 decimals.
@@ -769,15 +1076,16 @@ fn to_decimals(mantissa: i64, exponent: i32) -> i128 {
 }
 
 fn to_arr(v: &Vec<i128>) -> Arr {
-    let mut a = [0i128; N as usize];
-    for (i, x) in v.iter().take(N as usize).enumerate() {
+    let mut a = [0i128; MAX_N];
+    for (i, x) in v.iter().take(MAX_N).enumerate() {
         a[i] = x;
     }
     a
 }
 
-fn to_vec(env: &Env, a: &Arr) -> Vec<i128> {
-    Vec::from_array(env, *a)
+/// The first `n` entries of `a`.
+fn to_vec(env: &Env, a: &Arr, n: u32) -> Vec<i128> {
+    Vec::from_slice(env, &a[..n as usize])
 }
 
 fn add(a: &Arr, b: &Arr) -> Arr {

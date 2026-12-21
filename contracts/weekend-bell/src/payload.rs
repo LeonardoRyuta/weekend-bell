@@ -69,6 +69,9 @@ pub struct FeedData {
     pub market_session: Option<u16>,
     /// Number of publishers aggregated into the price.
     pub publisher_count: Option<u16>,
+    /// v3: `feedUpdateTimestamp` (µs), the time the feed's price last changed.
+    /// `None` when the property is absent or its exists-flag is 0.
+    pub feed_update_us: Option<u64>,
 }
 
 /// Header of a payload plus the one feed the caller asked for.
@@ -121,6 +124,15 @@ impl<'a> Reader<'a> {
     fn nonzero_i64(&mut self) -> Result<Option<i64>, ParseError> {
         let v = self.u64()? as i64;
         Ok(if v == 0 { None } else { Some(v) })
+    }
+
+    /// Reads an optional u64: a flag byte, then the value when the flag is set.
+    fn flagged_u64(&mut self) -> Result<Option<u64>, ParseError> {
+        Ok(if self.u8()? != 0 {
+            Some(self.u64()?)
+        } else {
+            None
+        })
     }
 
     /// Skips an optional value: a flag byte, then `n` bytes when the flag is set.
@@ -180,7 +192,8 @@ fn parse_feed(r: &mut Reader) -> Result<FeedData, ParseError> {
             }
             3 => feed.publisher_count = Some(r.u16()?),
             4 => feed.exponent = Some(r.u16()? as i16),
-            6..=8 | 12 => r.skip_flagged(8)?,
+            6..=8 => r.skip_flagged(8)?,
+            12 => feed.feed_update_us = r.flagged_u64()?,
             9 => feed.market_session = Some(r.u16()?),
             13 => r.skip_flagged(2)?,
             id => return Err(ParseError::UnknownProperty(id)),
@@ -219,6 +232,7 @@ mod tests {
         assert_eq!(f.exponent, Some(-5));
         assert_eq!(f.market_session, Some(0));
         assert_eq!(f.publisher_count, Some(19));
+        assert_eq!(f.feed_update_us, Some(1_797_258_600_000_000));
     }
 
     #[test]
@@ -269,5 +283,6 @@ mod tests {
         assert_eq!(f.market_session, Some(1));
         assert_eq!(f.exponent, Some(-5));
         assert_eq!(f.price, Some(40_000_000));
+        assert_eq!(f.feed_update_us, None);
     }
 }

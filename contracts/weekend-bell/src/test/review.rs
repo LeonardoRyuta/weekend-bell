@@ -12,7 +12,7 @@ use crate::{Asset, Error, MAX_CLOSE_AHEAD, VOID_AFTER};
 /// gets nothing back and only pays fees; the honest trader is refunded at her mark.
 #[test]
 fn c1_void_sybil_round_trip_is_unprofitable() {
-    let fx = fixtures::load("TSLA_2026-01-05");
+    let fx = fixtures::load("TSLA_2026-02-09");
     let c = Ctx::for_fixture(&fx);
     c.env.cost_estimate().budget().reset_unlimited();
     let id = c.create(&fx);
@@ -56,7 +56,7 @@ fn c1_void_sybil_round_trip_is_unprofitable() {
 /// C1 variant: refunds are order independent and the reserve covers everyone.
 #[test]
 fn c1_refund_order_does_not_matter() {
-    let fx = fixtures::load("TSLA_2026-01-05");
+    let fx = fixtures::load("TSLA_2026-02-09");
     let run = |reverse: bool| {
         let c = Ctx::for_fixture(&fx);
         let id = c.create(&fx);
@@ -92,7 +92,7 @@ fn c1_refund_order_does_not_matter() {
 /// live market stops trading before the open.
 #[test]
 fn m1_known_outcome_cannot_be_traded_on_live_markets() {
-    let fx = fixtures::load("TSLA_2026-01-05");
+    let fx = fixtures::load("TSLA_2026-02-09");
     let c = Ctx::for_fixture(&fx);
     let env = &c.env;
     let r = c.wb.try_create_market(
@@ -120,7 +120,7 @@ fn m1_known_outcome_cannot_be_traded_on_live_markets() {
         Err(Ok(Error::TradingClosed))
     );
     // A reference more than 4 days before the open is rejected too.
-    let old = fixtures::load("TSLA_2026-01-12");
+    let old = fixtures::load("TSLA_2026-02-23");
     let c = Ctx::live_for_fixture(&fx);
     let r = c.wb.try_create_market(
         &c.funder,
@@ -144,8 +144,8 @@ fn m1_known_outcome_cannot_be_traded_on_live_markets() {
 /// bounded, tiny-b markets do not feed `lastprice`, and the mark is never negative.
 #[test]
 fn h1_lastprice_cannot_be_hijacked() {
-    let tsla = fixtures::load("TSLA_2026-01-05");
-    let qqq = fixtures::load("QQQ_2026-01-05");
+    let tsla = fixtures::load("TSLA_2026-02-09");
+    let qqq = fixtures::load("QQQ_2026-02-09");
     let c = Ctx::live_for_fixture(&tsla);
     let env = &c.env;
     let legit = c.create_live(&tsla);
@@ -214,7 +214,7 @@ fn h1_lastprice_cannot_be_hijacked() {
 /// still be voided (saturating deadline).
 #[test]
 fn m3_no_overflow_lockup() {
-    let fx = fixtures::load("TSLA_2026-01-05");
+    let fx = fixtures::load("TSLA_2026-02-09");
     let c = Ctx::for_fixture(&fx);
     let env = &c.env;
     let create = |close: u64| {

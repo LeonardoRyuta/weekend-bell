@@ -52,6 +52,11 @@ pub struct Settled {
     pub open_price: i64,
     pub gap_bps: i128,
     pub winning: u32,
+    /// v3: timestamp (µs) of the settling message.
+    pub settle_ts_us: u64,
+    /// v3: true for `settle_late` (the open was provably stale, so the fallback
+    /// message at `open_ts_us + FALLBACK_DELAY_US` settled the market).
+    pub late: bool,
 }
 
 /// Winning shares were paid out.
@@ -105,4 +110,12 @@ pub struct FeedSet {
 pub struct VerifierSet {
     pub old: Address,
     pub new: Address,
+}
+
+/// v3: the admin mapped a token (SEP-40 `Asset::Stellar`) to a symbol's mark.
+#[contractevent(topics = ["wb", "asset"])]
+pub struct AssetMapped {
+    #[topic]
+    pub token: Address,
+    pub symbol: Symbol,
 }

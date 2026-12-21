@@ -14,10 +14,15 @@ fn expected_bucket(fx: &Fixture) -> u32 {
     EDGES.iter().filter(|&&e| gap >= e as i128).count() as u32
 }
 
+/// Every weekend settles to the bucket computed independently from its prices,
+/// except: too few publishers (`TooFewPublishers`), and a stale open (v3,
+/// `StaleOpen`), which then settles with `settle_late` on the fallback message when
+/// one is available (real archive: `fixtures/pyth/probe`).
 #[test]
 fn every_genuine_open_settles() {
     let all = fixtures::all();
     assert!(all.len() >= 2, "need fixtures");
+    let (mut fresh, mut late, mut stale_no_fallback) = (0, 0, 0);
     for fx in &all {
         let c = Ctx::for_fixture(fx);
         let id = c.create(fx);
@@ -31,13 +36,42 @@ fn every_genuine_open_settles() {
             assert_eq!(r, Err(Ok(Error::TooFewPublishers)), "{}", fx.name);
             continue;
         }
+        if fx.open_stale {
+            let r = c.wb.try_settle(&id, &fx.open.bytes(&c.env));
+            assert_eq!(r, Err(Ok(Error::StaleOpen)), "{}", fx.name);
+            let Some(fb) = &fx.fallback else {
+                stale_no_fallback += 1;
+                continue;
+            };
+            let w =
+                c.wb.settle_late(&id, &fx.open.bytes(&c.env), &fb.bytes(&c.env));
+            let fb_price = fixtures::feed_of(fb, fx.feed_id).price.unwrap();
+            let gap = ((fb_price - fx.ref_price) as i128 * 10_000).div_euclid(fx.ref_price as i128);
+            assert_eq!(
+                w,
+                crate::bucket_of(&default_edges(&c.env), gap),
+                "{}",
+                fx.name
+            );
+            let m = c.wb.get_market(&id);
+            assert_eq!(m.open_price, fb_price);
+            assert_eq!(m.settle_ts_us, fx.open.ts_us + crate::FALLBACK_DELAY_US);
+            late += 1;
+            continue;
+        }
         let w = c.wb.settle(&id, &fx.open.bytes(&c.env));
         assert_eq!(w, expected_bucket(fx), "{}", fx.name);
         let m = c.wb.get_market(&id);
         assert_eq!(m.status, Status::Settled);
         assert_eq!(m.open_price, fx.open_price, "{}", fx.name);
         assert_eq!(m.winning, w);
+        assert_eq!(m.settle_ts_us, fx.open.ts_us);
+        fresh += 1;
     }
+    std::println!(
+        "settle: {fresh} fresh opens, {late} stale opens settled late, {stale_no_fallback} stale without a fallback message"
+    );
+    assert!(fresh >= 2 && late >= 1, "{fresh} {late}");
 }
 
 #[test]
@@ -54,7 +88,7 @@ fn premarket_message_is_wrong_session() {
 
 #[test]
 fn wrong_timestamp_rejected() {
-    let fx = fixtures::load("TSLA_2026-01-05");
+    let fx = fixtures::load("TSLA_2026-02-09");
     let c = Ctx::for_fixture(&fx);
     let id = c.create(&fx);
     c.close();
@@ -69,7 +103,7 @@ fn wrong_timestamp_rejected() {
         Err(Ok(Error::WrongTimestamp))
     );
     // A different weekend's open.
-    let other = fixtures::load("TSLA_2026-01-12");
+    let other = fixtures::load("TSLA_2026-02-23");
     assert_eq!(
         c.wb.try_settle(&id, &other.open.bytes(&c.env)),
         Err(Ok(Error::WrongTimestamp))
@@ -80,8 +114,8 @@ fn wrong_timestamp_rejected() {
 
 #[test]
 fn wrong_feed_rejected() {
-    let tsla = fixtures::load("TSLA_2026-01-05");
-    let qqq = fixtures::load("QQQ_2026-01-05");
+    let tsla = fixtures::load("TSLA_2026-02-09");
+    let qqq = fixtures::load("QQQ_2026-02-09");
     assert_eq!(tsla.open.ts_us, qqq.open.ts_us);
     let c = Ctx::for_fixture(&tsla);
     let id = c.create(&tsla);
@@ -94,7 +128,7 @@ fn wrong_feed_rejected() {
 
 #[test]
 fn tampered_message_rejected() {
-    let fx = fixtures::load("TSLA_2026-01-05");
+    let fx = fixtures::load("TSLA_2026-02-09");
     let c = Ctx::for_fixture(&fx);
     let id = c.create(&fx);
     c.close();
@@ -110,7 +144,7 @@ fn tampered_message_rejected() {
 
 #[test]
 fn settle_timing_and_once() {
-    let fx = fixtures::load("QQQ_2026-01-26");
+    let fx = fixtures::load("QQQ_2026-03-02");
     let c = Ctx::for_fixture(&fx);
     let id = c.create(&fx);
     let open = fx.open.bytes(&c.env);
@@ -123,7 +157,7 @@ fn settle_timing_and_once() {
 
 #[test]
 fn create_market_checks_reference() {
-    let fx = fixtures::load("TSLA_2026-01-05");
+    let fx = fixtures::load("TSLA_2026-02-09");
     let c = Ctx::for_fixture(&fx);
     let env = &c.env;
     let create = |payload: &Fixture, feed: u32, ref_ts: u64, open_ts: u64, close: u64| {

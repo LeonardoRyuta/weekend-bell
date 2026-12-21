@@ -21,7 +21,7 @@ impl Rng {
 
 /// A random trade vector: 1 to 3 buckets, each up to `max` base units.
 fn random_shares(c: &Ctx, rng: &mut Rng, max: i128) -> Vec<i128> {
-    let mut v = storage::zeros(&c.env);
+    let mut v = storage::zeros(&c.env, 11);
     for _ in 0..1 + rng.below(3) {
         let i = rng.below(11) as u32;
         v.set(i, 1 + rng.below(max as u64) as i128);
@@ -34,7 +34,7 @@ fn random_shares(c: &Ctx, rng: &mut Rng, max: i128) -> Vec<i128> {
 /// end every winner is paid, the funder withdraws, and the contract is exactly empty.
 #[test]
 fn solvency_under_random_trading() {
-    let fx = fixtures::load("QQQ_2026-01-20");
+    let fx = fixtures::load("QQQ_2026-02-17");
     for seed in 1..=6u64 {
         let c = Ctx::for_fixture(&fx);
         c.env.cost_estimate().budget().reset_unlimited();
@@ -84,7 +84,7 @@ fn solvency_under_random_trading() {
 /// returns more than was paid.
 #[test]
 fn buy_then_sell_never_profits() {
-    let fx = fixtures::load("TSLA_2026-01-12");
+    let fx = fixtures::load("TSLA_2026-02-23");
     let c = Ctx::for_fixture(&fx);
     c.env.cost_estimate().budget().reset_unlimited();
     let id = c.create(&fx);
@@ -115,7 +115,7 @@ fn buy_then_sell_never_profits() {
 /// arbitrage beyond rounding, which favours the pool).
 #[test]
 fn splitting_does_not_help() {
-    let fx = fixtures::load("TSLA_2026-01-12");
+    let fx = fixtures::load("TSLA_2026-02-23");
     let c = Ctx::for_fixture(&fx);
     c.env.cost_estimate().budget().reset_unlimited();
     let id = c.create(&fx);
