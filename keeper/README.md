@@ -93,13 +93,23 @@ Weekend 1 (Fri 18 → Mon 21 Dec) is done. Weekend 2 is the Christmas gap: the r
 
 ```
 # Thu 24 Dec after 18:00 UTC (13:00 ET), on the v3 official deployment:
-npm run open-weekend -- --symbols TSLA,QQQ,VOO --edges v3 --dry-run   # then without --dry-run
-npm run bots -- --strategy weekend --write-labels --loop 180   # labelled bot crowd until the close
+npm run open-weekend -- --symbols TSLA,QQQ,VOO --dry-run   # then without --dry-run (12 buckets with a 0 bps edge by default; --edges v2 for 11)
+npm run bots -- --strategy weekend --loop 120   # labelled bot crowd: a round every 2 h until the close
 # Mon 28 Dec after 14:35 UTC (the fallback message exists from 09:35 ET):
 npm run settle          # settle, or settle_late if the 09:30:00.000 price is stale
 npm run claim -- <ids>
 npm run scoreboard      # web/public/scoreboard.json: crowd vs Friday close
 ```
+
+**Bots (weekend 2).** The wallets `wb-alice`, `wb-bob` and `wb-carol` are labelled under `"bots"` in `deployments/testnet.json`
+(`--write-labels` rewrites them). Every round, alice and bob trade toward the Sunday-perp signal only when the trade
+has positive expected value after the fee, and carol always makes a small noise trade. So each market trades at least
+once per round, which keeps the SEP-40 `lastprice` timestamp (the last trade time) under 24 h old for consumers like
+Blend that reject older marks.
+- **Start:** run the bots command above in its own terminal (or `nohup … > bots.log 2>&1 &`).
+- **Stop:** press Ctrl-C (or `kill` the process).
+- The loop ends by itself once no market is trading (Sun 18:00 ET).
+- A single round is `npm run bots -- --strategy weekend`.
 
 ## Building the contract on this Windows machine
 There is no MSVC `link.exe`, so build with the GNU host toolchain through the Stellar CLI (soroban-sdk 30 requires that):

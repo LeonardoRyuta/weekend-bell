@@ -61,7 +61,7 @@ export async function cmdOpenWeekend(argv: string[]) {
   const { values } = parseArgs({ args: argv, options: {
     symbols: { type: "string", default: "TSLA,QQQ,VOO" }, "ref-ts": { type: "string" }, "open-ts": { type: "string" },
     "close-ts": { type: "string" }, "close-in": { type: "string" }, b: { type: "string", default: "100" },
-    fee: { type: "string", default: "100" }, "dry-run": { type: "boolean" }, edges: { type: "string", default: "v2" },
+    fee: { type: "string", default: "100" }, "dry-run": { type: "boolean" }, edges: { type: "string", default: "v3" },
   } });
   const edges = values.edges === "v3" ? V3_EDGES_BPS : DEFAULT_EDGES_BPS;
   // the schedule: by default the gap after the most recent session close
@@ -127,7 +127,8 @@ async function fallbackPayloadFor(m: Market): Promise<PythRecord> {
   return rec;
 }
 
-export async function settleOne(wb: WeekendBell, id: number, opts: { payloadFile?: string; wait?: boolean; openRec?: PythRecord } = {}) {
+/** Settle one market. A stale open (any source: archive, Pyth, replay fixture) goes to settle_late with the 09:35 fallback. */
+export async function settleOne(wb: WeekendBell, id: number, opts: { payloadFile?: string; wait?: boolean; openRec?: PythRecord; fallbackRec?: PythRecord } = {}) {
   const m = await wb.getMarket(id);
   if (m.status !== "Open") { console.log(`market ${id}: already ${m.status}`); return; }
   if (opts.wait) await waitForLedgerTime(m.close_ts);
@@ -137,9 +138,9 @@ export async function settleOne(wb: WeekendBell, id: number, opts: { payloadFile
   const age = priceAgeUs(rec);
   let r;
   if (age === null) console.warn("  WARNING: open message has no feedUpdateTimestamp; v3 rejects it (StaleOpen) and settle_late cannot use it");
-  if (age !== null && age > STALE_US && !opts.openRec) {
+  if (age !== null && age > STALE_US) {
     console.log(`  open price is stale (feed updated ${Number(age) / 1000} ms before 09:30:00.000): settle_late with the message at 09:35:00.000`);
-    const fb = await fallbackPayloadFor(m);
+    const fb = opts.fallbackRec ?? await fallbackPayloadFor(m);
     console.log(`  fallback msg ${describe(fb)}`);
     try {
       r = await wb.settleLate(keypair("wb-admin"), id, rec.payload_hex, fb.payload_hex);

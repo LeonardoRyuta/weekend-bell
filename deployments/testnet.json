@@ -27,5 +27,22 @@
     "deployTx": "5153006ebb50a004602cc2a403f0d62de10e1b85b7f91035a137b5acbdc6e767",
     "uploadTx": "133d29b8d255bb9ec1792d2bae5f6be8a25b94159b9ba75495aa25bba58922ea",
     "version": "v2"
-  }
+  },
+  "bots": [
+    {
+      "address": "GCJZ2KROHXB6OVC6IYYJYD3RSAOKWVJ5M4GDPQYJPZUOFQSXAMSFMD2O",
+      "label": "Weekend Bell bot (alice)",
+      "strategy": "Sunday-perp signal: trades toward the 24/7 perp's weekend move (Hyperliquid), 50% of the way, max $40 per trade"
+    },
+    {
+      "address": "GDNZXHDL3UNQJNRRCEUTFP3OEK64PO3ZGFQGN5L7W5OYNZONPSPCAG7C",
+      "label": "Weekend Bell bot (bob)",
+      "strategy": "Sunday-perp signal: trades toward the 24/7 perp's weekend move (Hyperliquid), 30% of the way, max $25 per trade"
+    },
+    {
+      "address": "GB5IM6NCZQQPPJUNNAJ4PAJH6DCZKFHENAVPTLYTV7LAUYNAK5LX6QG5",
+      "label": "Weekend Bell bot (carol)",
+      "strategy": "noise trader: random view around the prior, max $15 per trade"
+    }
+  ]
 }

@@ -11,6 +11,17 @@ import { bucketOf, bucketLabels, normMarket } from "../src/wb.ts";
 import { TestSigner, syntheticMessage } from "../src/synthetic.ts";
 import { isFresh, priceAgeUs } from "../src/commands/weekend.ts";
 import { encodePayload } from "../src/synthetic.ts";
+import { currentWeekend, liveTimeProblems } from "../src/time.ts";
+
+test("weekend 2: opening on Thu 24 Dec after the early close picks the 12:59:59.800 ET reference and the Mon 28 open", () => {
+  const s = currentWeekend(Date.parse("2026-12-24T18:07:00Z"));
+  assert.equal(s.refDate, "2026-12-24");
+  assert.equal(s.refTsUs, BigInt(Date.parse("2026-12-24T17:59:59.800Z")) * 1000n);
+  assert.equal(s.openDate, "2026-12-28");
+  assert.equal(s.openTsUs, BigInt(Date.parse("2026-12-28T14:30:00Z")) * 1000n);
+  assert.equal(s.closeTs, BigInt(Date.parse("2026-12-27T23:00:00Z") / 1000));
+  assert.deepEqual(liveTimeProblems(s.refTsUs, s.openTsUs, s.closeTs, BigInt(Date.parse("2026-12-24T18:07:00Z") / 1000)), []);
+});
 
 const KEY = new Uint8Array(32).fill(7);
 
