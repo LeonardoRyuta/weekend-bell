@@ -434,6 +434,11 @@ export class StellarClient implements WeekendBellClient {
     throw new Error(`Timed out waiting for ${hash}. Check it on stellar.expert.`);
   }
 
+  /** Channels refuses envelopes valid for more than 60 s; without it keep the roomier 2 minutes. */
+  private txTimeout(): number {
+    return this.aa ? 55 : 120;
+  }
+
   /** Whether the last write had its fee paid by the sponsor (for the "fees covered" line). */
   lastSponsored: boolean | null = null;
 
@@ -477,7 +482,7 @@ export class StellarClient implements WeekendBellClient {
     });
     const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.deployments.networkPassphrase })
       .addOperation(target.call(method, ...args))
-      .setTimeout(120)
+      .setTimeout(this.txTimeout())
       .build();
     let prepared: Transaction;
     try {
@@ -513,7 +518,7 @@ export class StellarClient implements WeekendBellClient {
     });
     const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.deployments.networkPassphrase })
       .addOperation(Operation.changeTrust({ asset: new Asset(code, issuer) }))
-      .setTimeout(120)
+      .setTimeout(this.txTimeout())
       .build();
     const res = await this.signAndSend(user, tx);
     return { hash: res.hash };
