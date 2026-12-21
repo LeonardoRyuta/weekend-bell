@@ -9,7 +9,7 @@
     "uploadTx": "2575c8c59f91a9fc8fb9c4b49171d54ed4476bff71718e2f355a64d23e087c81",
     "deployTx": "3f95500281ca1b3b0a1666e5dfb2877332ad032affde8bc727527a8ce7b82a1b",
     "verifier": "CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52",
-    "markOracle": "CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT",
+    "markOracle": "CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D",
     "markOracleNote": "Weekend Bell v2 (lastprice(Asset::Other(symbol))); switch with set_mark_oracle once v3 is deployed",
     "config": "default_config()"
   },
