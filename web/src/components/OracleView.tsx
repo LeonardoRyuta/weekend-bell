@@ -71,8 +71,8 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
   const fmtCost = (x: number) => (Number.isFinite(x) ? usd(x) : 'not possible (past the outer range)');
 
   return (
-    <section className="panel oracle" aria-labelledby="oracle-h">
-      <h2 id="oracle-h">The weekend mark</h2>
+    <section className="oracle" aria-labelledby="oracle-h">
+      <h3 id="oracle-h">The weekend mark, as other contracts read it</h3>
       <p className="muted small">
         While trading is open, this contract publishes one number per stock: the market&rsquo;s expected Monday opening price
         (the odds-weighted middle of every range). Other Stellar contracts read it through the standard SEP-40 price feed
@@ -114,7 +114,7 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
                 <>
                   {new Date(Number(view.timestamp) * 1000).toISOString().replace('.000Z', 'Z')}{' '}
                   <span className="muted small">{markAge(Number(view.timestamp) * 1000, now).text}</span>
-                  {markAge(Number(view.timestamp) * 1000, now).stale && <em className="chip chip-stale">older than 24 h</em>}
+                  {markAge(Number(view.timestamp) * 1000, now).stale && <span className="label label-stale"> older than 24 h</span>}
                 </>
               ) : (
                 'no trades yet'
@@ -126,17 +126,17 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
           <div className="mark-cost">
             <dt title="The cheapest buy that pushes the mark this far. Whoever does it holds shares that only pay off if the open really moves that way, so a false mark is expensive.">
               Cost to move the mark 1%
-              {chainCost ? <span className="chip">on-chain mark_cost</span> : <span className="chip">estimate</span>}
+              {chainCost ? <span className="label"> from the contract&rsquo;s mark_cost</span> : <span className="label"> estimated</span>}
             </dt>
             <dd>
               {chainCost ? (
                 <>
-                  up {chainCost.up !== null ? usd(toUsdc(chainCost.up)) : 'out of reach'} · down{' '}
+                  up {chainCost.up !== null ? usd(toUsdc(chainCost.up)) : 'out of reach'}, down{' '}
                   {chainCost.down !== null ? usd(toUsdc(chainCost.down)) : 'out of reach'}
                 </>
               ) : (
                 <>
-                  up {fmtCost(local!.up)} · down {fmtCost(local!.down)}
+                  up {fmtCost(local!.up)}, down {fmtCost(local!.down)}
                 </>
               )}
             </dd>
@@ -165,7 +165,7 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
         </a>
         {guard && (
           <>
-            {' · '}
+            {'. '}
             <a href={contractUrl(guard)} target="_blank" rel="noreferrer">
               guard contract on stellar.expert (testnet)
             </a>

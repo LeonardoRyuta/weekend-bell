@@ -152,7 +152,6 @@ export function RangePicker({ snap, copy, selected, preset, onSelect, position, 
                 }}
               >
                 <span className="range-price fig">
-                  {markBucket === i && <span aria-hidden="true">◆ </span>}
                   {words}
                   {markBucket === i && <span className="range-note"> expected</span>}
                 </span>

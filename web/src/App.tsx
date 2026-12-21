@@ -16,6 +16,7 @@ import { TxStatusProvider } from './status/TxStatus';
 import { BetsProvider, useBets } from './bets/BetsProvider';
 import { MODE_LINE, siteMode } from './copy';
 import { ThemeSlot } from './components/ThemeSlot';
+import './styles/flows.css';
 
 const PrivyBridge = lazy(() => import('./wallet/PrivyBridge'));
 

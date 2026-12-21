@@ -14,7 +14,7 @@ import { oracleKind } from '../lib/oracle';
 import { isRolling, localTime } from '../lib/rolling';
 import { planDrawTrade, maxCostFor } from '../lib/draw';
 import { bucketForGap } from '../lib/lmsr';
-import { RangePicker } from '../trade/RangePicker';
+import { RangePicker, rangeWords } from '../trade/RangePicker';
 import { TradeTicket, type Receipt } from '../trade/TradeTicket';
 import { planSpan } from '../trade/span';
 import { buyButton, describeBuckets, shortRange, openWhen } from '../trade/ticket';
@@ -232,7 +232,7 @@ export function MarketDetailPage({ id }: { id: number }) {
     allPicked: mode === 'range' && picked.length >= nb,
     quote: quoteUsd,
     signedIn: !!address,
-    balance: client.mode === 'mock' ? null : balanceUsd,
+    balance: balanceUsd,
     range: rangeShort,
   });
   const chanceAfter = plan && hasTrade ? plan.oddsAfter.reduce((a, p, i) => (plan.shares[i] > 0n ? a + p : a), 0) : undefined;
@@ -300,7 +300,9 @@ export function MarketDetailPage({ id }: { id: number }) {
                     selected={picked}
                     ghostOdds={ghost}
                     refLabel={copy.refLabel}
-                    onSelect={([lo, hi]) => onSelect(Array.from({ length: hi - lo + 1 }, (_, k) => lo + k), null)}
+                    onSelect={(next) => onSelect(next, null)}
+                    rangeName={(i) => rangeWords(ranges[i])}
+                    expectedLabel="expected"
                   />
                 )}
                 <RangePicker
@@ -391,8 +393,9 @@ export function MarketDetailPage({ id }: { id: number }) {
               snap={snap}
               variant="full"
               label={`Final odds for ${name}`}
-              settled={settled ? openUsd(m) : undefined}
               refLabel={copy.refLabel}
+              settledLabel={copy.verbPast}
+              rangeName={(i) => rangeWords(ranges[i])}
             />
             <SettlementPanel snap={snap} phase={phase!} position={position} />
           </div>

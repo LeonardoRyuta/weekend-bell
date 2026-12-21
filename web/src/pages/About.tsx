@@ -1,6 +1,6 @@
 import { txUrl, contractUrl } from '../lib/format';
 import { PythCredit } from '../components/PythCredit';
-import { OFFICIAL_PYTH_VERIFIER, SYNTHETIC_ORACLE_LABEL, oracleKind } from '../lib/oracle';
+import { OFFICIAL_PYTH_VERIFIER, oracleKind } from '../lib/oracle';
 import { useApp } from '../state';
 
 const ORACLE_TX = '8018b904e7fdb592dec3936f17783952274619fe815791d4e69cd648fcf1421e';
@@ -9,17 +9,17 @@ const PYTH_TESTNET = OFFICIAL_PYTH_VERIFIER;
 export function AboutPage() {
   const { client } = useApp();
   return (
-    <article className="page about">
-      <header className="about-head">
-        <h1 className="display">Stocks stop trading on Friday. The news does not.</h1>
-        <p className="lede">
+    <article className="page about prose">
+      <header className="page-head">
+        <h1 className="question">Stocks stop trading on Friday. The news doesn&rsquo;t.</h1>
+        <p className="page-dek">
           Weekend Bell is a market for one question: where will a stock open on Monday morning? You trade it over the weekend,
           you pay in full up front, and it settles on the signed opening price at 09:30:00.000 New York time.
         </p>
       </header>
 
       <section className="about-sec">
-        <h2>The problem</h2>
+        <h2>Weekend prices with nothing to anchor them</h2>
         <div className="about-cols">
           <p>
             US exchanges close from Friday 16:00 to Monday 09:30. Crypto venues keep trading stock perpetuals through the
@@ -32,25 +32,15 @@ export function AboutPage() {
             people, and one large seller can set off a cascade.
           </p>
         </div>
-        <figure className="stat-strip" aria-label="Backtest results">
-          <div>
-            <b>318</b>
-            <span>market-weekends tested, 11 stocks and indexes, May to Dec 2026</span>
-          </div>
-          <div>
-            <b>1.13%</b>
-            <span>average miss of the Sunday perp price against the real Monday open</span>
-          </div>
-          <div>
-            <b>1.5×</b>
-            <span>how far Monday&rsquo;s open moved compared with the Sunday move</span>
-          </div>
-        </figure>
+        <p>
+          We tested 318 market-weekends across 11 stocks and indexes from May to December 2026. The Sunday perp price missed the
+          real Monday open by 1.13% on average, and Monday&rsquo;s open moved about 1.5 times as far as the Sunday move.
+        </p>
       </section>
 
       <section className="about-sec">
         <h2>How a market works</h2>
-        <ol className="lifecycle">
+        <ol className="timeline">
           <li>
             <b>Friday 16:00</b>
             <p>A market opens for each stock. Its reference is Pyth&rsquo;s signed price just before the close, checked on-chain.</p>
@@ -71,7 +61,7 @@ export function AboutPage() {
             <p>Anyone submits Pyth&rsquo;s signed price for that exact moment. The winning range is fixed, and each winning share pays $1.</p>
           </li>
         </ol>
-        <p className="about-note">
+        <p>
           Every share is paid for in full, so there is no margin, no leverage and nothing to liquidate. The most you can lose is
           what you paid. If no valid opening price arrives within 72 hours, the market is voided and everyone gets their money
           back, minus fees.
@@ -82,7 +72,7 @@ export function AboutPage() {
         <h2>Who takes the other side</h2>
         <div className="about-cols">
           <p>
-            The contract itself quotes every trade, using a logarithmic market scoring rule (LMSR), so you can trade on day one
+            The contract itself quotes every trade, using a standard automated market maker (a logarithmic market scoring rule), so you can trade on day one
             with nobody else around. Buying a range raises its price; the prices of all ranges always add up to $1.
           </p>
           <p>
@@ -90,20 +80,23 @@ export function AboutPage() {
             The contract checks after every trade that the pool can pay out whatever range wins.
           </p>
         </div>
-        <figure className="stat-strip" aria-label="Market maker backtest with b = $1,000">
-          <div>
-            <b>+$83</b>
-            <span>average result per market against a skilled trader using Sunday perp prices</span>
-          </div>
-          <div>
-            <b>−$3,752</b>
-            <span>worst single market in the backtest</span>
-          </div>
-          <div>
-            <b>$4,605</b>
-            <span>the hard cap on loss with liquidity of $1,000, never exceeded</span>
-          </div>
-        </figure>
+        <table className="about-table">
+          <caption>Backtest of the market maker with $1,000 of liquidity, against a skilled trader using Sunday perp prices</caption>
+          <tbody>
+            <tr>
+              <th scope="row">Average result per market</th>
+              <td className="fig">+$83</td>
+            </tr>
+            <tr>
+              <th scope="row">Worst single market</th>
+              <td className="fig">−$3,752</td>
+            </tr>
+            <tr>
+              <th scope="row">Hard cap on loss, never exceeded</th>
+              <td className="fig">$4,605</td>
+            </tr>
+          </tbody>
+        </table>
         <p className="muted small">
           Backtest on Hyperliquid trade.xyz hourly perps and Yahoo daily opens, 29 weekends. Results are before fees and dominated
           by November; treat them as a sanity check, not a forecast.
@@ -129,12 +122,12 @@ export function AboutPage() {
           then the timestamp, channel, feed and session. Nobody needs to trust whoever submits it.
         </p>
         {oracleKind(client) === 'synthetic' && (
-          <p className="credit">
-            <strong className="synthetic-oracle">{SYNTHETIC_ORACLE_LABEL}</strong> The deployment you are viewing uses a mock
-            verifier. The proof below is for the official Pyth verifier used by the main deployment.
+          <p className="muted">
+            Practice rounds use a stand-in verifier with made-up prices. The proof below is for Pyth&rsquo;s verifier, which the
+            real-price markets use.
           </p>
         )}
-        <div className="proofcard">
+        <div className="proof-block">
           <p>
             Test on Stellar testnet: Pyth&rsquo;s verifier accepted TSLA&rsquo;s signed price for Monday 14 December 2026,
             09:30:00.000 ET, in the transaction below, and anyone can inspect it on chain. Changing a single byte of the message
@@ -164,12 +157,12 @@ export function AboutPage() {
         </p>
       </section>
 
-      <section className="about-sec disclosures">
+      <section className="about-sec">
         <h2>What is real and what is not</h2>
         <ul>
           <li>This runs on Stellar testnet only. The dollars are a test USDC token with no value.</li>
           <li>
-            Demo &ldquo;replay&rdquo; markets reuse past weekends. The keeper settles them with the real signed Pyth message for
+            Demo &ldquo;replay&rdquo; markets reuse past weekends. Our settlement bot settles them with the real signed Pyth message for
             that past open, so trading on them happens after the real open is already known. Pyth data is not stored in the
             repo.
           </li>
@@ -177,10 +170,15 @@ export function AboutPage() {
             Pyth&rsquo;s price at 09:30:00.000 is close to, but not the same as, the exchange&rsquo;s official opening auction
             print.
           </li>
+          <li>
+            Practice rounds start every 30 minutes on made-up prices from a test key, with the same contract code as the
+            real-price markets.
+          </li>
+          <li>Accounts made in the app don&rsquo;t pay network fees: a testnet sponsor (OpenZeppelin Channels) covers them.</li>
           <li>Markets on stock prices raise regulatory questions. This is a hackathon prototype, not an offer to trade.</li>
           <li>
-            When the app shows &ldquo;Mock mode&rdquo;, nothing touches the network and the data is synthetic: DEMO-A, DEMO-B and
-            DEMO-C are invented instruments with made-up prices, traded with the same maths.
+            In the offline demo nothing touches the network and the data is invented: Demo stocks A, B and
+            C have made-up prices, traded with the same maths.
           </li>
         </ul>
       </section>

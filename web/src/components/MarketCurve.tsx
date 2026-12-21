@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import { OddsSpark } from './OddsSpark';
-import { refUsd } from '../lib/format';
+import { openUsd, refUsd } from '../lib/format';
 import type { MarketSnapshot } from '../lib/types';
 
 /** Props of the design lead's BellCurve (components/ui/BellCurve.tsx). */
@@ -10,14 +10,19 @@ export interface BellCurveProps {
   refPrice: number;
   variant?: 'full' | 'mini' | 'rest';
   selected?: number[];
-  onSelect?: (range: [number, number]) => void;
-  expected?: number;
-  settled?: number;
-  winning?: number;
+  onSelect?: (next: number[]) => void;
+  expected?: number | null;
+  settled?: number | null;
+  winning?: number | null;
   ghostOdds?: number[] | null;
+  ring?: number | string;
   refLabel?: string;
+  expectedLabel?: string;
+  settledLabel?: string;
+  rangeName?: (i: number) => string;
   label: string;
   formatPrice?: (x: number) => string;
+  className?: string;
 }
 
 // Used when the build has it; the plain odds sparkline otherwise.
@@ -43,6 +48,7 @@ export function MarketCurve({
         label={label}
         expected={settled ? undefined : snap.impliedOpen}
         winning={settled ? m.winning : undefined}
+        settled={settled ? openUsd(m) : undefined}
         {...rest}
       />
     );

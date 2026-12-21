@@ -161,6 +161,7 @@ export function buyButton(s: {
   if (!s.hasTrade) return { label: s.draw ? 'Draw above the crowd’s odds' : 'Pick a range', disabled: true };
   if (s.quote === null) return { label: 'Getting a price…', disabled: true };
   if (!s.signedIn) return { label: `Sign in to buy ${s.range}`, disabled: false };
+  if (s.balance !== null && s.balance < 0.01 && s.quote > 0) return { label: 'Add test USDC from your account menu first', disabled: true };
   if (s.balance !== null && s.balance >= 0 && s.balance + 1e-9 < s.quote) return { label: `You have ${usd(s.balance)}: lower the amount`, disabled: true };
   return { label: `Buy ${usd(s.quote)} of ${s.range}`, disabled: false };
 }

@@ -74,6 +74,7 @@ describe('buy button', () => {
     expect(buyButton({ ...base, quote: null }).label).toBe('Getting a price…');
     expect(buyButton({ ...base, signedIn: false })).toEqual({ label: 'Sign in to buy $99.50–$100.50', disabled: false });
     expect(buyButton({ ...base, balance: 4.2 })).toEqual({ label: 'You have $4.20: lower the amount', disabled: true });
+    expect(buyButton({ ...base, balance: 0 })).toEqual({ label: 'Add test USDC from your account menu first', disabled: true });
   });
   it('blocks double submits', () => {
     expect(buyButton({ ...base, busy: true })).toEqual({ label: 'Buying…', disabled: true });

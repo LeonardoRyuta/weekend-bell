@@ -185,7 +185,7 @@ function HeroCurve({ snap, now, mode }: { snap: MarketSnapshot; now: number; mod
   return (
     <figure className="home-hero">
       <a href={`#/market/${m.id}`} className="home-hero-link" aria-label={`Open ${name}`}>
-        <MarketCurve snap={snap} variant="full" label={`The crowd's odds for ${name}`} />
+        <MarketCurve snap={snap} variant="full" label={`The crowd's odds for ${name}`} refLabel={mode === 'practice' ? 'Start price' : 'Friday close'} />
       </a>
       <figcaption>
         {name} closes {inWords(left)}. The crowd expects <span className="fig">{usd(snap.impliedOpen)}</span>
@@ -197,7 +197,7 @@ function HeroCurve({ snap, now, mode }: { snap: MarketSnapshot; now: number; mod
 
 /** A strong card when nothing can be bought: when the next round opens, and what to do meanwhile. */
 function NothingTrading({ mode, rolling, schedule, now, weekendOpens }: { mode: SiteMode; rolling: boolean; schedule: Schedule | undefined; now: number; weekendOpens: number }) {
-  const { client, address, connect, connecting, available } = useApp();
+  const { client, address, available } = useApp();
   const at = rolling ? nextRoundAt(now, schedule) : weekendOpens;
   const when = rolling ? `${localTime(at)} your time` : `${nyStamp(new Date(at), false)} (${localTime(at)} your time)`;
   return (
@@ -208,14 +208,7 @@ function NothingTrading({ mode, rolling, schedule, now, weekendOpens }: { mode: 
       <p className="fig next-round-count" aria-hidden="true">
         {countdown(at - now)}
       </p>
-      {!address && client.mode === 'testnet' ? (
-        <p>
-          Get your test account now so you&rsquo;re ready.{' '}
-          <button className="btn btn-act btn-sm" onClick={() => void connect()} disabled={connecting}>
-            Get a test account
-          </button>
-        </p>
-      ) : null}
+      {!address && client.mode === 'testnet' && <p>Get your test account now, so you&rsquo;re ready when it opens.</p>}
       {mode === 'live' && available.includes('sandbox') && (
         <p>
           Practice rounds run all week on made-up prices, every 30 minutes.{' '}
