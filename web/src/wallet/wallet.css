@@ -1,14 +1,13 @@
-/* Wallet control, sign-in dialog, account setup and the smart-account pieces (AA owner).
-   Blue Hour tokens only (research/uiux-design-spec.md §2). The second value in each var() is the
-   old token, so this file still reads while the old app.css is in place; drop them once tokens.css ships.
-   Dialog, .choice-list/.choice, buttons and .label come from the design system, not from here. */
+/* Wallet control, sign-in dialog, account setup and the smart-account pieces.
+   Blue Hour tokens only (research/uiux-design-spec.md §2). Dialog, .choice-list/.choice,
+   buttons and .label come from the design system, not from here. */
 
 /* Top-bar control: balance + disclosure button + panel */
 .wallet {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-3, 12px);
+  gap: var(--sp-3);
 }
 .wallet-bal {
   font-variant-numeric: tabular-nums lining-nums;
@@ -16,30 +15,34 @@
 .wallet-pop {
   position: absolute;
   right: 0;
-  top: calc(100% + var(--sp-2, 8px));
+  top: calc(100% + var(--sp-2));
   z-index: 30;
   display: grid;
-  gap: var(--sp-3, 12px);
+  gap: var(--sp-3);
   width: 288px;
-  padding: var(--sp-4, 16px);
-  background: var(--lift, var(--panel));
-  border-radius: var(--r-ticket, 14px);
-  box-shadow: var(--shadow-float, 0 18px 40px -12px rgb(5 10 20 / 0.55));
+  padding: var(--sp-4);
+  background: var(--lift);
+  border-radius: var(--r-ticket);
+  box-shadow: var(--shadow-float);
 }
 .wallet-pop[hidden] {
   display: none;
 }
+.wallet-pop-bal {
+  margin: 0;
+  font-size: var(--t-dense);
+}
 .wallet-who {
   margin: 0;
-  font-size: var(--t--1, 13.5px);
-  color: var(--text-2, var(--mute));
+  font-size: var(--t--1);
+  color: var(--text-2);
 }
 .wallet-actions {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: var(--sp-2, 8px);
+  gap: var(--sp-2);
 }
 .wallet-actions .btn {
   width: 100%;
@@ -49,24 +52,24 @@
 .aa-account {
   display: grid;
   gap: 2px;
-  font-size: var(--t--1, 13.5px);
+  font-size: var(--t--1);
 }
 .aa-account-name {
   font-weight: 640;
 }
 .aa-account-addr {
-  color: var(--bronze-text, var(--brass));
+  color: var(--bronze-text);
   justify-self: start;
 }
 .aa-account-how {
-  color: var(--text-2, var(--mute));
+  color: var(--text-2);
 }
 
 /* Fees line: one quiet sentence */
 .aa-fees {
   margin: 0;
-  font-size: var(--t--1, 13.5px);
-  color: var(--text-2, var(--mute));
+  font-size: var(--t--1);
+  color: var(--text-2);
 }
 .aa-fees a {
   color: inherit;
@@ -75,7 +78,7 @@
 /* Quick trades */
 .aa-quick-row {
   display: flex;
-  gap: var(--sp-2, 8px);
+  gap: var(--sp-2);
   align-items: flex-start;
   min-height: 24px;
   cursor: pointer;
@@ -84,29 +87,29 @@
   width: 18px;
   height: 18px;
   margin: 2px 0 0;
-  accent-color: var(--bronze, var(--brass));
+  accent-color: var(--bronze);
 }
 .aa-quick-detail,
 .aa-quick-note {
   display: block;
-  color: var(--text-2, var(--mute));
-  font-size: var(--t--1, 13.5px);
+  color: var(--text-2);
+  font-size: var(--t--1);
 }
 .aa-quick-note {
-  margin: var(--sp-1, 4px) 0 0 26px;
+  margin: var(--sp-1) 0 0 26px;
 }
 
 /* Passkey choice: the "I already have one" link sits under its row */
 .aa-passkey-again {
   display: block;
-  margin: 0 0 var(--sp-2, 8px) 14px;
-  padding: var(--sp-1, 4px) 0;
+  margin: 0 0 var(--sp-2) 14px;
+  padding: var(--sp-1) 0;
   min-height: 24px;
   background: none;
   border: 0;
-  color: var(--bronze-text, var(--brass));
+  color: var(--bronze-text);
   font: inherit;
-  font-size: var(--t--1, 13.5px);
+  font-size: var(--t--1);
   text-align: left;
   text-decoration: underline;
   cursor: pointer;
@@ -116,23 +119,23 @@
 .onboard-steps {
   list-style: none;
   padding: 0;
-  margin: var(--sp-4, 16px) 0;
+  margin: var(--sp-4) 0;
 }
 .onboard-step {
   display: grid;
   grid-template-columns: 6.5em 1fr;
-  gap: var(--sp-3, 12px);
-  padding: var(--sp-3, 12px) 0;
-  border-top: 1px solid var(--hair, rgb(240 230 207 / 0.12));
-  font-size: var(--t-dense, 15px);
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-top: 1px solid var(--hair);
+  font-size: var(--t-dense);
 }
 .onboard-step > div {
   display: grid;
   gap: 2px;
 }
 .onboard-state {
-  font-size: var(--t--1, 13.5px);
-  color: var(--text-2, var(--mute));
+  font-size: var(--t--1);
+  color: var(--text-2);
 }
 .onboard-step.is-done .onboard-state,
 .onboard-step.is-skipped .onboard-state {
@@ -140,26 +143,26 @@
 }
 .onboard-step.is-error .onboard-state,
 .onboard-step.is-error .onboard-detail {
-  color: var(--alarm, #ff8a8a);
+  color: var(--alarm);
 }
 .onboard-detail {
-  color: var(--text-2, var(--mute));
+  color: var(--text-2);
 }
 .onboard-tx {
-  font-size: var(--t--1, 13.5px);
-  color: var(--bronze-text, var(--brass));
+  font-size: var(--t--1);
+  color: var(--bronze-text);
   justify-self: start;
 }
 .onboard-done {
-  margin: 0 0 var(--sp-2, 8px);
-  font-size: var(--t-1, 21px);
+  margin: 0 0 var(--sp-2);
+  font-size: var(--t-1);
   line-height: 1.4;
 }
 .onboard-steps.is-done {
-  margin-top: var(--sp-5, 24px);
-  font-size: var(--t--1, 13.5px);
+  margin-top: var(--sp-5);
+  font-size: var(--t--1);
 }
 .onboard-note {
-  margin: 0 0 var(--sp-2, 8px);
-  color: var(--text-2, var(--mute));
+  margin: 0 0 var(--sp-2);
+  color: var(--text-2);
 }

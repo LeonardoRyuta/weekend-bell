@@ -1,185 +1,12 @@
-/* Old class names, re-skinned to Blue Hour so unmigrated markup still looks right.
-   Migrate to the spec's names (research/uiux-design-spec.md §9) when you touch the markup;
-   delete rules here once nothing uses them. Wallet/onboarding rules use `html` for one
-   extra level of specificity because wallet.css loads after this file. */
-
-/* buttons */
-.btn-brass {
-  background: var(--bronze);
-  color: var(--on-bronze);
-}
-.btn-brass:hover:not(:disabled) {
-  color: var(--on-bronze);
-  filter: brightness(1.08);
-}
-.btn-quiet {
-  background: transparent;
-  color: var(--text);
-  border-color: var(--edge);
-}
-.btn-quiet:hover:not(:disabled) {
-  border-color: var(--text);
-  color: var(--text);
-}
-.btn-small {
-  min-height: 34px;
-  padding: 0 12px;
-  font-size: var(--t--1);
-  border-radius: var(--r-input);
-}
-.btn-wide {
-  display: flex;
-  width: 100%;
-  min-height: 50px;
-  font-size: var(--t-0);
-  margin: var(--sp-2) 0 var(--sp-3);
-}
-.btn-claim {
-  min-height: 50px;
-  padding: 0 26px;
-  font-size: var(--t-0);
-}
-.link-btn {
-  background: none;
-  border: 0;
-  padding: 4px 0;
-  color: var(--bronze-text);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  cursor: pointer;
-  font-size: var(--t--1);
-}
-.link-btn:disabled {
-  color: var(--text-2);
-}
-
-/* pills → words */
-.chip,
-.tag {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  margin-left: 8px;
-  font-size: var(--t--1);
-  font-weight: var(--w-strong);
-  font-style: normal;
-  color: var(--text-2);
-  background: none;
-  border: 0;
-  padding: 0;
-  white-space: nowrap;
-}
-.chip-trading {
-  color: var(--text);
-}
-.chip-settled,
-.tag {
-  color: var(--bronze-text);
-}
-.tag-mark {
-  color: var(--text);
-}
-.chip-replay::before,
-.chip-practice::before,
-.chip-synth::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  align-self: center;
-  background: repeating-linear-gradient(135deg, currentColor 0 1.2px, transparent 1.2px 3px);
-}
-.chip-stale {
-  color: var(--alarm);
-}
-.chip-btn {
-  min-height: 36px;
-  padding: 0 var(--sp-3);
-  background: transparent;
-  color: var(--text);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-chip);
-  font-size: var(--t-dense);
-  cursor: pointer;
-}
-.chip-btn:hover:not(:disabled) {
-  border-color: var(--text);
-}
-.chip-btn[aria-pressed='true'] {
-  background: var(--bronze-wash);
-  border-color: var(--bronze);
-  color: var(--bronze-text);
-}
-.chip-btn:disabled {
-  color: var(--text-2);
-  border-style: dashed;
-  cursor: not-allowed;
-}
-
+/* Older class names still in the markup, styled with Blue Hour tokens. Everything here is in
+   use (checked against src/ on 21 Dec); migrate to the spec's names (research/uiux-design-spec.md §9)
+   when you touch the markup, and delete the rule when nothing uses it. */
 /* banners → the one mode line look */
-.mock-banner,
-.demo-banner,
-.synthetic-banner,
-html .practice-line {
-  background: none;
-  color: var(--text-2);
-  border: 0;
-  box-shadow: 0 1px 0 var(--hair);
-  padding: var(--sp-2) var(--gutter);
-  font-size: var(--t--1);
-}
-.synthetic-banner strong,
-.synthetic-oracle,
-html .practice-line strong {
-  color: var(--text);
-  letter-spacing: 0;
-  font-weight: var(--w-strong);
-}
-.credit .synthetic-oracle {
-  border: 0;
-  padding: 0;
-  font-size: var(--t--1);
-}
 .credit {
   margin: var(--sp-3) 0 0;
   font-size: var(--t--1);
   color: var(--text-2);
 }
-.credit-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-2);
-  text-decoration: none;
-}
-.credit-link:hover {
-  color: var(--text);
-}
-.credit-link img,
-.credit-link svg {
-  border-radius: var(--r-tip);
-}
-.credit-synth {
-  color: var(--text-2);
-}
-html .dep-switch {
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-  gap: var(--sp-4);
-}
-html .dep-switch a {
-  border-radius: 0;
-  padding: 8px 0;
-  color: var(--text-2);
-}
-html .dep-switch a[aria-current='true'] {
-  background: none;
-  color: var(--text);
-  font-weight: var(--w-body);
-  text-decoration: underline 2px;
-  text-underline-offset: 0.4em;
-}
-
 /* boxes → plain sections */
 .panel {
   background: none;
@@ -189,10 +16,6 @@ html .dep-switch a[aria-current='true'] {
 }
 .panel h2 {
   margin-bottom: var(--sp-2);
-}
-.panel-head p {
-  max-width: 64ch;
-  color: var(--text-2);
 }
 .notice-error {
   background: var(--well);
@@ -206,92 +29,6 @@ html .dep-switch a[aria-current='true'] {
 .loading {
   padding-top: var(--sp-5);
 }
-
-/* home hero (old WeekendClock) */
-.clock {
-  padding: var(--sp-3) 0 var(--sp-6);
-}
-.clock-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: var(--sp-5);
-  flex-wrap: wrap;
-}
-.clock h1 {
-  font-size: clamp(var(--t-3), 5.6vw, var(--t-6));
-  line-height: 1.02;
-  letter-spacing: -0.02em;
-  max-width: 18ch;
-}
-.display {
-  font-stretch: var(--wide);
-  font-weight: var(--w-head);
-}
-.display-sub {
-  display: block;
-  color: inherit;
-}
-.clock-count {
-  display: flex;
-  flex-direction: column;
-}
-.clock-count-n {
-  font-stretch: var(--narrow);
-  font-weight: var(--w-fig);
-  font-size: var(--t-4);
-  line-height: 1;
-}
-.clock-count-l {
-  color: var(--text-2);
-  font-size: var(--t--1);
-}
-
-/* market ledger → list */
-.group {
-  margin-top: var(--sp-7);
-}
-.group-title {
-  font-stretch: var(--wide);
-  font-weight: var(--w-strong);
-  font-size: var(--t-2);
-  line-height: 1.1;
-  color: var(--text);
-  margin-bottom: var(--sp-3);
-}
-.group-title .count {
-  font-stretch: var(--norm);
-  font-weight: var(--w-body);
-  font-size: var(--t--1);
-  color: var(--text-2);
-  margin-left: var(--sp-2);
-}
-.row {
-  display: grid;
-  grid-template-columns: minmax(170px, 1.5fr) 1fr 1.2fr 140px minmax(180px, 1.4fr);
-  gap: var(--sp-4);
-  align-items: center;
-  padding: 14px var(--sp-3);
-  color: var(--text);
-  text-decoration: none;
-  border-radius: var(--r-input);
-  box-shadow: 0 -1px 0 var(--hair);
-}
-.row:hover {
-  background: var(--lift);
-  color: var(--text);
-}
-.row-sym strong {
-  font-stretch: 112%;
-  font-weight: var(--w-strong);
-  font-size: var(--t-1);
-}
-.row-num {
-  font-stretch: var(--narrow);
-  font-weight: var(--w-fig);
-  font-size: var(--t-1);
-}
-
 /* market detail */
 .back {
   font-size: var(--t--1);
@@ -299,24 +36,6 @@ html .dep-switch a[aria-current='true'] {
 }
 .detail-head {
   padding: var(--sp-3) 0 var(--sp-5);
-}
-.detail-title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-4);
-  flex-wrap: wrap;
-}
-.sym {
-  font-stretch: var(--wide);
-  font-weight: var(--w-head);
-  font-size: clamp(var(--t-4), 7vw, var(--t-6));
-  line-height: 1;
-  letter-spacing: -0.02em;
-}
-.detail-sub {
-  font-size: var(--t-1);
-  color: var(--text-2);
-  margin: var(--sp-2) 0 0;
 }
 .trade-grid {
   display: grid;
@@ -332,125 +51,12 @@ html .dep-switch a[aria-current='true'] {
   margin-top: var(--sp-7);
   align-items: start;
 }
-.side-stack {
-  display: grid;
-  gap: var(--sp-6);
-  align-content: start;
-}
 .detail-foot {
   margin-top: var(--sp-5);
 }
-
-/* tabs → switcher */
-.tabs {
-  display: inline-flex;
-  gap: var(--sp-5);
-  margin: var(--sp-2) 0 var(--sp-3);
-}
-.tabs button {
-  background: none;
-  border: 0;
-  padding: 8px 0;
-  color: var(--text-2);
-  font-size: var(--t-dense);
-  cursor: pointer;
-}
-.tabs button[aria-selected='true'] {
-  color: var(--text);
-  text-decoration: underline 2px;
-  text-underline-offset: 0.45em;
-}
-.howto {
-  list-style: none;
-  padding: 0;
-  margin: var(--sp-1) 0 var(--sp-3);
-  color: var(--text-2);
-  font-size: var(--t-dense);
-}
-
 /* range picker (old markup) */
 .picker {
   margin-top: var(--sp-2);
-}
-.picker-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-}
-.picker-def {
-  margin: var(--sp-2) 0 var(--sp-3);
-  min-height: 2.6em;
-  color: var(--text-2);
-  font-size: var(--t-dense);
-}
-.picker-star {
-  display: block;
-  font-size: var(--t--1);
-}
-.picker-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  user-select: none;
-}
-.pick button {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.2fr) 70px;
-  align-items: center;
-  gap: var(--sp-3);
-  width: 100%;
-  min-height: 40px;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  border-left: 3px solid transparent;
-  box-shadow: 0 -1px 0 var(--hair);
-  color: var(--text);
-  font-size: var(--t-dense);
-  padding: 6px var(--sp-3);
-  cursor: pointer;
-}
-.pick button:hover {
-  background: var(--lift);
-}
-.pick.is-on button {
-  background: var(--bronze-wash);
-  border-left-color: var(--bronze);
-}
-.pick.is-on + .pick.is-on button {
-  box-shadow: none;
-}
-.pick.is-anchor button {
-  outline: 1px solid var(--bronze);
-  outline-offset: -1px;
-}
-.pick-price {
-  font-stretch: var(--narrow);
-  font-weight: var(--w-fig);
-  white-space: nowrap;
-}
-.pick-gap {
-  font-stretch: var(--narrow);
-  font-size: var(--t--1);
-  white-space: nowrap;
-  color: var(--text-2);
-}
-.pick.is-up .pick-gap {
-  color: var(--rise);
-}
-.pick.is-down .pick-gap {
-  color: var(--fall);
-}
-.pick-odds {
-  position: relative;
-  min-height: 22px;
-  display: flex;
-  align-items: center;
-}
-.pick-mine {
-  text-align: right;
-  font-stretch: var(--narrow);
-  color: var(--bronze-text);
 }
 .picker-bounds {
   display: grid;
@@ -475,47 +81,6 @@ html .dep-switch a[aria-current='true'] {
   font-size: var(--t-dense);
   padding: 0 10px;
 }
-
-/* odds bars (ladder + picker) */
-.ladder-odds {
-  position: relative;
-  width: 30%;
-}
-.obar {
-  position: absolute;
-  left: 8px;
-  top: 50%;
-  height: 8px;
-  margin-top: -4px;
-  max-width: calc(100% - 16px);
-  border-radius: 1px;
-  background: var(--text-2);
-}
-.pick-odds .obar {
-  left: 0;
-  max-width: 100%;
-}
-.is-up .obar {
-  background: var(--rise);
-  opacity: 0.7;
-}
-.is-down .obar {
-  background: var(--hatch-fall);
-  box-shadow: inset 0 0 0 1px var(--fall);
-}
-.is-flat .obar {
-  background: var(--text-2);
-  opacity: 0.6;
-}
-.opct {
-  position: relative;
-  font-stretch: var(--narrow);
-  font-weight: var(--w-fig);
-}
-.pick-odds .opct {
-  padding-left: 6px;
-}
-
 /* tables (ladder, positions, scoreboard) */
 table {
   width: 100%;
@@ -562,55 +127,7 @@ tr.is-mark th::before {
 .table-scroll {
   overflow-x: auto;
 }
-
 /* old ticket internals */
-.ticket-text {
-  margin: var(--sp-3) 0;
-}
-.ticket-text.is-empty {
-  color: var(--text-2);
-}
-.ticket-headline {
-  font-size: var(--t-1);
-  line-height: 1.4;
-  margin-bottom: var(--sp-2);
-}
-.ticket-pay {
-  margin: 0;
-  font-size: var(--t-dense);
-}
-.ticket-done::before {
-  content: '✓ ';
-  color: var(--bronze-text);
-}
-.presets {
-  display: flex;
-  gap: var(--sp-2);
-  margin: var(--sp-2) 0 var(--sp-3);
-}
-.quote {
-  margin: 0 0 var(--sp-3);
-}
-.quote > div {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: 8px 0;
-  box-shadow: 0 1px 0 var(--hair);
-  font-size: var(--t-dense);
-}
-.quote dt {
-  color: var(--text-2);
-}
-.quote dd {
-  margin: 0;
-  font-stretch: var(--narrow);
-  font-weight: var(--w-fig);
-}
-.note {
-  color: var(--text-2);
-  font-size: var(--t--1);
-}
 .position .btn {
   margin-top: var(--sp-3);
 }
@@ -619,7 +136,6 @@ tr.is-mark th::before {
   align-items: center;
   flex-wrap: wrap;
 }
-
 /* draw mode wrappers */
 .sliders {
   margin-top: var(--sp-3);
@@ -668,38 +184,7 @@ tr.is-mark th::before {
   color: var(--bronze-text) !important;
   font-weight: var(--w-strong);
 }
-
 /* settlement */
-.settle {
-  margin-top: var(--sp-5);
-  max-width: 820px;
-}
-.settle p {
-  max-width: 68ch;
-}
-.settled {
-  max-width: none;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: var(--sp-6);
-  align-items: start;
-}
-.settle-open {
-  display: flex;
-  flex-direction: column;
-}
-.settle-price {
-  font-stretch: var(--narrow);
-  font-weight: var(--w-fig);
-  font-size: clamp(var(--t-4), 6vw, var(--t-6));
-  line-height: 1;
-  margin: 0;
-  color: var(--bronze-text);
-}
-.settle-body h2 {
-  font-size: var(--t-1);
-  margin-bottom: var(--sp-2);
-}
 .proof {
   list-style: none;
   padding: 0;
@@ -709,144 +194,9 @@ tr.is-mark th::before {
   gap: 6px 22px;
   font-size: var(--t-dense);
 }
-.tick {
-  color: var(--text-2);
-  font-size: var(--t--1);
-  white-space: nowrap;
-}
-.settle-action {
-  margin-top: var(--sp-3);
-}
-.claim-state {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  margin-top: 6px;
-}
-.claim-done,
-.claim-cue {
-  color: var(--bronze-text);
-  font-weight: var(--w-strong);
-}
-.settle-steps,
-.lifecycle,
-.practice-steps {
-  list-style: none;
-  padding: 18px 0 0;
-  margin: var(--sp-3) 0 var(--sp-4);
-  display: grid;
-  grid-template-columns: repeat(var(--steps, 3), minmax(0, 1fr));
-  gap: var(--sp-4);
-  position: relative;
-  border: 0;
-}
-.lifecycle {
-  --steps: 4;
-}
-.settle-steps::before,
-.lifecycle::before,
-.practice-steps::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 5px;
-  height: 2px;
-  background: var(--edge);
-}
-.settle-steps li,
-.lifecycle li,
-.practice-steps li {
-  position: relative;
-  color: var(--text-2);
-  padding: 0;
-  border: 0;
-  font-size: var(--t-dense);
-}
-.settle-steps li::before,
-.lifecycle li::before,
-.practice-steps li::before {
-  content: '';
-  position: absolute;
-  top: -18px;
-  left: 0;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--bg);
-  box-shadow: inset 0 0 0 2px var(--edge);
-}
-.settle-steps li.is-done,
-.settle-steps li.is-now,
-.lifecycle li b,
-.practice-steps strong {
-  color: var(--text);
-}
-.settle-steps li.is-done::before {
-  background: var(--text-2);
-  box-shadow: none;
-}
-.settle-steps li.is-now::before {
-  background: var(--bronze);
-  box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--bronze);
-}
-.lifecycle p {
-  font-size: var(--t-dense);
-  color: var(--text-2);
-  margin-top: 4px;
-}
-.practice-steps span {
-  display: block;
-  color: var(--text-2);
-}
-.practice-times {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3) var(--sp-6);
-  margin: 0 0 var(--sp-3);
-}
-.practice-times dt {
-  font-size: var(--t--1);
-  color: var(--text-2);
-}
-.practice-times dd {
-  margin: 0;
-  font-stretch: var(--narrow);
-  font-weight: var(--w-fig);
-  font-size: var(--t-1);
-}
-
-/* dialogs (old markup) */
-.steps {
-  padding-left: 20px;
-  margin: var(--sp-4) 0;
-}
-.steps li {
-  padding: var(--sp-3) 0;
-  box-shadow: 0 1px 0 var(--hair);
-  font-size: var(--t-dense);
-}
-.steps li::marker {
-  color: var(--text-2);
-}
-.cmd {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  flex-wrap: wrap;
-}
-
 /* about */
 .about {
   max-width: 880px;
-}
-.about-head h1 {
-  font-size: clamp(var(--t-4), 6vw, var(--t-6));
-  line-height: 1.02;
-  letter-spacing: -0.02em;
-  margin: var(--sp-3) 0 var(--sp-5);
-  max-width: 16ch;
 }
 .about-sec {
   margin-top: var(--sp-7);
@@ -864,39 +214,6 @@ tr.is-mark th::before {
   grid-template-columns: 1fr 1fr;
   gap: var(--sp-6);
 }
-.about-note {
-  margin-top: var(--sp-4);
-}
-.stat-strip {
-  margin: var(--sp-4) 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-6);
-}
-.stat-strip b {
-  font-stretch: var(--narrow);
-  font-weight: var(--w-fig);
-  font-size: var(--t-1);
-  margin-right: 6px;
-}
-.stat-strip span {
-  color: var(--text-2);
-  font-size: var(--t-dense);
-}
-.proofcard {
-  margin-top: var(--sp-4);
-  background: var(--well);
-  border-radius: var(--r-input);
-  padding: var(--sp-4) var(--sp-5) var(--sp-2);
-}
-.disclosures ul {
-  padding-left: 20px;
-}
-.disclosures li {
-  margin-bottom: var(--sp-2);
-  max-width: 68ch;
-}
-
 /* weekend mark panel */
 .oracle-rows {
   margin: var(--sp-2) 0 var(--sp-3);
@@ -918,93 +235,17 @@ tr.is-mark th::before {
   font-stretch: var(--narrow);
   font-weight: var(--w-fig);
 }
-
 /* scoreboard (old markup) */
-.score-head {
-  margin: var(--sp-3) 0 var(--sp-5);
-  max-width: 72ch;
-}
-.score-head h1 {
-  font-size: clamp(var(--t-4), 6vw, var(--t-6));
-  line-height: 1.02;
-  letter-spacing: -0.02em;
-  margin-bottom: var(--sp-3);
-}
 .score-sec {
   margin-top: var(--sp-7);
-}
-.score-tiles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-6);
-  margin: var(--sp-3) 0 var(--sp-4);
-}
-.score-tiles > div {
-  display: flex;
-  flex-direction: column;
-}
-.score-big {
-  font-stretch: var(--narrow);
-  font-weight: var(--w-fig);
-  font-size: var(--t-1);
-  line-height: 1.2;
-}
-.score-big small {
-  font-size: var(--t--1);
-  color: var(--text-2);
-}
-.score-legend {
-  display: flex;
-  gap: var(--sp-5);
-  color: var(--text-2);
-  margin-bottom: 6px;
-  font-size: var(--t--1);
-}
-.sw {
-  display: inline-block;
-  width: 12px;
-  height: 8px;
-  border-radius: 1px;
-  margin-right: 6px;
-}
-.sw-crowd,
-.sbar-crowd {
-  background: var(--bronze);
-}
-.sw-friday,
-.sbar-friday {
-  background: var(--text-2);
 }
 .score-table td,
 .score-table th {
   vertical-align: middle;
 }
-.score-bars {
-  min-width: 190px;
-}
-.sbar-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  height: 14px;
-  margin-bottom: 3px;
-}
-.sbar {
-  display: block;
-  height: 8px;
-  min-width: 2px;
-  max-width: 120px;
-  border-radius: 0 1px 1px 0;
-  flex: 0 0 auto;
-}
-.sbar-val {
-  font-size: var(--t--1);
-  font-stretch: var(--narrow);
-}
 .score-link {
   margin: var(--sp-6) 0 0;
 }
-
 /* trades and labelled bots */
 .bots-note {
   color: var(--text-2);
@@ -1058,126 +299,30 @@ tr.is-mark th::before {
   padding: 8px 0;
   box-shadow: 0 1px 0 var(--hair);
 }
-
-/* wallet menu, chooser, onboarding (wallet.css loads later; `html` outranks it) */
-html .wallet-pop {
-  background: var(--lift);
-  border: 0;
-  border-radius: var(--r-btn);
-  box-shadow: var(--shadow-float);
-  padding: var(--sp-4);
-}
-html .wallet-tag {
-  border: 0;
-  padding: 0;
-  font: inherit;
-  font-size: var(--t--1);
-  font-weight: var(--w-strong);
-  letter-spacing: 0;
-  color: var(--text-2);
-}
-html .chooser-opt {
-  background: transparent;
-  border: 0;
-  border-radius: var(--r-input);
-  box-shadow: 0 1px 0 var(--hair);
-  padding: 14px var(--sp-3);
-  font-family: var(--font);
-  font-size: var(--t-dense);
-}
-html .chooser-opt:hover:not(:disabled),
-html .chooser-opt:focus-visible {
-  background: var(--well);
-}
-html .chooser-options {
-  gap: 0;
-}
-html .onboard-step {
-  box-shadow: 0 1px 0 var(--hair);
-  border: 0;
-  font-size: var(--t-dense);
-}
-html .onboard-mark {
-  border: 0;
-  box-shadow: inset 0 0 0 2px var(--edge);
-}
-html .onboard-step.is-running .onboard-mark {
-  box-shadow: inset 0 0 0 2px var(--bronze);
-  animation: none;
-}
-html .onboard-step.is-done .onboard-mark,
-html .onboard-step.is-skipped .onboard-mark {
-  background: var(--text-2);
-  color: var(--bg);
-  box-shadow: none;
-}
-html .onboard-step.is-error .onboard-mark {
-  background: var(--alarm);
-  color: var(--bg);
-  box-shadow: none;
-}
-html .onboard-step.is-error .onboard-detail {
-  color: var(--alarm);
-}
-
 @media (max-width: 1000px) {
   .trade-grid,
   .lower-grid {
-    grid-template-columns: 1fr;
+        grid-template-columns: 1fr;
   }
 }
 @media (max-width: 760px) {
-  .row {
-    grid-template-columns: 1fr 1fr;
-    gap: var(--sp-2) var(--sp-3);
-  }
-  .about-cols,
-  .settled {
-    grid-template-columns: 1fr;
-    gap: var(--sp-3);
-  }
-  .lifecycle,
-  .practice-steps,
-  .settle-steps {
-    grid-template-columns: 1fr;
-    padding: 0 0 0 22px;
-  }
-  .lifecycle::before,
-  .practice-steps::before,
-  .settle-steps::before {
-    left: 5px;
-    right: auto;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    height: auto;
-  }
-  .lifecycle li::before,
-  .practice-steps li::before,
-  .settle-steps li::before {
-    top: 6px;
-    left: -22px;
+  .about-cols {
+        grid-template-columns: 1fr;
+        gap: var(--sp-3);
   }
   .sliders-grid label {
-    grid-template-columns: 1fr 1fr 48px;
+        grid-template-columns: 1fr 1fr 48px;
   }
   .ladder td:nth-child(2),
   .ladder th:nth-child(2) {
-    display: none;
-  }
-  .pick button {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 54px;
-    padding: 8px 6px;
-  }
-  .pick-gap {
-    display: none;
+        display: none;
   }
   .ladder th,
   .ladder td {
-    padding-left: 4px;
-    padding-right: 4px;
+        padding-left: 4px;
+        padding-right: 4px;
   }
   .trade-list li {
-    grid-template-columns: 40px minmax(0, 1fr) auto;
+        grid-template-columns: 40px minmax(0, 1fr) auto;
   }
 }
