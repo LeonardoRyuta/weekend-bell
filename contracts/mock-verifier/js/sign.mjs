@@ -16,9 +16,10 @@ export function publicKey(secret = TEST_SECRET) {
 }
 
 /**
- * Encode an inner payload. feeds: [{ feedId, price (bigint|null), exponent, publishers, session }].
+ * Encode an inner payload. feeds: [{ feedId, price (bigint|null), exponent, publishers, session, updateUs? }].
  * Property order: price, bestBid, bestAsk, exponent, publisherCount, marketSession,
- * feedUpdateTimestamp (absent), confidence. price null => 0 (absent), as Pyth does.
+ * feedUpdateTimestamp (absent unless updateUs is given), confidence.
+ * weekend_bell v3 settles only on a fresh feedUpdateTimestamp, so pass updateUs. price null => 0 (absent), as Pyth does.
  */
 export function encodePayload(timestampUs, channel, feeds) {
   const parts = [PAYLOAD_MAGIC, u64(BigInt(timestampUs)), Uint8Array.of(channel, feeds.length)];
@@ -33,7 +34,7 @@ export function encodePayload(timestampUs, channel, feeds) {
       Uint8Array.of(4), i16(f.exponent),
       Uint8Array.of(3), u16(f.publishers),
       Uint8Array.of(9), u16(f.session ?? 0),
-      Uint8Array.of(12, 0),
+      f.updateUs == null ? Uint8Array.of(12, 0) : concat([Uint8Array.of(12, 1), u64(BigInt(f.updateUs))]),
       Uint8Array.of(5), i64(has ? 1000n : 0n),
     );
   }
@@ -48,9 +49,10 @@ export function signEnvelope(payload, secret = TEST_SECRET) {
   return concat([ENVELOPE_MAGIC, rec.subarray(1, 65), rec.subarray(0, 1), u16(payload.length), payload]);
 }
 
-/** Convenience: one regular-session feed on fixed_rate@200ms, signed with the test key. */
-export function signedMessage({ timestampUs, feedId, price, exponent = -5, publishers = 10, session = 0, channel = CHANNEL_200MS }, secret = TEST_SECRET) {
-  return signEnvelope(encodePayload(timestampUs, channel, [{ feedId, price, exponent, publishers, session }]), secret);
+/** Convenience: one regular-session feed on fixed_rate@200ms, signed with the test key.
+ *  feedUpdateTimestamp defaults to timestampUs (a fresh price). */
+export function signedMessage({ timestampUs, feedId, price, exponent = -5, publishers = 10, session = 0, channel = CHANNEL_200MS, updateUs = timestampUs }, secret = TEST_SECRET) {
+  return signEnvelope(encodePayload(timestampUs, channel, [{ feedId, price, exponent, publishers, session, updateUs }]), secret);
 }
 
 export const toHex = (b) => Buffer.from(b).toString('hex');

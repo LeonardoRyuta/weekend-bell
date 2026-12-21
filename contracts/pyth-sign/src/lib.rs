@@ -44,8 +44,21 @@ pub fn public_key(secret: &[u8; 32]) -> [u8; 33] {
     point.as_bytes().try_into().unwrap()
 }
 
-/// Encodes an inner payload.
+/// Encodes an inner payload with `feedUpdateTimestamp` absent (exists-flag 0), as
+/// in the published test vector. weekend_bell v3 treats such a price as stale; use
+/// [`encode_payload_upd`] or [`signed_message`] for a settleable message.
 pub fn encode_payload(timestamp_us: u64, channel: u8, feeds: &[Feed]) -> Vec<u8> {
+    encode_payload_upd(timestamp_us, channel, feeds, None)
+}
+
+/// Encodes an inner payload whose feeds all carry `feedUpdateTimestamp = update_us`
+/// (`None` = absent).
+pub fn encode_payload_upd(
+    timestamp_us: u64,
+    channel: u8,
+    feeds: &[Feed],
+    update_us: Option<u64>,
+) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(&PAYLOAD_MAGIC);
     out.extend_from_slice(&timestamp_us.to_le_bytes());
@@ -67,8 +80,14 @@ pub fn encode_payload(timestamp_us: u64, channel: u8, feeds: &[Feed]) -> Vec<u8>
         out.extend_from_slice(&f.publishers.to_le_bytes());
         out.push(9); // marketSession
         out.extend_from_slice(&f.session.to_le_bytes());
-        out.push(12); // feedUpdateTimestamp: absent
-        out.push(0);
+        out.push(12); // feedUpdateTimestamp
+        match update_us {
+            Some(t) => {
+                out.push(1);
+                out.extend_from_slice(&t.to_le_bytes());
+            }
+            None => out.push(0),
+        }
         out.push(5); // confidence
         out.extend_from_slice(&(if price > 0 { 1_000i64 } else { 0 }).to_le_bytes());
     }
@@ -88,10 +107,21 @@ pub fn sign_envelope(secret: &[u8; 32], payload: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Builds and signs a single-feed message with the test key.
+/// Builds and signs a single-feed message with the test key. The price is fresh:
+/// `feedUpdateTimestamp` equals the message time.
 pub fn signed_message(timestamp_us: u64, channel: u8, feed: Feed) -> Vec<u8> {
+    signed_message_upd(timestamp_us, channel, feed, Some(timestamp_us))
+}
+
+/// Like [`signed_message`] with an explicit `feedUpdateTimestamp` (`None` = absent).
+pub fn signed_message_upd(
+    timestamp_us: u64,
+    channel: u8,
+    feed: Feed,
+    update_us: Option<u64>,
+) -> Vec<u8> {
     sign_envelope(
         &TEST_SECRET,
-        &encode_payload(timestamp_us, channel, &[feed]),
+        &encode_payload_upd(timestamp_us, channel, &[feed], update_us),
     )
 }
