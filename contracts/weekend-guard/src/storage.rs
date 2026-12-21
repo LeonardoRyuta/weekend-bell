@@ -1,0 +1,160 @@
+//! Storage layout. Instance: admin, verifier, weekend-mark oracle, config, asset
+//! list. Persistent, per token: asset config, newest Pyth observation, newest
+//! weekend snapshot, served-price history.
+
+use soroban_sdk::{contracttype, Address, Env, Vec};
+
+use crate::types::{AssetConfig, Config, Observation, PriceData, Snapshot};
+
+const DAY_LEDGERS: u32 = 17_280;
+const TTL_THRESHOLD: u32 = 14 * DAY_LEDGERS;
+const TTL_EXTEND_TO: u32 = 60 * DAY_LEDGERS;
+
+/// Records kept per asset for SEP-40 `price` / `prices`.
+pub const HISTORY_LEN: u32 = 32;
+
+#[contracttype]
+#[derive(Clone)]
+enum DataKey {
+    Admin,
+    Verifier,
+    MarkOracle,
+    Config,
+    Assets,
+    Asset(Address),
+    Pyth(Address),
+    Mark(Address),
+    History(Address),
+}
+
+pub fn bump_instance(env: &Env) {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+fn iget<T: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(env: &Env, k: &DataKey) -> T {
+    env.storage().instance().get(k).unwrap()
+}
+
+fn pget<T: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(env: &Env, k: &DataKey) -> Option<T> {
+    env.storage().persistent().get(k)
+}
+
+fn pset<T: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, k: &DataKey, v: &T) {
+    let p = env.storage().persistent();
+    p.set(k, v);
+    p.extend_ttl(k, TTL_THRESHOLD, TTL_EXTEND_TO);
+}
+
+pub fn admin(env: &Env) -> Address {
+    iget(env, &DataKey::Admin)
+}
+pub fn set_admin(env: &Env, a: &Address) {
+    env.storage().instance().set(&DataKey::Admin, a);
+}
+pub fn verifier(env: &Env) -> Address {
+    iget(env, &DataKey::Verifier)
+}
+pub fn set_verifier(env: &Env, a: &Address) {
+    env.storage().instance().set(&DataKey::Verifier, a);
+}
+pub fn mark_oracle(env: &Env) -> Address {
+    iget(env, &DataKey::MarkOracle)
+}
+pub fn set_mark_oracle(env: &Env, a: &Address) {
+    env.storage().instance().set(&DataKey::MarkOracle, a);
+}
+pub fn config(env: &Env) -> Config {
+    iget(env, &DataKey::Config)
+}
+pub fn set_config(env: &Env, c: &Config) {
+    env.storage().instance().set(&DataKey::Config, c);
+}
+
+pub fn assets(env: &Env) -> Vec<Address> {
+    env.storage()
+        .instance()
+        .get(&DataKey::Assets)
+        .unwrap_or(Vec::new(env))
+}
+pub fn set_assets(env: &Env, v: &Vec<Address>) {
+    env.storage().instance().set(&DataKey::Assets, v);
+}
+
+pub fn asset(env: &Env, token: &Address) -> Option<AssetConfig> {
+    pget(env, &DataKey::Asset(token.clone()))
+}
+pub fn set_asset(env: &Env, token: &Address, c: &AssetConfig) {
+    pset(env, &DataKey::Asset(token.clone()), c);
+}
+pub fn remove_asset(env: &Env, token: &Address) {
+    let p = env.storage().persistent();
+    for k in [
+        DataKey::Asset(token.clone()),
+        DataKey::Pyth(token.clone()),
+        DataKey::Mark(token.clone()),
+        DataKey::History(token.clone()),
+    ] {
+        p.remove(&k);
+    }
+}
+
+pub fn pyth(env: &Env, token: &Address) -> Option<Observation> {
+    pget(env, &DataKey::Pyth(token.clone()))
+}
+pub fn set_pyth(env: &Env, token: &Address, o: &Observation) {
+    pset(env, &DataKey::Pyth(token.clone()), o);
+}
+
+pub fn mark(env: &Env, token: &Address) -> Option<Snapshot> {
+    pget(env, &DataKey::Mark(token.clone()))
+}
+pub fn set_mark(env: &Env, token: &Address, s: &Snapshot) {
+    pset(env, &DataKey::Mark(token.clone()), s);
+}
+
+/// Served-price history, oldest first.
+pub fn history(env: &Env, token: &Address) -> Vec<PriceData> {
+    pget(env, &DataKey::History(token.clone())).unwrap_or(Vec::new(env))
+}
+pub fn push_history(env: &Env, token: &Address, d: PriceData) {
+    let mut h = history(env, token);
+    // Keep timestamps strictly increasing: a same-second record replaces the last,
+    // an older one (a late-submitted message) is not recorded.
+    if let Some(last) = h.last() {
+        if last.timestamp > d.timestamp {
+            return;
+        }
+        if last.timestamp == d.timestamp {
+            h.pop_back();
+        }
+    }
+    h.push_back(d);
+    while h.len() > HISTORY_LEN {
+        h.pop_front();
+    }
+    pset(env, &DataKey::History(token.clone()), &h);
+}
+
+/// Extends the TTL of every persistent entry of `token`.
+pub fn bump_asset(env: &Env, token: &Address) {
+    let p = env.storage().persistent();
+    for k in [
+        DataKey::Asset(token.clone()),
+        DataKey::Pyth(token.clone()),
+        DataKey::Mark(token.clone()),
+        DataKey::History(token.clone()),
+    ] {
+        if p.has(&k) {
+            p.extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND_TO);
+        }
+    }
+}
+
+pub fn init(env: &Env, admin: &Address, verifier: &Address, mark_oracle: &Address, c: &Config) {
+    set_admin(env, admin);
+    set_verifier(env, verifier);
+    set_mark_oracle(env, mark_oracle);
+    set_config(env, c);
+}

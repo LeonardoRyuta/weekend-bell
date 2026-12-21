@@ -1,0 +1,529 @@
+//! # Weekend Guard
+//!
+//! A SEP-40 oracle that a lending pool (Blend) can point at for tokenized US
+//! stocks. It is a **session router** plus a **guard**:
+//!
+//! * **Regular session (weekdays):** serves the newest Pyth Pro regular-session
+//!   price while it is at most `max_age` old. Prices arrive by the pull model:
+//!   anyone submits a Pyth signed message to [`WeekendGuard::refresh`], which
+//!   verifies it through the Pyth Lazer verifier contract and stores it.
+//! * **Weekend (Friday close to Monday open):** serves a snapshot of the Weekend
+//!   Bell weekend mark (`lastprice` on the Weekend Bell contract), taken by
+//!   [`WeekendGuard::refresh_mark`].
+//!
+//! Guards, all admin-configurable ([`Config`]):
+//!
+//! 1. **Staleness:** a regular price older than `max_age`, a weekend snapshot older
+//!    than `mark_max_age`, or a Friday reference older than `ref_max_age` is never
+//!    served. Outside the weekend window with no fresh Pyth price (overnight, a
+//!    holiday, a dead keeper) the guard returns `None`.
+//! 2. **Divergence band:** a weekend mark more than `band_bps` from the Friday
+//!    reference is refused (`None`) or clamped to the band edge (`policy`).
+//! 3. **Per-update move cap:** each weekend snapshot may move at most
+//!    `max_move_bps` from the previous one (the first from the Friday reference),
+//!    and snapshots are at least `min_interval` apart. Pushing the prediction
+//!    market in one transaction moves the guard by at most one capped step.
+//!
+//! Read paths never fail; [`WeekendGuard::quote`] says why a price was refused.
+
+#![no_std]
+
+#[cfg(test)]
+extern crate std;
+
+use soroban_sdk::{contract, contractimpl, vec, Address, Bytes, BytesN, Env, IntoVal, Symbol, Vec};
+
+mod errors;
+mod events;
+pub mod payload;
+pub mod rules;
+mod storage;
+mod types;
+
+#[cfg(test)]
+mod test;
+
+pub use errors::Error;
+pub use types::{
+    Asset, AssetConfig, BandPolicy, Config, Observation, PriceData, Snapshot, Verdict,
+};
+
+/// A Pyth message may be at most this far ahead of the ledger clock (seconds).
+pub const MAX_CLOCK_SKEW: u64 = 60;
+/// Exponents outside this range are rejected.
+pub const EXPONENT_RANGE: core::ops::RangeInclusive<i32> = -18..=0;
+
+/// The default configuration: 5 min regular freshness, 1 h weekend snapshot
+/// freshness, 4 day Friday reference, ±10% band with `Refuse`, 3% per snapshot at
+/// most every 5 min, window Friday 20:00 UTC to Monday 14:30 UTC, 3 publishers.
+pub fn default_config() -> Config {
+    Config {
+        max_age: 300,
+        mark_max_age: 3_600,
+        ref_max_age: 4 * rules::DAY,
+        band_bps: 1_000,
+        policy: BandPolicy::Refuse,
+        max_move_bps: 300,
+        min_interval: 300,
+        fri_close: 20 * 3_600,
+        mon_open: 14 * 3_600 + 1_800,
+        min_publishers: 3,
+        resolution: 300,
+    }
+}
+
+#[contract]
+pub struct WeekendGuard;
+
+#[contractimpl]
+impl WeekendGuard {
+    /// `verifier`: Pyth Lazer verifier (`verify_update(Bytes) -> Bytes`).
+    /// `mark_oracle`: SEP-40 weekend-mark oracle (Weekend Bell). `config`: `None` for
+    /// [`default_config`].
+    pub fn __constructor(
+        env: Env,
+        admin: Address,
+        verifier: Address,
+        mark_oracle: Address,
+        config: Option<Config>,
+    ) -> Result<(), Error> {
+        let c = config.unwrap_or_else(default_config);
+        validate(&c)?;
+        storage::init(&env, &admin, &verifier, &mark_oracle, &c);
+        storage::bump_instance(&env);
+        Ok(())
+    }
+
+    // ----- admin -----
+
+    /// Admin only: replaces the configuration.
+    pub fn set_config(env: Env, config: Config) -> Result<(), Error> {
+        storage::admin(&env).require_auth();
+        validate(&config)?;
+        storage::set_config(&env, &config);
+        storage::bump_instance(&env);
+        events::ConfigSet { config }.publish(&env);
+        Ok(())
+    }
+
+    /// Admin only: registers (or updates) `token` with its Pyth feed and the asset id
+    /// to ask the weekend-mark oracle for.
+    pub fn set_asset(env: Env, token: Address, config: AssetConfig) {
+        storage::admin(&env).require_auth();
+        let mut list = storage::assets(&env);
+        if !list.contains(&token) {
+            list.push_back(token.clone());
+            storage::set_assets(&env, &list);
+        }
+        storage::set_asset(&env, &token, &config);
+        storage::bump_instance(&env);
+        events::AssetSet { token, config }.publish(&env);
+    }
+
+    /// Admin only: removes `token` and its stored prices.
+    pub fn remove_asset(env: Env, token: Address) -> Result<(), Error> {
+        storage::admin(&env).require_auth();
+        let list = storage::assets(&env);
+        let i = list.first_index_of(&token).ok_or(Error::UnknownAsset)?;
+        let mut list = list;
+        list.remove(i);
+        storage::set_assets(&env, &list);
+        storage::remove_asset(&env, &token);
+        events::AssetRemoved { token }.publish(&env);
+        Ok(())
+    }
+
+    /// Admin only: hands the admin role to `new_admin` (who must also sign).
+    pub fn set_admin(env: Env, new_admin: Address) {
+        storage::admin(&env).require_auth();
+        new_admin.require_auth();
+        storage::set_admin(&env, &new_admin);
+    }
+
+    /// Admin only: points at another Pyth verifier.
+    pub fn set_verifier(env: Env, verifier: Address) {
+        storage::admin(&env).require_auth();
+        storage::set_verifier(&env, &verifier);
+    }
+
+    /// Admin only: points at another weekend-mark oracle.
+    pub fn set_mark_oracle(env: Env, mark_oracle: Address) {
+        storage::admin(&env).require_auth();
+        storage::set_mark_oracle(&env, &mark_oracle);
+    }
+
+    /// Admin only: upgrades the contract code.
+    pub fn upgrade(env: Env, wasm_hash: BytesN<32>) {
+        storage::admin(&env).require_auth();
+        env.deployer()
+            .update_current_contract(soroban_sdk::ContractExecutable::Wasm(wasm_hash));
+    }
+
+    // ----- permissionless writes (pull model) -----
+
+    /// Verifies a Pyth Pro signed message (`leEcdsa`) and stores the price of every
+    /// registered asset whose feed it carries. Returns how many were stored.
+    ///
+    /// Per feed: the session must be regular, `publisherCount >= min_publishers`, the
+    /// price positive, the message newer than the stored one and not more than
+    /// `MAX_CLOCK_SKEW` in the future. Fails with the first rule broken when no feed
+    /// was stored (`WrongFeed` if the message carries none of the registered feeds).
+    pub fn refresh(env: Env, update: Bytes) -> Result<u32, Error> {
+        let inner = verify(&env, &update)?;
+        let len = inner.len() as usize;
+        if len > payload::MAX_PAYLOAD_LEN {
+            return Err(Error::BadPayload);
+        }
+        let mut buf = [0u8; payload::MAX_PAYLOAD_LEN];
+        inner.copy_into_slice(&mut buf[..len]);
+        let cfg = storage::config(&env);
+        let now = env.ledger().timestamp();
+
+        let mut stored = 0u32;
+        let mut first_err: Option<Error> = None;
+        for token in storage::assets(&env).iter() {
+            let Some(ac) = storage::asset(&env, &token) else {
+                continue;
+            };
+            let u = payload::parse(&buf[..len], ac.feed_id).map_err(|_| Error::BadPayload)?;
+            let Some(feed) = u.feed else {
+                continue;
+            };
+            match check_feed(&cfg, now, u.timestamp_us, &feed, storage::pyth(&env, &token)) {
+                Ok(obs) => {
+                    storage::set_pyth(&env, &token, &obs);
+                    storage::push_history(
+                        &env,
+                        &token,
+                        PriceData { price: obs.price, timestamp: obs.timestamp },
+                    );
+                    events::PythStored {
+                        token: token.clone(),
+                        feed_id: ac.feed_id,
+                        price: obs.price,
+                        timestamp: obs.timestamp,
+                        publishers: obs.publishers,
+                    }
+                    .publish(&env);
+                    stored += 1;
+                }
+                Err(e) => {
+                    first_err.get_or_insert(e);
+                }
+            }
+        }
+        if stored == 0 {
+            return Err(first_err.unwrap_or(Error::WrongFeed));
+        }
+        storage::bump_instance(&env);
+        Ok(stored)
+    }
+
+    /// Takes a weekend-mark snapshot for `token`: reads `lastprice(mark_asset)` from
+    /// the weekend-mark oracle, caps the move, stores it. Only inside the weekend
+    /// window, with a fresh Friday reference, at most every `min_interval`.
+    pub fn refresh_mark(env: Env, token: Address) -> Result<PriceData, Error> {
+        let ac = storage::asset(&env, &token).ok_or(Error::UnknownAsset)?;
+        let cfg = storage::config(&env);
+        let now = env.ledger().timestamp();
+        let window =
+            rules::weekend_start(now, cfg.fri_close, cfg.mon_open).ok_or(Error::NotWeekend)?;
+        let reference = fresh_reference(&env, &cfg, &token, now).ok_or(Error::NoReference)?;
+
+        let prev = match storage::mark(&env, &token) {
+            Some(s) if s.window == window => {
+                if rules::age(now, s.timestamp) < cfg.min_interval {
+                    return Err(Error::TooSoon);
+                }
+                s.price
+            }
+            _ => reference.price,
+        };
+
+        let raw = read_mark(&env, &ac.mark_asset).ok_or(Error::MarkUnavailable)?;
+        let (price, capped) = rules::clamp_bps(raw.price, prev, cfg.max_move_bps);
+        let snap = Snapshot {
+            price,
+            raw: raw.price,
+            timestamp: now,
+            source_ts: raw.timestamp,
+            window,
+        };
+        storage::set_mark(&env, &token, &snap);
+        let diverged = rules::diverges(price, reference.price, cfg.band_bps);
+        if let Some(served) = banded(&cfg, price, reference.price).1 {
+            storage::push_history(&env, &token, PriceData { price: served, timestamp: now });
+        }
+        storage::bump_instance(&env);
+        events::MarkStored {
+            token,
+            raw: raw.price,
+            price,
+            capped,
+            reference: reference.price,
+            diverged,
+        }
+        .publish(&env);
+        Ok(PriceData { price, timestamp: now })
+    }
+
+    /// Extends the TTL of the contract and of every registered asset's entries.
+    pub fn extend_ttl(env: Env) {
+        storage::bump_instance(&env);
+        for t in storage::assets(&env).iter() {
+            storage::bump_asset(&env, &t);
+        }
+    }
+
+    // ----- SEP-40 -----
+
+    /// SEP-40: prices are quoted in US dollars.
+    pub fn base(env: Env) -> Asset {
+        Asset::Other(Symbol::new(&env, "USD"))
+    }
+
+    /// SEP-40: `Stellar(token)` for every registered token.
+    pub fn assets(env: Env) -> Vec<Asset> {
+        let mut out = Vec::new(&env);
+        for t in storage::assets(&env).iter() {
+            out.push_back(Asset::Stellar(t));
+        }
+        out
+    }
+
+    /// SEP-40: 7.
+    pub fn decimals(_env: Env) -> u32 {
+        rules::DECIMALS
+    }
+
+    /// SEP-40: the intended update interval in seconds (`Config::resolution`).
+    pub fn resolution(env: Env) -> u32 {
+        storage::config(&env).resolution
+    }
+
+    /// SEP-40: the newest served record at or before `timestamp` (from the last
+    /// `HISTORY_LEN` records of accepted prices).
+    pub fn price(env: Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
+        let token = registered(&env, &asset)?;
+        let h = storage::history(&env, &token);
+        let mut i = h.len();
+        while i > 0 {
+            i -= 1;
+            let d = h.get_unchecked(i);
+            if d.timestamp <= timestamp {
+                return Some(d);
+            }
+        }
+        None
+    }
+
+    /// SEP-40: the newest `records` served records, newest first.
+    pub fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>> {
+        let token = registered(&env, &asset)?;
+        let h = storage::history(&env, &token);
+        if h.is_empty() || records == 0 {
+            return None;
+        }
+        let mut out = Vec::new(&env);
+        let mut i = h.len();
+        while i > 0 && out.len() < records {
+            i -= 1;
+            out.push_back(h.get_unchecked(i));
+        }
+        Some(out)
+    }
+
+    /// SEP-40: the guarded price now, or `None` when no source passes the guards.
+    pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
+        evaluate(&env, &asset).1
+    }
+
+    // ----- views -----
+
+    /// `lastprice` plus the reason for it.
+    pub fn quote(env: Env, asset: Asset) -> (Verdict, Option<PriceData>) {
+        evaluate(&env, &asset)
+    }
+
+    pub fn config(env: Env) -> Config {
+        storage::config(&env)
+    }
+
+    pub fn asset_config(env: Env, token: Address) -> Option<AssetConfig> {
+        storage::asset(&env, &token)
+    }
+
+    /// Newest stored regular-session Pyth price (also the Friday reference on
+    /// weekends).
+    pub fn pyth_price(env: Env, token: Address) -> Option<Observation> {
+        storage::pyth(&env, &token)
+    }
+
+    /// Newest stored weekend snapshot.
+    pub fn mark_snapshot(env: Env, token: Address) -> Option<Snapshot> {
+        storage::mark(&env, &token)
+    }
+
+    /// `Some(window_start)` when the ledger time is inside the weekend window.
+    pub fn weekend_window(env: Env) -> Option<u64> {
+        let c = storage::config(&env);
+        rules::weekend_start(env.ledger().timestamp(), c.fri_close, c.mon_open)
+    }
+
+    pub fn admin(env: Env) -> Address {
+        storage::admin(&env)
+    }
+
+    pub fn verifier(env: Env) -> Address {
+        storage::verifier(&env)
+    }
+
+    pub fn mark_oracle(env: Env) -> Address {
+        storage::mark_oracle(&env)
+    }
+}
+
+// ----- helpers -----
+
+fn validate(c: &Config) -> Result<(), Error> {
+    let ok = c.max_age > 0
+        && c.mark_max_age > 0
+        && c.ref_max_age > 0
+        && (1..=5_000).contains(&c.band_bps)
+        && (1..=5_000).contains(&c.max_move_bps)
+        && c.fri_close < rules::DAY
+        && c.mon_open < rules::DAY
+        && c.min_publishers > 0
+        && c.resolution > 0;
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::BadConfig)
+    }
+}
+
+/// Calls the verifier; any failure becomes `BadPayload`.
+fn verify(env: &Env, update: &Bytes) -> Result<Bytes, Error> {
+    match env.try_invoke_contract::<Bytes, soroban_sdk::Error>(
+        &storage::verifier(env),
+        &Symbol::new(env, "verify_update"),
+        vec![env, update.into_val(env)],
+    ) {
+        Ok(Ok(inner)) => Ok(inner),
+        _ => Err(Error::BadPayload),
+    }
+}
+
+/// Applies the per-feed refresh rules.
+fn check_feed(
+    cfg: &Config,
+    now: u64,
+    ts_us: u64,
+    feed: &payload::FeedData,
+    prev: Option<Observation>,
+) -> Result<Observation, Error> {
+    if feed.market_session != Some(payload::SESSION_REGULAR) {
+        return Err(Error::WrongSession);
+    }
+    let publishers = feed.publisher_count.unwrap_or(0) as u32;
+    if publishers < cfg.min_publishers {
+        return Err(Error::TooFewPublishers);
+    }
+    let (price, exponent) = match (feed.price, feed.exponent) {
+        (Some(p), Some(e)) if p > 0 && EXPONENT_RANGE.contains(&(e as i32)) => (p, e as i32),
+        _ => return Err(Error::NoPrice),
+    };
+    let timestamp = ts_us / 1_000_000;
+    if timestamp > now + MAX_CLOCK_SKEW {
+        return Err(Error::FutureTimestamp);
+    }
+    if let Some(p) = prev {
+        if ts_us <= p.ts_us {
+            return Err(Error::NotNewer);
+        }
+    }
+    let price = rules::to_decimals(price, exponent);
+    if price <= 0 {
+        return Err(Error::NoPrice);
+    }
+    Ok(Observation { price, timestamp, ts_us, publishers })
+}
+
+/// Reads the weekend-mark oracle; `None` on any failure or a non-positive price.
+fn read_mark(env: &Env, asset: &Asset) -> Option<PriceData> {
+    match env.try_invoke_contract::<Option<PriceData>, soroban_sdk::Error>(
+        &storage::mark_oracle(env),
+        &Symbol::new(env, "lastprice"),
+        vec![env, asset.into_val(env)],
+    ) {
+        Ok(Ok(Some(p))) if p.price > 0 => Some(p),
+        _ => None,
+    }
+}
+
+/// The stored Pyth price if it is young enough to serve as the Friday reference.
+fn fresh_reference(env: &Env, cfg: &Config, token: &Address, now: u64) -> Option<Observation> {
+    storage::pyth(env, token).filter(|o| rules::age(now, o.timestamp) <= cfg.ref_max_age)
+}
+
+/// Applies the band policy to a weekend price.
+fn banded(cfg: &Config, price: i128, reference: i128) -> (Verdict, Option<i128>) {
+    if !rules::diverges(price, reference, cfg.band_bps) {
+        return (Verdict::Weekend, Some(price));
+    }
+    match cfg.policy {
+        BandPolicy::Refuse => (Verdict::Diverged, None),
+        BandPolicy::Clamp => (
+            Verdict::WeekendClamped,
+            Some(rules::clamp_bps(price, reference, cfg.band_bps).0),
+        ),
+    }
+}
+
+fn registered(env: &Env, asset: &Asset) -> Option<Address> {
+    let Asset::Stellar(token) = asset else {
+        return None;
+    };
+    storage::asset(env, token).map(|_| token.clone())
+}
+
+/// The router and guard behind `lastprice` and `quote`.
+fn evaluate(env: &Env, asset: &Asset) -> (Verdict, Option<PriceData>) {
+    let Some(token) = registered(env, asset) else {
+        return (Verdict::UnknownAsset, None);
+    };
+    let cfg = storage::config(env);
+    let now = env.ledger().timestamp();
+    let pyth = storage::pyth(env, &token);
+
+    // 1. A fresh regular-session price always wins (market open, including the
+    //    DST hours that overlap the weekend window).
+    if let Some(o) = &pyth {
+        if rules::age(now, o.timestamp) <= cfg.max_age {
+            return (
+                Verdict::Regular,
+                Some(PriceData { price: o.price, timestamp: o.timestamp }),
+            );
+        }
+    }
+    // 2. Outside the weekend window there is no fallback.
+    let Some(window) = rules::weekend_start(now, cfg.fri_close, cfg.mon_open) else {
+        return (Verdict::StalePrice, None);
+    };
+    // 3. Weekend: needs a fresh Friday reference and a fresh snapshot of this
+    //    weekend's mark, within the band.
+    let Some(reference) = pyth.filter(|o| rules::age(now, o.timestamp) <= cfg.ref_max_age)
+    else {
+        return (Verdict::NoReference, None);
+    };
+    let Some(snap) = storage::mark(env, &token)
+        .filter(|s| s.window == window && rules::age(now, s.timestamp) <= cfg.mark_max_age)
+    else {
+        return (Verdict::StaleMark, None);
+    };
+    let (verdict, price) = banded(&cfg, snap.price, reference.price);
+    (
+        verdict,
+        price.map(|price| PriceData { price, timestamp: snap.timestamp }),
+    )
+}

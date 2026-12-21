@@ -1,0 +1,17 @@
+[package]
+name = "wb_weekend_lender"
+version = "0.1.0"
+edition = "2021"
+description = "Minimal demo lending pool that values stock-token collateral with the Weekend Guard SEP-40 oracle"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+wb_pyth_sign = { path = "../../pyth-sign" }
