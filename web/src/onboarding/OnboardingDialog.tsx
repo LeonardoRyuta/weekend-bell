@@ -5,14 +5,10 @@ import { phaseOf, txUrl } from '../lib/format';
 import type { MarketSnapshot } from '../lib/types';
 import { progressLabel, STEP_ORDER, STEP_TEXT, type StepStatus } from './machine';
 import { FeesCovered } from '../wallet/FeesCovered';
+import { displayName } from '../copy';
 
 const STATE: Record<StepStatus, string> = { pending: 'Waiting', running: 'Working…', done: 'Done', skipped: 'Done', error: 'Failed' };
 
-/** Practice symbols read as names (same rule as copy/displayName): SYNTH_A is "Practice stock A". */
-const roundName = (symbol: string) => {
-  const m = /^(SYNTH|DEMO)[_-]?([A-Z0-9]+)$/i.exec(symbol);
-  return m ? `${m[1].toUpperCase() === 'SYNTH' ? 'Practice' : 'Demo'} stock ${m[2].toUpperCase()}` : symbol;
-};
 
 /** The round to send a new trader to: the one trading longest from now. */
 function pickOpenRound(list: MarketSnapshot[], now: number): MarketSnapshot | null {
@@ -84,7 +80,7 @@ export function OnboardingDialog() {
             </p>
           ) : round ? (
             <p className="onboard-note">
-              {roundName(round.market.symbol)} is trading now. Trading stops at{' '}
+              {displayName(round.market.symbol)} is trading now. Trading stops at{' '}
               {new Date(Number(round.market.close_ts) * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} your time.
             </p>
           ) : (
@@ -92,7 +88,7 @@ export function OnboardingDialog() {
           )}
           <div className="dialog-foot">
             <a ref={primary} className="btn btn-act" href={round ? `#/market/${round.market.id}` : '#/'} onClick={close}>
-              {round ? `Trade ${roundName(round.market.symbol)}` : 'See the markets'}
+              {round ? `Trade ${displayName(round.market.symbol)}` : 'See the markets'}
             </a>
             <button className="btn btn-calm" onClick={close}>
               Look around first

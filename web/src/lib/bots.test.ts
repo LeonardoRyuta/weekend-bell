@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { botDirectory, botKind, botName, botTag, traderLabel } from './bots';
+import { botDirectory, botKind, botName } from './bots';
 
 const NOISE = { address: 'GCFOO', label: 'Sandbox bot (bot-1)', strategy: 'noise trader: small random trades, max $8' };
 const PERP = { address: 'GALICE', label: 'Weekend Bell bot (alice)', strategy: "Sunday-perp signal: trades toward the perp's move" };
@@ -21,13 +21,5 @@ describe('labelled bots', () => {
     expect(botKind({ address: 'G1' })).toBe('test trader');
     expect(botName(PERP)).toBe('alice');
     expect(botName({ address: 'G1' })).toBeNull();
-  });
-
-  it('tags bot addresses and the connected wallet, leaves others alone', () => {
-    const d = botDirectory({ bots: [NOISE] });
-    expect(botTag(NOISE)).toBe('bot · noise trader (labelled test bot)');
-    expect(traderLabel('GCFOO', d)).toBe('bot · noise trader (labelled test bot)');
-    expect(traderLabel('GME', d, 'GME')).toBe('you');
-    expect(traderLabel('GOTHER', d, 'GME')).toBeNull();
   });
 });

@@ -27,15 +27,3 @@ export function botName(b: BotInfo): string | null {
   const m = /\(([^)]+)\)\s*$/.exec(b.label ?? '');
   return m ? m[1] : null;
 }
-
-/** The short tag shown next to a bot's address: "bot · noise trader (labelled test bot)". */
-export function botTag(b: BotInfo): string {
-  return `bot · ${botKind(b)} (labelled test bot)`;
-}
-
-/** Who an address is, for lists of trades: a bot tag, "you", or null for an outside address. */
-export function traderLabel(address: string, bots: Map<string, BotInfo>, me?: string | null): string | null {
-  if (me && address === me) return 'you';
-  const b = bots.get(address);
-  return b ? botTag(b) : null;
-}
