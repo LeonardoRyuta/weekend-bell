@@ -40,9 +40,9 @@ export function orderFor(address: string): StepId[] {
 
 export const STEP_TEXT: Record<StepId, { title: string; running: string }> = {
   deploy: { title: 'Your Weekend Bell account', running: 'Creating your account on testnet. Network fees are covered.' },
-  fund: { title: 'Testnet XLM for fees', running: 'Asking Friendbot for test XLM' },
-  trust: { title: 'Accept the test USDC token', running: 'Adding the test USDC trustline' },
-  drip: { title: '1,000 test USDC', running: 'Claiming 1,000 test USDC from the faucet' },
+  fund: { title: 'Test XLM for network fees', running: 'Asking the testnet faucet for test XLM' },
+  trust: { title: 'Let the account hold test dollars', running: 'Adding test dollars to what your account can hold' },
+  drip: { title: '1,000 test dollars', running: 'Getting 1,000 test dollars from the faucet' },
 };
 
 export interface OnboardDeps {
@@ -121,7 +121,7 @@ export async function runOnboarding(address: string, deps: OnboardDeps, onUpdate
       if (await deps.accountExists(address)) {
         set('deploy', { status: 'skipped', detail: 'Your account already exists.' });
       } else {
-        if (!deps.deploy) throw new Error('This app cannot create smart accounts here.');
+        if (!deps.deploy) throw new Error('Accounts with covered fees are not available here. Try a Stellar wallet instead.');
         set('deploy', { status: 'running', detail: STEP_TEXT.deploy.running });
         const r = await deps.deploy(address);
         set('deploy', { status: 'done', detail: 'Account created. You paid no fees.', hash: r.hash || undefined });
@@ -145,7 +145,7 @@ export async function runOnboarding(address: string, deps: OnboardDeps, onUpdate
         exists = await deps.accountExists(address);
         if (!exists) await sleep(1000);
       }
-      if (!exists) throw new Error('Friendbot did not fund the account in time. Try again in a minute.');
+      if (!exists) throw new Error('The testnet faucet did not answer in time. Nothing was charged. Try again in a minute.');
       set('fund', { status: 'done', detail: 'Received 10,000 test XLM.' });
     }
   } catch (e) {
@@ -156,11 +156,11 @@ export async function runOnboarding(address: string, deps: OnboardDeps, onUpdate
   // 2. Trustline
   try {
     if (await deps.hasTrustline(address)) {
-      set('trust', { status: 'skipped', detail: 'The trustline is already in place.' });
+      set('trust', { status: 'skipped', detail: 'Already done.' });
     } else {
       set('trust', { status: 'running', detail: STEP_TEXT.trust.running });
       const r = await deps.addTrustline(address);
-      set('trust', { status: 'done', detail: 'Trustline added.', hash: r.hash || undefined });
+      set('trust', { status: 'done', detail: 'Done.', hash: r.hash || undefined });
     }
   } catch (e) {
     set('trust', { status: 'error', detail: msg(e) });
@@ -173,14 +173,14 @@ export async function runOnboarding(address: string, deps: OnboardDeps, onUpdate
   async function drip(): Promise<OnboardState> {
     const bal = await deps.balance(address).catch(() => null);
     if (bal !== null && bal >= ENOUGH_USDC) {
-      set('drip', { status: 'skipped', detail: 'This wallet already holds test USDC.' });
+      set('drip', { status: 'skipped', detail: 'This account already holds test dollars.' });
     } else if (!deps.drip) {
-      set('drip', { status: 'skipped', detail: 'This deployment has no faucet. Ask the operator for test USDC.' });
+      set('drip', { status: 'skipped', detail: 'There is no faucet here. Ask whoever runs this site for test dollars.' });
     } else {
       try {
         set('drip', { status: 'running', detail: STEP_TEXT.drip.running });
         const r = await deps.drip(address);
-        set('drip', { status: 'done', detail: 'Received 1,000 test USDC.', hash: r.hash || undefined });
+        set('drip', { status: 'done', detail: 'Received 1,000 test dollars.', hash: r.hash || undefined });
       } catch (e) {
         set('drip', { status: 'error', detail: msg(e) });
         return s;

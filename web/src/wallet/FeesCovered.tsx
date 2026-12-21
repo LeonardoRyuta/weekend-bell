@@ -1,4 +1,4 @@
-import './aa.css';
+import './wallet.css';
 import { useApp } from '../state';
 
 /**

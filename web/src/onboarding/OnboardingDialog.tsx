@@ -1,3 +1,4 @@
+import '../wallet/wallet.css';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../state';
 import { phaseOf, txUrl } from '../lib/format';
@@ -5,7 +6,13 @@ import type { MarketSnapshot } from '../lib/types';
 import { progressLabel, STEP_ORDER, STEP_TEXT, type StepStatus } from './machine';
 import { FeesCovered } from '../wallet/FeesCovered';
 
-const MARK: Record<StepStatus, string> = { pending: '○', running: '◌', done: '✓', skipped: '✓', error: '!' };
+const STATE: Record<StepStatus, string> = { pending: 'Waiting', running: 'Working…', done: 'Done', skipped: 'Done', error: 'Failed' };
+
+/** Practice symbols read as names (same rule as copy/displayName): SYNTH_A is "Practice stock A". */
+const roundName = (symbol: string) => {
+  const m = /^(SYNTH|DEMO)[_-]?([A-Z0-9]+)$/i.exec(symbol);
+  return m ? `${m[1].toUpperCase() === 'SYNTH' ? 'Practice' : 'Demo'} stock ${m[2].toUpperCase()}` : symbol;
+};
 
 /** The round to send a new trader to: the one trading longest from now. */
 function pickOpenRound(list: MarketSnapshot[], now: number): MarketSnapshot | null {
@@ -66,28 +73,28 @@ export function OnboardingDialog() {
     >
       {done ? (
         <>
-          <h2 id={titleId}>You're set.</h2>
+          <h2 id={titleId} className="dialog-title">You're set</h2>
           <p className="onboard-done">
             {dripped ? '1,000 test dollars are in your account.' : 'Your account is ready and already holds test dollars.'}{' '}
             {smart ? 'Network fees are covered, so every dollar goes to your bets.' : ''}
           </p>
           {round === undefined ? (
-            <p className="muted" aria-live="polite">
+            <p className="onboard-note" aria-live="polite">
               Looking for a round you can trade now…
             </p>
           ) : round ? (
-            <p className="muted">
-              {round.market.symbol} is trading now. Trading stops at{' '}
-              {new Date(Number(round.market.close_ts) * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}.
+            <p className="onboard-note">
+              {roundName(round.market.symbol)} is trading now. Trading stops at{' '}
+              {new Date(Number(round.market.close_ts) * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} your time.
             </p>
           ) : (
-            <p className="muted">Nothing is trading this minute. The markets page shows when the next round opens.</p>
+            <p className="onboard-note">Nothing is trading this minute. The markets page shows when the next round opens.</p>
           )}
           <div className="dialog-foot">
-            <a ref={primary} className="btn btn-brass" href={round ? `#/market/${round.market.id}` : '#/'} onClick={close}>
-              {round ? `Trade ${round.market.symbol}` : 'See the markets'}
+            <a ref={primary} className="btn btn-act" href={round ? `#/market/${round.market.id}` : '#/'} onClick={close}>
+              {round ? `Trade ${roundName(round.market.symbol)}` : 'See the markets'}
             </a>
-            <button className="btn btn-quiet" onClick={close}>
+            <button className="btn btn-calm" onClick={close}>
               Look around first
             </button>
           </div>
@@ -95,21 +102,21 @@ export function OnboardingDialog() {
         </>
       ) : (
         <>
-          <h2 id={titleId} aria-live="polite">
+          <h2 id={titleId} className="dialog-title" aria-live="polite">
             {s ? progressLabel(s) : ''}
           </h2>
           {busy && wallet?.prompts && (
-            <p className="muted">{wallet.kind === 'passkey' ? 'Confirm with your passkey when your device asks.' : `Approve each step in ${wallet.label} when it asks.`}</p>
+            <p className="onboard-note">{wallet.kind === 'passkey' ? 'Confirm with your passkey when your device asks.' : `Approve each step in ${wallet.label} when it asks.`}</p>
           )}
           {stepList()}
           {smart && <FeesCovered />}
           <div className="dialog-foot">
             {s?.error && (
-              <button className="btn btn-brass" onClick={() => void setupAccount()}>
+              <button className="btn btn-act" onClick={() => void setupAccount()}>
                 Try again
               </button>
             )}
-            <button className="btn btn-quiet" disabled={busy} onClick={close}>
+            <button className="btn btn-calm" disabled={busy} onClick={close}>
               Close
             </button>
           </div>
@@ -126,9 +133,7 @@ export function OnboardingDialog() {
           const st = s?.steps[id] ?? { status: 'pending' as const };
           return (
             <li key={id} className={`onboard-step is-${st.status}`}>
-              <span className="onboard-mark" aria-hidden="true">
-                {MARK[st.status]}
-              </span>
+              <span className="onboard-state">{STATE[st.status]}</span>
               <div>
                 <strong>{STEP_TEXT[id].title}</strong>
                 {st.detail && <span className="onboard-detail">{st.detail}</span>}

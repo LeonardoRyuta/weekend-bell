@@ -1,198 +1,165 @@
-/* Wallet menu, wallet chooser, onboarding progress, deployment switch and the sandbox line.
-   Uses the design tokens from styles/app.css. */
+/* Wallet control, sign-in dialog, account setup and the smart-account pieces (AA owner).
+   Blue Hour tokens only (research/uiux-design-spec.md §2). The second value in each var() is the
+   old token, so this file still reads while the old app.css is in place; drop them once tokens.css ships.
+   Dialog, .choice-list/.choice, buttons and .label come from the design system, not from here. */
 
-.wallet-menu {
+/* Top-bar control: balance + disclosure button + panel */
+.wallet {
   position: relative;
-}
-.wallet-menu > summary {
-  list-style: none;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-3, 12px);
 }
-.wallet-menu > summary::-webkit-details-marker {
-  display: none;
+.wallet-bal {
+  font-variant-numeric: tabular-nums lining-nums;
 }
 .wallet-pop {
   position: absolute;
   right: 0;
-  top: calc(100% + 8px);
+  top: calc(100% + var(--sp-2, 8px));
   z-index: 30;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 240px;
-  padding: 14px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r-m);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  display: grid;
+  gap: var(--sp-3, 12px);
+  width: 288px;
+  padding: var(--sp-4, 16px);
+  background: var(--lift, var(--panel));
+  border-radius: var(--r-ticket, 14px);
+  box-shadow: var(--shadow-float, 0 18px 40px -12px rgb(5 10 20 / 0.55));
 }
-.wallet-pop .btn {
-  text-align: left;
-  text-decoration: none;
+.wallet-pop[hidden] {
+  display: none;
 }
 .wallet-who {
-  margin: 0 0 4px;
-  font-size: 13px;
-  color: var(--mute);
+  margin: 0;
+  font-size: var(--t--1, 13.5px);
+  color: var(--text-2, var(--mute));
 }
-.wallet-tag {
-  display: inline-block;
-  font: 700 10px/1 var(--text);
-  letter-spacing: 0.08em;
-  color: #e6c878;
-  border: 1px dashed #5a4a20;
-  border-radius: 3px;
-  padding: 3px 5px;
-  vertical-align: middle;
-}
-
-.chooser-options {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 18px 0;
-}
-.chooser-opt {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  text-align: left;
-  padding: 14px 16px;
-  background: var(--night);
-  color: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--r-m);
-  font: 400 14px/1.4 var(--text);
-  cursor: pointer;
-}
-.chooser-opt strong {
-  font-size: 15px;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.chooser-opt span {
-  color: var(--mute);
-}
-.chooser-opt:hover:not(:disabled),
-.chooser-opt:focus-visible {
-  border-color: var(--brass);
-}
-.chooser-opt:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
-
-.onboard-steps {
+.wallet-actions {
   list-style: none;
+  margin: 0;
   padding: 0;
-  margin: 18px 0;
-}
-.onboard-step {
-  display: flex;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 14px;
-}
-.onboard-step > div {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.onboard-mark {
-  width: 22px;
-  height: 22px;
-  flex: none;
   display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  color: var(--mute);
-  font-weight: 700;
+  gap: var(--sp-2, 8px);
 }
-.onboard-step.is-running .onboard-mark {
-  color: var(--brass);
-  border-color: var(--brass);
-  animation: wb-spin 1.2s linear infinite;
-}
-.onboard-step.is-done .onboard-mark,
-.onboard-step.is-skipped .onboard-mark {
-  color: var(--night);
-  background: var(--up);
-  border-color: var(--up);
-}
-.onboard-step.is-error .onboard-mark {
-  color: var(--night);
-  background: var(--down);
-  border-color: var(--down);
-}
-.onboard-detail {
-  color: var(--mute);
-}
-.onboard-step.is-error .onboard-detail {
-  color: var(--down);
-}
-.onboard-tx {
-  font-size: 12px;
-}
-.dialog-foot {
-  gap: 8px;
-}
-@keyframes wb-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .onboard-step.is-running .onboard-mark {
-    animation: none;
-  }
+.wallet-actions .btn {
+  width: 100%;
 }
 
-/* Practice / Live switch in the top bar */
-.dep-switch {
-  display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 2px;
-  font-size: 13px;
+/* Account line in the panel */
+.aa-account {
+  display: grid;
+  gap: 2px;
+  font-size: var(--t--1, 13.5px);
 }
-.dep-switch a {
-  color: var(--mute);
-  text-decoration: none;
-  padding: 5px 12px;
-  border-radius: 999px;
-  white-space: nowrap;
+.aa-account-name {
+  font-weight: 640;
 }
-.dep-switch a:hover {
-  color: var(--paper);
+.aa-account-addr {
+  color: var(--bronze-text, var(--brass));
+  justify-self: start;
 }
-.dep-switch a[aria-current='true'] {
-  background: var(--brass);
-  color: var(--night);
-  font-weight: 600;
+.aa-account-how {
+  color: var(--text-2, var(--mute));
 }
 
-/* One calm line for practice markets */
-.practice-line {
-  background: #12283a;
-  border-bottom: 1px solid #24506e;
-  color: #cfe6f5;
-  padding: 8px 32px;
-  font-size: 13px;
+/* Fees line: one quiet sentence */
+.aa-fees {
+  margin: 0;
+  font-size: var(--t--1, 13.5px);
+  color: var(--text-2, var(--mute));
 }
-.practice-line strong {
-  color: #e6c878;
-}
-.practice-line a {
+.aa-fees a {
   color: inherit;
 }
 
-@media (max-width: 720px) {
-  .dep-switch {
-    order: 3;
-  }
+/* Quick trades */
+.aa-quick-row {
+  display: flex;
+  gap: var(--sp-2, 8px);
+  align-items: flex-start;
+  min-height: 24px;
+  cursor: pointer;
+}
+.aa-quick-row input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--bronze, var(--brass));
+}
+.aa-quick-detail,
+.aa-quick-note {
+  display: block;
+  color: var(--text-2, var(--mute));
+  font-size: var(--t--1, 13.5px);
+}
+.aa-quick-note {
+  margin: var(--sp-1, 4px) 0 0 26px;
+}
+
+/* Passkey choice: the "I already have one" link sits under its row */
+.aa-passkey-again {
+  display: block;
+  margin: 0 0 var(--sp-2, 8px) 14px;
+  padding: var(--sp-1, 4px) 0;
+  min-height: 24px;
+  background: none;
+  border: 0;
+  color: var(--bronze-text, var(--brass));
+  font: inherit;
+  font-size: var(--t--1, 13.5px);
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Account setup */
+.onboard-steps {
+  list-style: none;
+  padding: 0;
+  margin: var(--sp-4, 16px) 0;
+}
+.onboard-step {
+  display: grid;
+  grid-template-columns: 6.5em 1fr;
+  gap: var(--sp-3, 12px);
+  padding: var(--sp-3, 12px) 0;
+  border-top: 1px solid var(--hair, rgb(240 230 207 / 0.12));
+  font-size: var(--t-dense, 15px);
+}
+.onboard-step > div {
+  display: grid;
+  gap: 2px;
+}
+.onboard-state {
+  font-size: var(--t--1, 13.5px);
+  color: var(--text-2, var(--mute));
+}
+.onboard-step.is-done .onboard-state,
+.onboard-step.is-skipped .onboard-state {
+  color: inherit;
+}
+.onboard-step.is-error .onboard-state,
+.onboard-step.is-error .onboard-detail {
+  color: var(--alarm, #ff8a8a);
+}
+.onboard-detail {
+  color: var(--text-2, var(--mute));
+}
+.onboard-tx {
+  font-size: var(--t--1, 13.5px);
+  color: var(--bronze-text, var(--brass));
+  justify-self: start;
+}
+.onboard-done {
+  margin: 0 0 var(--sp-2, 8px);
+  font-size: var(--t-1, 21px);
+  line-height: 1.4;
+}
+.onboard-steps.is-done {
+  margin-top: var(--sp-5, 24px);
+  font-size: var(--t--1, 13.5px);
+}
+.onboard-note {
+  margin: 0 0 var(--sp-2, 8px);
+  color: var(--text-2, var(--mute));
 }

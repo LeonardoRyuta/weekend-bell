@@ -1,4 +1,4 @@
-import './aa.css';
+import './wallet.css';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../state';
 import { num, toUsdc } from '../lib/format';
@@ -45,7 +45,7 @@ export function WalletControl() {
 
   if (!address) {
     return (
-      <button className="btn btn-brass btn-small" onClick={() => void connect()} disabled={connecting}>
+      <button className="btn btn-act btn-sm" onClick={() => void connect()} disabled={connecting}>
         {connecting ? 'Signing in…' : client.mode === 'mock' ? 'Use the demo wallet' : 'Sign in to trade'}
       </button>
     );
@@ -58,7 +58,7 @@ export function WalletControl() {
       if (client.faucet) void run('Get 1,000 test dollars', () => client.faucet!(address)).then(refreshWallet);
     } else void setupAccount();
   };
-  const name = client.mode === 'mock' ? 'Demo wallet' : wallet?.account === 'smart' ? 'Your account' : short(address);
+  const name = client.mode === 'mock' ? 'Demo wallet' : wallet?.kind === 'burner' ? 'Test wallet' : wallet?.account === 'smart' ? 'Your account' : short(address);
 
   return (
     <div className="wallet" ref={root}>
@@ -68,32 +68,31 @@ export function WalletControl() {
       <button
         ref={button}
         type="button"
-        className="btn btn-quiet btn-small wallet-toggle"
+        className="btn btn-calm btn-sm wallet-toggle"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
       >
-        {wallet?.kind === 'burner' && <span className="wallet-tag">TEST</span>}
         {name}
       </button>
       <div id={panelId} className="wallet-pop" hidden={!open}>
-        {client.mode === 'testnet' ? <AccountChip /> : <p className="wallet-who">Simulated wallet (mock mode). Nothing touches a network.</p>}
+        {client.mode === 'testnet' ? <AccountChip /> : <p className="wallet-who">Demo mode: a pretend wallet. Nothing here touches a network.</p>}
         <ul className="wallet-actions">
           <li>
-            <button className="btn btn-brass btn-small" onClick={getMoney}>
+            <button className="btn btn-act btn-sm" onClick={getMoney}>
               {notSetUp ? 'Set up my account' : 'Get 1,000 test dollars'}
             </button>
           </li>
           {client.mode === 'testnet' && (
             <>
               <li>
-                <button className="btn btn-quiet btn-small" onClick={() => void navigator.clipboard.writeText(address).then(() => setCopied(true))}>
+                <button className="btn btn-calm btn-sm" onClick={() => void navigator.clipboard.writeText(address).then(() => setCopied(true))}>
                   {copied ? 'Address copied' : 'Copy address'}
                 </button>
               </li>
               <li>
                 <button
-                  className="btn btn-quiet btn-small"
+                  className="btn btn-calm btn-sm"
                   onClick={() => {
                     setOpen(false);
                     void disconnect();
