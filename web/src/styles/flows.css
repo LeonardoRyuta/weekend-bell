@@ -123,3 +123,21 @@ body:has(.sheet) .foot {
     display: none;
   }
 }
+
+/* How it works: left-aligned in the same column as every other page, one measure of prose,
+   no newspaper columns. */
+.page.about {
+  max-width: calc(var(--content) + 2 * var(--gutter));
+}
+.about .page-head,
+.about-sec > h2,
+.about-sec > p,
+.about-cols,
+.about-table {
+  max-width: 68ch;
+}
+.about .timeline {
+  --steps: 4;
+  max-width: none;
+  column-gap: var(--sp-4);
+}

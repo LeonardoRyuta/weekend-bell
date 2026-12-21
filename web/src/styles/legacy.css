@@ -195,9 +195,6 @@ tr.is-mark th::before {
   font-size: var(--t-dense);
 }
 /* about */
-.about {
-  max-width: 880px;
-}
 .about-sec {
   margin-top: var(--sp-7);
 }
@@ -208,11 +205,6 @@ tr.is-mark th::before {
 }
 .about-sec p {
   max-width: 68ch;
-}
-.about-cols {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--sp-6);
 }
 /* weekend mark panel */
 .oracle-rows {
@@ -302,27 +294,23 @@ tr.is-mark th::before {
 @media (max-width: 1000px) {
   .trade-grid,
   .lower-grid {
-        grid-template-columns: 1fr;
+    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 760px) {
-  .about-cols {
-        grid-template-columns: 1fr;
-        gap: var(--sp-3);
-  }
   .sliders-grid label {
-        grid-template-columns: 1fr 1fr 48px;
+    grid-template-columns: 1fr 1fr 48px;
   }
   .ladder td:nth-child(2),
   .ladder th:nth-child(2) {
-        display: none;
+    display: none;
   }
   .ladder th,
   .ladder td {
-        padding-left: 4px;
-        padding-right: 4px;
+    padding-left: 4px;
+    padding-right: 4px;
   }
   .trade-list li {
-        grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
   }
 }

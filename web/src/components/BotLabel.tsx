@@ -21,7 +21,7 @@ export function Trader({ address, bots, me }: { address: string; bots: Map<strin
       {me && address === me && <span className="label label-you"> (you)</span>}
       {bot && (
         <span className="label label-bot" title={`${bot.label ?? 'Weekend Bell test bot'}${bot.strategy ? `: ${bot.strategy}` : ''}`}>
-          {' '}our test bot, {botKind(bot).toLowerCase()}
+          {' '}our test bot, {botKind(bot)}
         </span>
       )}
     </span>
