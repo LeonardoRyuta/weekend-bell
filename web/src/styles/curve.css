@@ -25,11 +25,12 @@
 /* Fills: fall side hatched orange, rise side washed blue, yours in bronze on top. */
 .bc-fall {
   fill: var(--fall-wash);
+  fill-opacity: 0.55;
 }
 .bc-hatch {
   stroke: var(--fall);
-  stroke-width: 1.3;
-  opacity: 0.55;
+  stroke-width: 1;
+  opacity: 0.5;
 }
 .bc-rise {
   fill: var(--rise-wash);
@@ -185,16 +186,16 @@
 }
 .bc-axis-labels {
   position: relative;
-  height: 40px;
+  height: 48px;
   margin-top: 6px;
 }
 .bc-tick {
   top: 4px;
   color: var(--text-2);
-  font-size: var(--t--2);
+  font-size: var(--t--1);
 }
 .bc-tick-ref {
-  top: 12px;
+  top: 24px;
   font-size: var(--t--1);
   color: var(--text-2);
   z-index: 1;

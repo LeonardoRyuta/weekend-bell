@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-5);
-  padding: var(--sp-3) var(--gutter);
+  padding: var(--sp-3) var(--edge-pad);
   background: var(--bg);
   box-shadow: 0 1px 0 var(--hair);
   position: sticky;
@@ -74,7 +74,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--sp-1) var(--sp-5);
-  padding: var(--sp-2) var(--gutter) var(--sp-2) calc(var(--gutter) + 14px);
+  padding: var(--sp-2) var(--edge-pad) var(--sp-2) calc(var(--edge-pad) + 14px);
   font-size: var(--t--1);
   color: var(--text-2);
   position: relative;
@@ -83,7 +83,7 @@
 .mode-line::before {
   content: '';
   position: absolute;
-  left: var(--gutter);
+  left: var(--edge-pad);
   top: 50%;
   width: 6px;
   height: 12px;
@@ -176,10 +176,10 @@
 .question {
   font-stretch: var(--wide);
   font-weight: var(--w-head);
-  font-size: clamp(var(--t-3), 5.6vw, var(--t-6));
-  line-height: 1.02;
+  font-size: clamp(var(--t-3), 4.4vw, var(--t-5));
+  line-height: 1.04;
   letter-spacing: -0.02em;
-  max-width: 17ch;
+  max-width: 18ch;
 }
 .page-dek {
   font-size: var(--t-1);
@@ -730,6 +730,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 .field-label,
 .field > span:first-child {
@@ -757,6 +758,7 @@
 .field-input input {
   flex: 1;
   min-width: 0;
+  width: 100%;
   background: transparent;
   border: 0;
   outline: none;
@@ -1287,12 +1289,17 @@
   .topbar {
     flex-wrap: wrap;
     gap: 0 var(--sp-3);
-    padding: var(--sp-2) var(--gutter) 0;
+    padding: var(--sp-2) var(--edge-pad) 0;
     position: static;
   }
   .brand {
     font-size: var(--t-0);
-    flex: 1;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .brand .bellmark {
+    width: 22px;
+    height: 22px;
   }
   .nav {
     order: 3;
@@ -1306,8 +1313,16 @@
     font-size: var(--t-dense);
   }
   .mode-line {
-    padding-top: 6px;
-    padding-bottom: 6px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+  .nav a {
+    padding: 8px var(--sp-3);
+  }
+  .page-head-aside {
+    margin-top: calc(-1 * var(--sp-3));
   }
   .page {
     padding-top: var(--sp-5);
@@ -1381,4 +1396,33 @@
   .dialog {
     padding: 22px;
   }
+}
+
+/* Range rows inside the odds table (Ladder): tone goes on the move/bar, not the whole row. */
+tr.range-row.rise,
+tr.range-row.fall,
+tr.range-row.flat {
+  color: var(--text);
+}
+tr.range-row > th {
+  font-stretch: var(--narrow);
+  font-weight: var(--w-fig);
+}
+td.range-odds {
+  display: table-cell;
+  width: 38%;
+  white-space: nowrap;
+}
+td.range-odds .odds-bar {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: var(--sp-2);
+  max-width: calc(100% - 60px);
+}
+tr.range-row.is-win {
+  background: var(--bronze-wash);
+}
+tr.range-row.is-win > th {
+  color: var(--bronze-text);
+  box-shadow: inset 3px 0 0 var(--bronze);
 }

@@ -15,14 +15,20 @@ export interface Span {
 
 /** Share of the axis given to equal-width ranges (the rest follows price). */
 export const EQUAL_SHARE = 0.4;
+/** The open-ended outer ranges are drawn this fraction as wide as their neighbours. */
+export const TAIL = 0.6;
+
+function boundsOf(edges: number[]): number[] {
+  const first = edges.length > 1 ? edges[1] - edges[0] : 100;
+  const last = edges.length > 1 ? edges[edges.length - 1] - edges[edges.length - 2] : 100;
+  return [edges[0] - first * TAIL, ...edges, edges[edges.length - 1] + last * TAIL];
+}
 
 /** Where each range sits on the 0..1 axis. `edges` are the inner boundaries in bps, ascending. */
 export function rangeSpans(edges: number[], equalShare = EQUAL_SHARE): Span[] {
   const n = edges.length + 1;
   if (edges.length === 0) return [{ x0: 0, x1: 1 }];
-  const first = edges.length > 1 ? edges[1] - edges[0] : 100;
-  const last = edges.length > 1 ? edges[edges.length - 1] - edges[edges.length - 2] : 100;
-  const bounds = [edges[0] - first, ...edges, edges[edges.length - 1] + last];
+  const bounds = boundsOf(edges);
   const total = bounds[n] - bounds[0];
   const spans: Span[] = [];
   let x = 0;
@@ -40,9 +46,7 @@ export function rangeSpans(edges: number[], equalShare = EQUAL_SHARE): Span[] {
 export function xForBps(bps: number, edges: number[], spans: Span[]): number {
   const n = spans.length;
   if (edges.length === 0) return 0.5;
-  const first = edges.length > 1 ? edges[1] - edges[0] : 100;
-  const last = edges.length > 1 ? edges[edges.length - 1] - edges[edges.length - 2] : 100;
-  const bounds = [edges[0] - first, ...edges, edges[edges.length - 1] + last];
+  const bounds = boundsOf(edges);
   if (bps <= bounds[0]) return 0;
   if (bps >= bounds[n]) return 1;
   for (let i = 0; i < n; i++) {
@@ -72,9 +76,15 @@ export interface Pt {
   y: number;
 }
 
-/** The silhouette's knots: zero at both ends, each range's density at its centre. */
-export function knots(odds: number[], spans: Span[], scale = 1): Pt[] {
-  const d = densities(odds, spans);
+/**
+ * The silhouette's knots: zero at both ends, each range's density at its centre, lightly
+ * smoothed (1-2-1) so one thin range doesn't read as a notch. The exact odds are in the list.
+ */
+export function knots(odds: number[], spans: Span[], scale = 1, smooth = true): Pt[] {
+  const raw = densities(odds, spans);
+  const sm = smooth && raw.length > 2 ? raw.map((v, i) => (i === 0 || i === raw.length - 1 ? v : (raw[i - 1] + 2 * v + raw[i + 1]) / 4)) : raw;
+  const top = Math.max(...sm, 1e-9);
+  const d = sm.map((v) => v / top);
   return [{ x: 0, y: 0 }, ...spans.map((s, i) => ({ x: (s.x0 + s.x1) / 2, y: d[i] * scale })), { x: 1, y: 0 }];
 }
 

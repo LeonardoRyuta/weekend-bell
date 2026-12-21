@@ -53,12 +53,12 @@
   /* One family, three widths. */
   --font: 'Anybody', 'Arial Narrow', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; /* hashes and addresses only */
-  --wide: 125%;
+  --wide: 114%;
   --norm: 100%;
   --narrow: 72%;
   --w-body: 420;
   --w-strong: 640;
-  --w-head: 760;
+  --w-head: 700;
   --w-fig: 560;
 
   /* 1.25 on 17 px. */
@@ -96,6 +96,8 @@
 
   --content: 1120px;
   --gutter: 32px;
+  /* Header and mode line line up with the content column on wide screens. */
+  --edge-pad: max(var(--gutter), calc((100vw - var(--content)) / 2 - 8px));
   --hatch-fall: repeating-linear-gradient(135deg, var(--fall) 0 1.5px, transparent 1.5px 5px);
 
   /* Old names, kept so unmigrated CSS (wallet.css, aa.css, flows) still resolves. */

@@ -200,12 +200,16 @@ export function BellCurve({
   const pctLeft = (x: number) => `${(x * 100).toFixed(3)}%`;
   const edgeAlign = (x: number) => (x < 0.12 ? 'is-start' : x > 0.88 ? 'is-end' : '');
 
-  // Axis labels: every other edge, skipping any that would crowd the reference label.
-  const ticks = mini
-    ? []
-    : edgesBps
-        .map((bps, k) => ({ bps, x: xForBps(bps, edgesBps, spans), k }))
-        .filter((t) => Math.abs(t.x - xRef) > 0.07 && t.bps !== 0);
+  // Axis labels: edges spaced at least ~11% apart, none crowding the reference label.
+  const ticks: { bps: number; x: number; k: number }[] = [];
+  if (!mini) {
+    for (const bps of edgesBps) {
+      const x = xForBps(bps, edgesBps, spans);
+      if (bps === 0 || Math.abs(x - xRef) < 0.12 || x < 0.04 || x > 0.96) continue;
+      if (ticks.length && x - ticks[ticks.length - 1].x < 0.11) continue;
+      ticks.push({ bps, x, k: ticks.length });
+    }
+  }
 
   const svgEl = (
     <svg

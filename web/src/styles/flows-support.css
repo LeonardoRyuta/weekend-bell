@@ -231,6 +231,15 @@
   }
 }
 @media (max-width: 760px) {
+  .home-head {
+    padding-bottom: var(--sp-2);
+  }
+  .section {
+    margin-top: var(--sp-6);
+  }
+  .trade-grid {
+    margin-top: var(--sp-2);
+  }
   .topbar-end {
     gap: var(--sp-2);
   }
