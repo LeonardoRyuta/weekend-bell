@@ -1,11 +1,43 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#101b2b" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Weekend Bell: where will it open on Monday?</title>
+    <meta name="description" content="Stocks stop trading on Friday. The news doesn't. Bet on where a stock opens on Monday: pay up front, never lose more than that, and Pyth's signed 09:30 price decides. Stellar testnet." />
+    <meta name="theme-color" content="#1C2B45" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#DDE5EE" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="dark light" />
     <link rel="icon" href="/bell.svg" type="image/svg+xml" />
-    <title>Weekend Bell: trade Monday's open</title>
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/anybody-latin.woff2" as="font" type="font/woff2" crossorigin />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Weekend Bell" />
+    <meta property="og:title" content="Weekend Bell: where will it open on Monday?" />
+    <meta property="og:description" content="A market on where a stock opens Monday at 09:30, traded while the exchange is shut. Fully paid, no liquidations, settled by Pyth's signed price. Stellar testnet." />
+    <meta property="og:url" content="https://leonardoryuta.github.io/weekend-bell/" />
+    <meta property="og:image" content="https://leonardoryuta.github.io/weekend-bell/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A bell curve of the crowd's odds for Monday's open, with Friday's close marked and one range picked in bronze. The odds are made up for the picture." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Weekend Bell: where will it open on Monday?" />
+    <meta name="twitter:description" content="Bet on where a stock opens on Monday. Pay up front, never lose more than that, and Pyth's signed 09:30 price decides." />
+    <meta name="twitter:image" content="https://leonardoryuta.github.io/weekend-bell/og.png" />
+
+    <script>
+      // Theme before first paint: a stored choice wins, else the OS preference, else dark.
+      // Same rule as src/components/ui/theme.ts.
+      (function () {
+        var t = null;
+        try {
+          t = localStorage.getItem('wb-theme');
+        } catch (e) {}
+        if (t !== 'dark' && t !== 'light') t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,0 +1,41 @@
+/* Page-specific bits the flows layer adds on top of the spec (tokens only). */
+
+.about-table {
+  border-collapse: collapse;
+  margin: var(--sp-4) 0 var(--sp-5);
+  font-size: var(--t-dense);
+  max-width: 560px;
+  width: 100%;
+}
+.about-table caption {
+  text-align: left;
+  color: var(--text-2);
+  font-size: var(--t--1);
+  padding-bottom: var(--sp-2);
+}
+.about-table th,
+.about-table td {
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+  font-weight: inherit;
+}
+.about-table td {
+  text-align: right;
+}
+.proof-block {
+  background: var(--well);
+  border-radius: var(--r-input);
+  padding: var(--sp-4);
+  margin: var(--sp-4) 0;
+}
+.proof-block > p:first-child {
+  margin-top: 0;
+}
+.settle h2 {
+  font-size: var(--t-2);
+  margin: var(--sp-2) 0 var(--sp-3);
+}
+.settle .details {
+  margin-top: var(--sp-5);
+}

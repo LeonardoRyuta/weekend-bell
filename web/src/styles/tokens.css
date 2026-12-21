@@ -1,0 +1,123 @@
+/* Weekend Bell tokens: "Blue hour" (dark, default) and "Morning" (light).
+   The contract for every other stylesheet is research/uiux-design-spec.md. Contrast ratios
+   in the comments are WCAG 2.x against --bg / --well. */
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #1c2b45; /* dusk blue */
+  --well: #132036; /* sunken: under the ticket, inputs */
+  --lift: #22324f; /* floating: dialog, sheet, toast, menus, row hover */
+  --text: #f0e6cf; /* lamplight 11.4 / 13.1 */
+  --text-2: #a3b0c5; /* haze 6.5 / 7.4, 5.9 on lift */
+  --edge: #6b7fa0; /* control borders 3.5 / 4.0 */
+  --hair: rgb(240 230 207 / 0.12);
+  --bronze: #c98a3b; /* yours / act here: fills only */
+  --on-bronze: #1a1206; /* 6.3 on bronze */
+  --bronze-text: #dca25a; /* 6.3 / 7.3 */
+  --bronze-wash: rgb(201 138 59 / 0.17);
+  --rise: #86beff; /* ▲ 7.3 / 8.4 */
+  --fall: #ff9e5a; /* ▼ 7.0 / 8.0 */
+  --rise-wash: rgb(134 190 255 / 0.15);
+  --fall-wash: rgb(255 158 90 / 0.13);
+  --alarm: #ff8a8a; /* errors only 6.3 / 7.2 */
+  --curve-fill: rgb(240 230 207 / 0.06);
+  --shadow-float: 0 18px 40px -12px rgb(5 10 20 / 0.6);
+  --scrim: rgb(8 14 26 / 0.66);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #dde5ee; /* powder, not cream */
+  --well: #eef2f7;
+  --lift: #e8eef5;
+  --text: #1a2638; /* 12.0 / 13.6 */
+  --text-2: #4a5870; /* 5.7 / 6.4 */
+  --edge: #6e7f98; /* 3.2 / 3.6 */
+  --hair: rgb(26 38 56 / 0.13);
+  --bronze: #9a6424;
+  --on-bronze: #ffffff; /* 5.0 */
+  --bronze-text: #7e4f17; /* 5.5 / 6.2 */
+  --bronze-wash: rgb(154 100 36 / 0.14);
+  --rise: #1f5fb0; /* 5.0 / 5.6 */
+  --fall: #9c3f0e; /* 5.4 / 6.1 */
+  --rise-wash: rgb(31 95 176 / 0.11);
+  --fall-wash: rgb(156 63 14 / 0.1);
+  --alarm: #b42828; /* 5.0 / 5.7 */
+  --curve-fill: rgb(26 38 56 / 0.05);
+  --shadow-float: 0 14px 32px -12px rgb(26 38 56 / 0.3);
+  --scrim: rgb(26 38 56 / 0.4);
+}
+
+:root {
+  /* One family, three widths. */
+  --font: 'Anybody', 'Arial Narrow', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; /* hashes and addresses only */
+  --wide: 125%;
+  --norm: 100%;
+  --narrow: 72%;
+  --w-body: 420;
+  --w-strong: 640;
+  --w-head: 760;
+  --w-fig: 560;
+
+  /* 1.25 on 17 px. */
+  --t--2: 11px;
+  --t--1: 13.5px;
+  --t-dense: 15px;
+  --t-0: 17px;
+  --t-1: 21px;
+  --t-2: 26.5px;
+  --t-3: 33px;
+  --t-4: 41.5px;
+  --t-5: 52px;
+  --t-6: 65px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 72px;
+
+  /* Radius by hierarchy. */
+  --r-sheet: 18px;
+  --r-ticket: 14px;
+  --r-btn: 10px;
+  --r-input: 8px;
+  --r-chip: 6px;
+  --r-tip: 4px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --d-1: 140ms;
+  --d-2: 220ms;
+
+  --content: 1120px;
+  --gutter: 32px;
+  --hatch-fall: repeating-linear-gradient(135deg, var(--fall) 0 1.5px, transparent 1.5px 5px);
+
+  /* Old names, kept so unmigrated CSS (wallet.css, aa.css, flows) still resolves. */
+  --night: var(--bg);
+  --night-2: var(--well);
+  --panel: var(--lift);
+  --panel-2: var(--lift);
+  --line: var(--hair);
+  --line-2: var(--edge);
+  --paper: var(--text);
+  --mute: var(--text-2);
+  --brass: var(--bronze);
+  --brass-hi: var(--bronze-text);
+  --up: var(--rise);
+  --down: var(--fall);
+  --display: var(--font);
+  --r-s: var(--r-input);
+  --r-m: var(--r-btn);
+}
+
+@media (max-width: 760px) {
+  :root {
+    --gutter: 16px;
+  }
+}
