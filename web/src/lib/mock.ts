@@ -324,6 +324,8 @@ export class MockClient implements WeekendBellClient {
 
   async connect() {
     await sleep(250);
+    // The demo wallet starts with 1,000 test dollars so the buy flow works straight away.
+    if (!this.balances.get(MOCK_USER)) this.balances.set(MOCK_USER, 1_000n * UNIT);
     return MOCK_USER;
   }
   async balance(user: string) {

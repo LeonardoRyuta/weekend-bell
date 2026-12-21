@@ -139,7 +139,10 @@ export interface ButtonState {
   disabled: boolean;
 }
 
-/** The buy button names the action, or what is missing. */
+/** "$10" for whole dollars, "$10.25" otherwise. */
+const usdShort = (v: number) => (Math.abs(v - Math.round(v)) < 0.005 ? `$${Math.round(v).toLocaleString('en-US')}` : usd(v));
+
+/** The buy button names the action, or what is missing. The range is in the ticket sentence, so the label stays short and never wraps. */
 export function buyButton(s: {
   busy: boolean;
   budget: number;
@@ -150,7 +153,8 @@ export function buyButton(s: {
   signedIn: boolean;
   /** Balance in USDC; null when unknown. */
   balance: number | null;
-  range: string;
+  /** The range (not in the label: the ticket sentence already states it). */
+  range?: string;
   /** Shown briefly after a buy. */
   justBought?: boolean;
 }): ButtonState {
@@ -160,8 +164,8 @@ export function buyButton(s: {
   if (s.allPicked) return { label: 'Drop at least one range', disabled: true };
   if (!s.hasTrade) return { label: s.draw ? 'Draw above the crowd’s odds' : 'Pick a range', disabled: true };
   if (s.quote === null) return { label: 'Getting a price…', disabled: true };
-  if (!s.signedIn) return { label: `Sign in to buy ${s.range}`, disabled: false };
-  if (s.balance !== null && s.balance < 0.01 && s.quote > 0) return { label: 'Add test USDC from your account menu first', disabled: true };
+  if (!s.signedIn) return { label: 'Sign in to buy', disabled: false };
+  if (s.balance !== null && s.balance < 0.01 && s.quote > 0) return { label: 'Get test dollars first', disabled: true };
   if (s.balance !== null && s.balance >= 0 && s.balance + 1e-9 < s.quote) return { label: `You have ${usd(s.balance)}: lower the amount`, disabled: true };
-  return { label: `Buy ${usd(s.quote)} of ${s.range}`, disabled: false };
+  return { label: `Buy ${usdShort(s.quote)}`, disabled: false };
 }

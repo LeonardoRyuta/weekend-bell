@@ -66,15 +66,15 @@ describe('ticket text', () => {
 
 describe('buy button', () => {
   const base = { busy: false, budget: 10, hasTrade: true, draw: false, allPicked: false, quote: 10, signedIn: true, balance: 1000, range: '$99.50–$100.50' };
-  it('names the action', () => expect(buyButton(base)).toEqual({ label: 'Buy $10.00 of $99.50–$100.50', disabled: false }));
+  it('names the action', () => expect(buyButton(base)).toEqual({ label: 'Buy $10', disabled: false }));
   it('names what is missing', () => {
     expect(buyButton({ ...base, hasTrade: false }).label).toBe('Pick a range');
     expect(buyButton({ ...base, budget: 0 }).label).toBe('Enter an amount');
     expect(buyButton({ ...base, allPicked: true }).label).toBe('Drop at least one range');
     expect(buyButton({ ...base, quote: null }).label).toBe('Getting a price…');
-    expect(buyButton({ ...base, signedIn: false })).toEqual({ label: 'Sign in to buy $99.50–$100.50', disabled: false });
+    expect(buyButton({ ...base, signedIn: false })).toEqual({ label: 'Sign in to buy', disabled: false });
     expect(buyButton({ ...base, balance: 4.2 })).toEqual({ label: 'You have $4.20: lower the amount', disabled: true });
-    expect(buyButton({ ...base, balance: 0 })).toEqual({ label: 'Add test USDC from your account menu first', disabled: true });
+    expect(buyButton({ ...base, balance: 0 })).toEqual({ label: 'Get test dollars first', disabled: true });
   });
   it('blocks double submits', () => {
     expect(buyButton({ ...base, busy: true })).toEqual({ label: 'Buying…', disabled: true });
