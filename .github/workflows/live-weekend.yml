@@ -1,0 +1,137 @@
+# Live-weekend jobs on the official deployment (real Pyth data, testnet) without a PC.
+#
+# DISABLED until the repo owner decides to store the official keys as repo secrets. Every job is skipped
+# unless the repository variable LIVE_WEEKEND_ENABLED is "true", and nothing is scheduled: each job starts
+# from a manual dispatch with a start time (`at`), sleeps until then (relaying itself across the 6 h job
+# limit, like sandbox-runner.yml) and, for the loops, keeps running until `until`.
+#
+# Secrets it would need (all testnet; set with `gh secret set NAME` reading from stdin):
+#   PYTH_API_KEY        Pyth Pro key (open, guard, settle). Never printed; signed messages are not stored.
+#   WB_SECRET_ADMIN     wb-admin    (open: co-signs create_market; settle; extend)
+#   WB_SECRET_FUNDER    wb-funder   (open: funds the markets; settle job: withdraw)
+#   WB_SECRET_ALICE     wb-alice    (bots, settle job: claim)
+#   WB_SECRET_BOB       wb-bob      (bots, settle job: claim)
+#   WB_SECRET_CAROL     wb-carol    (bots, settle job: claim)
+#   WB_SECRET_GUARD     wb-guard    (guard keeper source account)
+# and the repository variable LIVE_WEEKEND_ENABLED=true.
+#
+# Weekend 2 (Christmas) plan — dispatch these four once, any time before their start:
+#   gh workflow run live-weekend.yml -f task=open   -f at=2026-12-24T18:07:00Z
+#   gh workflow run live-weekend.yml -f task=bots   -f at=2026-12-24T18:30:00Z -f until=2026-12-27T23:00:00Z
+#   gh workflow run live-weekend.yml -f task=guard  -f at=2026-12-25T20:13:00Z -f until=2026-12-28T15:00:00Z
+#   gh workflow run live-weekend.yml -f task=settle -f at=2026-12-28T14:37:00Z
+# (open: Thu 24 Dec 12:59:59.800 ET reference, 12 buckets; bots: a round every 2 h until Sun 18:00 ET close;
+#  settle: settle or settle_late with the 09:35 fallback, claim --all, then refresh the site's scoreboard.)
+name: live weekend (disabled)
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "open | bots | guard | settle"
+        required: true
+        type: choice
+        options: [open, bots, guard, settle]
+      at:
+        description: "start time, ISO UTC (empty = now)"
+        required: false
+        default: ""
+      until:
+        description: "bots/guard: keep looping until this ISO UTC time"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: live-weekend-${{ inputs.task }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: vars.LIVE_WEEKEND_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TASK: ${{ inputs.task }}
+      AT: ${{ inputs.at }}
+      UNTIL: ${{ inputs.until }}
+      SLICE: "19200" # 5 h 20 min of work or waiting per run, then relay
+    steps:
+      - name: wait for the start time (relay across the 6 h limit)
+        id: wait
+        run: |
+          relay() { gh workflow run live-weekend.yml --ref main -f task="$TASK" -f at="$AT" -f until="$UNTIL"; }
+          if [ -n "$AT" ]; then
+            left=$(( $(date -d "$AT" +%s) - $(date +%s) ))
+            if [ "$left" -gt "$SLICE" ]; then
+              echo "start is ${left}s away: waiting ${SLICE}s, then relaying"; sleep "$SLICE"; relay
+              echo "relayed=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            if [ "$left" -gt 0 ]; then echo "sleeping ${left}s until $AT"; sleep "$left"; fi
+          fi
+          echo "relayed=false" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        if: steps.wait.outputs.relayed == 'false'
+      - uses: actions/setup-node@v5
+        if: steps.wait.outputs.relayed == 'false'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.wait.outputs.relayed == 'false'
+      - name: install the Stellar CLI (guard keeper)
+        if: steps.wait.outputs.relayed == 'false' && inputs.task == 'guard'
+        run: |
+          curl -sSfL https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz | sudo tar xz -C /usr/local/bin stellar
+          stellar --version
+      - name: run ${{ inputs.task }}
+        if: steps.wait.outputs.relayed == 'false'
+        env:
+          PYTH_API_KEY: ${{ secrets.PYTH_API_KEY }}
+          WB_SECRET_ADMIN: ${{ secrets.WB_SECRET_ADMIN }}
+          WB_SECRET_FUNDER: ${{ secrets.WB_SECRET_FUNDER }}
+          WB_SECRET_ALICE: ${{ secrets.WB_SECRET_ALICE }}
+          WB_SECRET_BOB: ${{ secrets.WB_SECRET_BOB }}
+          WB_SECRET_CAROL: ${{ secrets.WB_SECRET_CAROL }}
+          SOURCE: ${{ secrets.WB_SECRET_GUARD }} # stellar CLI accepts a secret key as the source account
+        run: |
+          relay_until() {   # loops: relay if the end time is still ahead
+            if [ -n "$UNTIL" ] && [ "$(date +%s)" -lt "$(date -d "$UNTIL" +%s)" ]; then
+              gh workflow run live-weekend.yml --ref main -f task="$TASK" -f at="" -f until="$UNTIL"
+              echo "relayed (until $UNTIL)"
+            fi
+          }
+          slice() {         # seconds to run this time: min(SLICE, until - now)
+            local s="$SLICE"
+            if [ -n "$UNTIL" ]; then
+              local u=$(( $(date -d "$UNTIL" +%s) - $(date +%s) ))
+              [ "$u" -lt "$s" ] && s="$u"
+            fi
+            echo "$s"
+          }
+          case "$TASK" in
+            open)
+              npm run open-weekend -w keeper -- --symbols TSLA,QQQ,VOO
+              ;;
+            bots)
+              s=$(slice); [ "$s" -le 0 ] && exit 0
+              set +e; timeout "$s" npm run bots -w keeper -- --strategy weekend --loop 120; rc=$?; set -e
+              # 124 = this slice ran out while markets still trade; 0 = no market is trading any more
+              if [ "$rc" = "124" ]; then relay_until; elif [ "$rc" != "0" ]; then echo "::warning::bots exited $rc"; relay_until; fi
+              ;;
+            guard)
+              s=$(slice); [ "$s" -le 0 ] && exit 0
+              set +e; timeout "$s" node contracts/weekend-guard/scripts/guard-keeper.mjs loop 60; set -e
+              relay_until
+              ;;
+            settle)
+              npm run settle -w keeper
+              npm run claim -w keeper -- --all
+              gh workflow run pages.yml --ref main   # the pages build refreshes scoreboard.json from chain data
+              ;;
+          esac

@@ -111,6 +111,27 @@ Blend that reject older marks.
 - The loop ends by itself once no market is trading (Sun 18:00 ET).
 - A single round is `npm run bots -- --strategy weekend`.
 
+## Running without a PC (GitHub Actions)
+
+The repository is public, so GitHub-hosted runners are free and unmetered.
+
+- **Rolling sandbox: `.github/workflows/sandbox-runner.yml`.**
+  GitHub cron runs arrive minutes to hours late, too late for 30-minute rounds. So one long job loops for about 5 h 40 min:
+  - It runs `sandbox:cycle` at every :02 and :32 UTC.
+  - It dispatches `pages.yml` hourly to refresh the hosted scoreboard.
+  - Before the 6 h job limit, it dispatches itself again (`actions: write` on `GITHUB_TOKEN`).
+  - A failed cycle is logged and the loop continues.
+  - A cron every 3 h is only a watchdog: it restarts the chain if a relay was lost, and exits at once when a runner is already going.
+  - Start it once with `gh workflow run sandbox-runner.yml`.
+  - Stop it by cancelling the run (`gh run cancel <id>`) and disabling the workflow (`gh workflow disable sandbox-runner.yml`).
+  - Code changes take effect at the next relay.
+  - Secrets: `WB_SECRET_SBX_ADMIN` and `WB_SANDBOX_SIGNER_KEY` only.
+  - `sandbox-keeper.yml` is now a manual single cycle.
+- **Live weekends: `.github/workflows/live-weekend.yml`.** It is disabled.
+  - It runs only when the repository variable `LIVE_WEEKEND_ENABLED` is `true`, and it needs the official testnet keys and the Pyth key as repo secrets. The file header lists them.
+  - Each task (`open`, `bots`, `guard`, `settle`) is a manual dispatch with a start time. It sleeps until then, relaying across the 6 h limit the same way.
+  - The weekend 2 dispatch commands are in the file header.
+
 ## Building the contract on this Windows machine
 There is no MSVC `link.exe`, so build with the GNU host toolchain through the Stellar CLI (soroban-sdk 30 requires that):
 ```

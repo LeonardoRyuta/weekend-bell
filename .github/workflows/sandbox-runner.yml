@@ -1,0 +1,85 @@
+# Rolling practice sandbox driver (SYNTHETIC ORACLE: not Pyth data). No PC needed.
+#
+# GitHub cron is too late and irregular for 30-minute rounds (scheduled runs arrive minutes to hours late),
+# so this is a self-relaying long-running job instead:
+#   - one run loops for ~5h40m: a sandbox cycle at every :02 and :32 UTC (settle due rounds, withdraw,
+#     open the next ones; same command and secrets as sandbox-keeper.yml), and a pages.yml dispatch every
+#     hour so the hosted site's scoreboard stays fresh;
+#   - before the 6 h job limit it dispatches itself again (GITHUB_TOKEN may start workflow_dispatch runs;
+#     needs actions: write) and exits;
+#   - the cron below is only a watchdog: it restarts the chain if a relay was ever lost, and exits at once
+#     when a runner is already going.
+# A failing cycle is logged and the loop carries on. The code checked out at the start of a run is used for
+# its whole ~6 h; a push takes effect at the next relay (or cancel the run and dispatch it again).
+# Public repository: standard GitHub-hosted runners are free and unmetered, so a 24/7 loop costs nothing.
+name: sandbox runner
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "11 */3 * * *" # watchdog only
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: sandbox-runner
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: watchdog (exit if another runner is already going)
+        id: guard
+        run: |
+          others=$(gh run list -w sandbox-runner.yml -s in_progress --json databaseId -q "[.[] | select(.databaseId != ${{ github.run_id }})] | length")
+          echo "other runners in progress: $others"
+          if [ "$others" != "0" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v5
+        if: steps.guard.outputs.skip == 'false'
+      - uses: actions/setup-node@v5
+        if: steps.guard.outputs.skip == 'false'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.guard.outputs.skip == 'false'
+      - name: loop (cycle at :02 and :32 UTC, pages hourly, relay before the 6 h limit)
+        if: steps.guard.outputs.skip == 'false'
+        env:
+          WB_SECRET_SBX_ADMIN: ${{ secrets.WB_SECRET_SBX_ADMIN }}
+          WB_SANDBOX_SIGNER_KEY: ${{ secrets.WB_SANDBOX_SIGNER_KEY }}
+        run: |
+          start=$(date +%s)
+          deadline=$((start + 5*3600 + 40*60))
+          # next :02 or :32 UTC strictly after now
+          next_slot() { local now s; now=$(date +%s); s=$(( now / 1800 * 1800 + 120 )); [ "$s" -le "$now" ] && s=$((s + 1800)); echo "$s"; }
+          cycle() {
+            echo "::group::sandbox cycle $(date -u +%FT%TZ)"
+            timeout 1200 npm run --silent sandbox:cycle -w keeper || echo "::warning::sandbox cycle failed (exit $?); continuing"
+            echo "::endgroup::"
+          }
+          pages() { gh workflow run pages.yml --ref main && echo "dispatched pages.yml" || echo "::warning::pages dispatch failed"; }
+          cycle   # catch up right away (settles anything that came due while no runner was up)
+          pages
+          while true; do
+            s=$(next_slot)
+            if [ "$s" -ge "$deadline" ]; then break; fi
+            wait_s=$((s - $(date +%s)))
+            if [ "$wait_s" -gt 0 ]; then sleep "$wait_s"; fi
+            cycle
+            if [ "$(date -u +%M)" -lt 30 ]; then pages; fi   # once an hour, after the :02 cycle
+          done
+          echo "relaying: dispatching the next sandbox runner"
+          for i in 1 2 3 4 5; do
+            gh workflow run sandbox-runner.yml --ref main && exit 0
+            sleep 20
+          done
+          echo "::error::relay dispatch failed; the 3-hourly watchdog will restart the runner"
+          exit 1

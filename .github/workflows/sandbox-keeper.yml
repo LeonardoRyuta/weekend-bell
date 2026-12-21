@@ -1,12 +1,12 @@
-# Rolling practice sandbox (SYNTHETIC ORACLE: not Pyth data). Every 30 minutes: settle the sandbox markets whose
+# Rolling practice sandbox (SYNTHETIC ORACLE: not Pyth data). One cycle: settle the sandbox markets whose
 # open has passed (synthetic signed open), withdraw the funder's leftover, open the next SYNTH_A/B/C markets.
 # Idempotent: one market per symbol per slot, and a late or repeated run only does what is still due.
 # Secrets: the sandbox admin (wb-sbx-admin, testnet only) and the sandbox test signer. Nothing else.
+# Manual single cycle (debugging, catching up by hand). The 30-minute schedule is driven by
+# sandbox-runner.yml, because GitHub cron runs arrive too late for 30-minute rounds.
 name: sandbox keeper
 
 on:
-  schedule:
-    - cron: "2,32 * * * *"
   workflow_dispatch:
 
 permissions:

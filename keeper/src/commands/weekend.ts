@@ -10,7 +10,7 @@ import { priorForSymbol } from "../prior.ts";
 import { errMsg } from "../soroban.ts";
 import { currentWeekend, fmtNy, fmtUs, liveTimeProblems, nyDate, parseTsArg, scheduleFromRefDate } from "../time.ts";
 import { Market, WeekendBell, bucketLabels } from "../wb.ts";
-import { contract, openMarketIds, toBase, usdc, waitForLedgerTime } from "../util.ts";
+import { allMarkets, contract, openMarketIds, toBase, usdc, waitForLedgerTime } from "../util.ts";
 
 export async function cmdFetchPyth(argv: string[]) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
@@ -188,9 +188,23 @@ export async function claimAll(wb: WeekendBell, id: number, wallets: readonly st
 }
 
 export async function cmdClaim(argv: string[]) {
-  const { positionals } = parseArgs({ args: argv, allowPositionals: true, options: {} });
+  const { positionals, values } = parseArgs({ args: argv, allowPositionals: true, options: { all: { type: "boolean" } } });
   const wb = contract();
-  for (const p of positionals) await claimAll(wb, Number(p));
+  // --all: every settled or voided live market where the bots hold shares or the funder has something to withdraw
+  const ids = values.all
+    ? (await allMarkets(wb)).filter((m) => m.status !== "Open" && !m.replay).map((m) => m.id)
+    : positionals.map(Number);
+  if (!ids.length) throw new Error("usage: claim <market_id>... | claim --all");
+  for (const id of ids) {
+    if (values.all) {
+      const m = await wb.getMarket(id);
+      const funderOwes = await wb.withdrawable(m.funder, id);
+      const held = await Promise.all(BOTS.map((b) => wb.position(id, keypair(b).publicKey()).catch(() => [] as bigint[])));
+      if (funderOwes === 0n && held.every((p) => p.every((x) => x === 0n))) continue;
+    }
+    console.log(`market ${id}:`);
+    await claimAll(wb, id);
+  }
 }
 
 export async function cmdWithdraw(argv: string[]) {
