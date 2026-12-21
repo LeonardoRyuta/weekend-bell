@@ -67,6 +67,7 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
   const m = snap.market;
   const [settleHash, setSettleHash] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [claimed, setClaimed] = useState<{ amount: number; hash: string } | null>(null);
   const ranges = bucketRanges(m);
   const bellPassed = openDate(m).getTime() <= Date.now();
   const verifier = client.deployments?.pythVerifier ?? OFFICIAL_PYTH_VERIFIER;
@@ -90,7 +91,12 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
   if (phase === 'Closed') {
     return (
       <section className="panel settle" aria-labelledby="settle-h">
-        <h2 id="settle-h">Trading is closed. Waiting for the bell.</h2>
+        <h2 id="settle-h">{bellPassed ? 'The bell has rung. Waiting for the verified price.' : 'Trading is closed. Waiting for the bell.'}</h2>
+        <ol className="settle-steps" aria-label="Where this market is">
+          <li className="is-done">Trading closed</li>
+          <li className={bellPassed ? 'is-done' : 'is-now'}>Monday bell {bellPassed ? 'rang' : `at ${nyStamp(openDate(m)).replace(' ET', '')} ET`}</li>
+          <li className={bellPassed ? 'is-now' : ''}>Price verified on-chain, winners claim</li>
+        </ol>
         {synthetic ? (
           <p>
             <strong className="synthetic-oracle">{SYNTHETIC_ORACLE_LABEL}.</strong> This deployment settles on a price signed by
@@ -185,18 +191,39 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
             </a>
           </li>
         </ul>
-        {address ? (
-          claimable > 0n ? (
-            <button className="btn btn-brass" disabled={busy} onClick={() => void withWallet((u) => run(`Claim ${usd(toUsdc(claimable))}`, () => client.claim(u, m.id)))}>
-              {busy ? 'Claiming…' : `Claim ${usd(toUsdc(claimable))}`}
-            </button>
-          ) : (
-            <p className="muted small">Nothing to claim for this wallet.</p>
-          )
-        ) : (
+        {!address ? (
           <button className="btn btn-quiet" onClick={() => void connect()}>
             Connect to check for winnings
           </button>
+        ) : claimed ? (
+          <p className="claim-state" role="status">
+            <span className="claim-done">Claimed {usd(claimed.amount)}.</span>
+            {claimed.hash && client.mode === 'testnet' && (
+              <a href={txUrl(claimed.hash)} target="_blank" rel="noreferrer">
+                Claim transaction on stellar.expert
+              </a>
+            )}
+          </p>
+        ) : claimable > 0n ? (
+          <div className="claim-state">
+            <button
+              className="btn btn-brass"
+              disabled={busy}
+              onClick={() =>
+                void withWallet(async (u) => {
+                  const r = await run(`Claim ${usd(toUsdc(claimable))}`, () => client.claim(u, m.id));
+                  if (r) setClaimed({ amount: toUsdc(claimable), hash: r.hash });
+                })
+              }
+            >
+              {busy ? 'Claiming…' : `Claim ${usd(toUsdc(claimable))}`}
+            </button>
+            <span className="muted small">You hold {num(toUsdc(claimable))} winning shares. Each pays 1 test USDC.</span>
+          </div>
+        ) : position && position.some((x) => x > 0n) ? (
+          <p className="muted small">Your shares were in other ranges, so this wallet has nothing to claim here.</p>
+        ) : (
+          <p className="muted small">Nothing to claim for this wallet: it held no winning shares, or it has already claimed.</p>
         )}
       </div>
     </section>

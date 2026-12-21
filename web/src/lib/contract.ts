@@ -103,6 +103,15 @@ function decodePosition(v: unknown): bigint[] {
   return Array(11).fill(0n);
 }
 
+/** Decoded v3 MarkCost (token base units; marks with 7 decimals). */
+export interface MarkCostView {
+  bucket: number;
+  shares: bigint;
+  cost: bigint;
+  markBefore: bigint;
+  markAfter: bigint;
+}
+
 export class StellarClient implements WeekendBellClient {
   readonly mode = 'testnet' as const;
   readonly contractId: string;
@@ -188,6 +197,39 @@ export class StellarClient implements WeekendBellClient {
 
   async quoteSell(id: number, shares: bigint[]) {
     return big(await this.read(this.contract, 'quote_sell', u32(id), vecI128(shares)));
+  }
+
+  /** null until probed; false once the contract is known not to have mark_cost (pre-v3). */
+  private hasMarkCost: boolean | null = null;
+
+  /**
+   * v3 view, feature-detected: mark_cost(market_id: u32, target_bps: i32) -> MarkCost, the
+   * cheapest single-bucket buy that moves the weekend mark by target_bps (relative).
+   * Returns null when the deployed contract has no such function, or the move is out of
+   * reach (contract error).
+   */
+  async markCost(id: number, moveBps: number): Promise<MarkCostView | null> {
+    if (this.hasMarkCost === false) return null;
+    try {
+      const raw = await this.read<Record<string, unknown>>(this.contract, 'mark_cost', u32(id), nativeToScVal(moveBps, { type: 'i32' }));
+      this.hasMarkCost = true;
+      return {
+        bucket: Number(raw.bucket),
+        shares: big(raw.shares),
+        cost: big(raw.cost),
+        markBefore: big(raw.mark_before),
+        markAfter: big(raw.mark_after),
+      };
+    } catch (e) {
+      // A contract error means the function exists but this move is out of reach.
+      if (e instanceof ContractError) {
+        this.hasMarkCost = true;
+        return null;
+      }
+      // Anything else (missing function on an older contract, bad signature): hide it for good.
+      this.hasMarkCost = false;
+      return null;
+    }
   }
 
   async position(id: number, user: string) {

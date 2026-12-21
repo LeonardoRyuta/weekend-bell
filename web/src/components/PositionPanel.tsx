@@ -47,7 +47,7 @@ export function PositionPanel({ snap, position, phase }: { snap: MarketSnapshot;
       <h2 id="pos-h">Your position</h2>
       {held.length === 0 ? (
         <p className="muted">
-          {phase === 'Trading' ? 'No shares yet. Draw your prediction or pick Up, Flat or Down to buy.' : 'This wallet holds no shares in this market.'}
+          {phase === 'Trading' ? 'No shares yet. Pick a price range or draw the odds to buy.' : 'This wallet holds no shares in this market.'}
         </p>
       ) : (
         <>

@@ -1,35 +1,77 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../state';
-import { contractUrl, usd } from '../lib/format';
-import type { OracleView as View } from '../lib/types';
+import { contractUrl, refUsd, signedPct, toUsdc, usd } from '../lib/format';
+import { costToMoveMark } from '../trade/mark';
+import type { MarketSnapshot, OracleView as View } from '../lib/types';
 
-/** The weekend mark as other contracts see it: SEP-40 lastprice(Other(symbol)). */
-export function OracleView({ symbol }: { symbol: string }) {
+/** Contract v3 exposes mark_cost; older contracts and the mock client do not. */
+interface MarkCostReader {
+  markCost(id: number, moveBps: number): Promise<{ cost: bigint } | null>;
+}
+const canMarkCost = (c: unknown): c is MarkCostReader => typeof (c as MarkCostReader | null)?.markCost === 'function';
+
+/** The weekend-guard contract ID, if the deployments file names one (weekendGuard: "C…" or { contractId }). */
+function guardId(d: unknown): string | null {
+  const g = (d as Record<string, unknown> | undefined)?.weekendGuard ?? (d as Record<string, unknown> | undefined)?.guard;
+  if (typeof g === 'string' && g.startsWith('C')) return g;
+  const id = (g as { contractId?: unknown } | undefined)?.contractId;
+  return typeof id === 'string' && id.startsWith('C') ? id : null;
+}
+
+const MOVE_BPS = 100;
+
+/**
+ * The weekend mark as other contracts see it: SEP-40 lastprice(Other(symbol)), what it
+ * means, what it costs to push it around, and who reads it (the weekend guard).
+ */
+export function OracleView({ symbol, snap, live = true }: { symbol: string; snap?: MarketSnapshot; live?: boolean }) {
   const { client, version } = useApp();
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [chainCost, setChainCost] = useState<{ up: bigint | null; down: bigint | null } | null>(null);
 
   useEffect(() => {
-    let live = true;
+    let alive = true;
     const load = () =>
       client.oracle(symbol).then(
-        (v) => live && (setView(v), setError(null)),
-        (e: Error) => live && setError(e.message),
+        (v) => alive && (setView(v), setError(null)),
+        (e: Error) => alive && setError(e.message),
       );
     void load();
     const t = setInterval(load, 15_000);
     return () => {
-      live = false;
+      alive = false;
       clearInterval(t);
     };
   }, [client, symbol, version]);
 
+  const marketId = snap?.market.id;
+  useEffect(() => {
+    setChainCost(null);
+    if (marketId === undefined || !live || !canMarkCost(client)) return;
+    let alive = true;
+    void Promise.all([client.markCost(marketId, MOVE_BPS), client.markCost(marketId, -MOVE_BPS)]).then(([up, down]) => {
+      if (alive && (up || down)) setChainCost({ up: up?.cost ?? null, down: down?.cost ?? null });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [client, marketId, live, version]);
+
   const price = view?.price != null ? Number(view.price) / 10 ** view.decimals : null;
+  const m = snap?.market;
+  const ref = m ? refUsd(m) : null;
+  const local = m && live ? { up: costToMoveMark(m, MOVE_BPS).cost, down: costToMoveMark(m, -MOVE_BPS).cost } : null;
+  const guard = guardId(client.deployments);
+  const fmtCost = (x: number) => (Number.isFinite(x) ? usd(x) : 'not possible (past the outer range)');
+
   return (
     <section className="panel oracle" aria-labelledby="oracle-h">
-      <h2 id="oracle-h">Oracle view</h2>
+      <h2 id="oracle-h">The weekend mark</h2>
       <p className="muted small">
-        What another Stellar contract reads from this one through the SEP-40 price feed interface.
+        While trading is open, this contract publishes one number per stock: the market&rsquo;s expected Monday opening price
+        (the odds-weighted middle of every range). Other Stellar contracts read it through the standard SEP-40 price feed
+        call, so a lending or perp protocol can see a live weekend price instead of Friday&rsquo;s stale close.
       </p>
       <dl className="oracle-rows">
         <div>
@@ -45,7 +87,8 @@ export function OracleView({ symbol }: { symbol: string }) {
               <span className="muted">None: no live {symbol} market is open (replays are excluded)</span>
             ) : (
               <>
-                {usd(price!)} <span className="muted small">raw {view.price.toString()}</span>
+                {usd(price!)}
+                {ref !== null && <span className="muted small"> {signedPct(((price! - ref) / ref) * 10_000)} vs Friday</span>}
               </>
             )}
           </dd>
@@ -58,19 +101,57 @@ export function OracleView({ symbol }: { symbol: string }) {
         </div>
         {view?.timestamp != null && (
           <div>
-            <dt>timestamp</dt>
-            <dd>{new Date(Number(view.timestamp) * 1000).toISOString().replace('.000Z', 'Z')}</dd>
+            <dt>timestamp (last trade)</dt>
+            <dd>{view.timestamp > 0n ? new Date(Number(view.timestamp) * 1000).toISOString().replace('.000Z', 'Z') : 'no trades yet'}</dd>
+          </div>
+        )}
+        {(chainCost || local) && (
+          <div className="mark-cost">
+            <dt title="The cheapest buy that pushes the mark this far. Whoever does it holds shares that only pay off if the open really moves that way, so a false mark is expensive.">
+              Cost to move the mark 1%
+              {chainCost ? <span className="chip">on-chain mark_cost</span> : <span className="chip">estimate</span>}
+            </dt>
+            <dd>
+              {chainCost ? (
+                <>
+                  up {chainCost.up !== null ? usd(toUsdc(chainCost.up)) : 'out of reach'} · down{' '}
+                  {chainCost.down !== null ? usd(toUsdc(chainCost.down)) : 'out of reach'}
+                </>
+              ) : (
+                <>
+                  up {fmtCost(local!.up)} · down {fmtCost(local!.down)}
+                </>
+              )}
+            </dd>
           </div>
         )}
       </dl>
+      {(chainCost || local) && (
+        <p className="muted small">
+          Moving the mark is not free: it means buying the ranges you push towards, at a loss if the open does not follow. Deeper
+          liquidity (a bigger b) makes it dearer.
+          {chainCost
+            ? ' Computed by the contract (mark_cost): the cheapest single-range buy that moves the mark this far.'
+            : ' Estimated in your browser from the market’s public state.'}
+        </p>
+      )}
       <p className="muted small">
-        Lending and perp protocols can read a live weekend price for {symbol} here instead of Friday&rsquo;s stale close. It
-        answers for the newest live {symbol} market while it is still open; replays of past weekends never feed it.
+        It answers for the newest live {symbol} market while it is still open; replays of past weekends never feed it.
+        {guard && (
+          <>
+            {' '}
+            The{' '}
+            <a href={contractUrl(guard)} target="_blank" rel="noreferrer">
+              weekend-guard contract
+            </a>{' '}
+            shows a consumer: it reads this mark and refuses prices that are stale or too far from it.
+          </>
+        )}
         {client.mode === 'testnet' && (
           <>
             {' '}
             <a href={contractUrl(client.contractId)} target="_blank" rel="noreferrer">
-              Contract on stellar.expert
+              Weekend Bell contract on stellar.expert
             </a>
           </>
         )}

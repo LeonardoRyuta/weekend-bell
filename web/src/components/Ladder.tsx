@@ -1,8 +1,9 @@
 import { bucketForGap } from '../lib/lmsr';
 import { bucketRanges, num, refUsd, toUsdc } from '../lib/format';
 import type { MarketSnapshot } from '../lib/types';
+import { sideOf } from '../trade/RangePicker';
 
-/** The 11 opening ranges, highest at the top, with the market's odds and what a share pays. */
+/** The opening ranges, highest at the top, with the market's odds and what a share pays. */
 export function Ladder({ snap, position, pending }: { snap: MarketSnapshot; position: bigint[] | null; pending: bigint[] | null }) {
   const m = snap.market;
   const ranges = bucketRanges(m);
@@ -32,12 +33,12 @@ export function Ladder({ snap, position, pending }: { snap: MarketSnapshot; posi
           {[...ranges].reverse().map((r) => {
             const i = r.index;
             const p = snap.odds[i];
-            const mine = position ? toUsdc(position[i]) : 0;
-            const add = pending ? toUsdc(pending[i]) : 0;
+            const mine = position ? toUsdc(position[i] ?? 0n) : 0;
+            const add = pending ? toUsdc(pending[i] ?? 0n) : 0;
             const cls = [
               settled && m.winning === i ? 'is-win' : '',
               !settled && markBucket === i ? 'is-mark' : '',
-              i < 5 ? 'is-down' : i > 5 ? 'is-up' : 'is-flat',
+              `is-${sideOf(m.edges_bps, i)}`,
             ].join(' ');
             return (
               <tr key={i} className={cls}>

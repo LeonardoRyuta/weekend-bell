@@ -25,6 +25,10 @@ export interface Ticket {
   maxLoss: string;
   /** "Implied probability 16.0%: you pay 16¢ for each $1 you can win." */
   implied: string;
+  /** Implied probability (0..1): cost / best payout. */
+  impliedP: number;
+  /** "You pay 16¢ for each $1 you can win." */
+  perDollar: string;
   chance: string;
   settlement: string;
 }
@@ -91,14 +95,17 @@ export function formatTicket(t: TicketInput): Ticket {
   const floor = paying.length === t.payouts.length ? min : 0;
   const loss = Math.max(0, t.cost - floor);
   const implied = max > 0 ? t.cost / max : 0;
+  const cents = `${(implied * 100).toFixed(implied < 0.1 ? 1 : 0)}¢`;
   return {
     headline,
     pay: `You pay ${usd(t.cost)} now.`,
     maxLoss: `Max loss ${usd(loss)}.`,
     implied:
       max > 0
-        ? `Implied probability ${(implied * 100).toFixed(1)}%: you pay ${(implied * 100).toFixed(implied < 0.1 ? 1 : 0)}¢ for each $1 you can win.`
+        ? `Implied probability ${(implied * 100).toFixed(1)}%: you pay ${cents} for each $1 you can win.`
         : '',
+    impliedP: implied,
+    perDollar: max > 0 ? `You pay ${cents} for each $1 you can win.` : '',
     chance: `The market gave this ${(t.chance * 100).toFixed(1)}% before your trade.`,
     settlement: settlementNote(t.oracle),
   };

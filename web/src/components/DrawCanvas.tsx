@@ -13,8 +13,6 @@ export function setOne(p: number[], i: number, v: number): number[] {
 const W = 1100;
 const H = 300;
 const TOP = 30;
-const N = 11;
-const COL = W / N;
 
 interface Props {
   odds: number[];
@@ -28,15 +26,19 @@ interface Props {
 }
 
 /**
- * Draw your prediction: drag across the 11 columns to set how likely you think each
+ * Draw your prediction: drag across the columns to set how likely you think each
  * opening range is. Hollow outlines are the market's odds; brass is where you think the
  * market is too low (that is what you buy).
  */
 export function DrawCanvas({ odds, belief, onChange, oddsAfter, edgesBps, refPrice, winning, disabled }: Props) {
+  const N = edgesBps.length + 1;
+  const COL = W / N;
+  // The range around Friday's close: the one holding 0 bps, or none when 0 is an edge.
+  const flatCol = edgesBps.includes(0) ? -1 : edgesBps.filter((e) => e < 0).length;
   const svg = useRef<SVGSVGElement>(null);
   const last = useRef<{ i: number; v: number } | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [focus, setFocus] = useState(5);
+  const [focus, setFocus] = useState(Math.floor((edgesBps.length + 1) / 2));
   const [frozenMax, setFrozenMax] = useState<number | null>(null);
 
   const p = useMemo(() => normalise(belief, 0), [belief]);
@@ -144,7 +146,11 @@ export function DrawCanvas({ odds, belief, onChange, oddsAfter, edgesBps, refPri
             <line x1={0} x2={W} y1={y(g)} y2={y(g)} className="draw-grid" />
           </g>
         ))}
-        <rect x={5 * COL} y={0} width={COL} height={H} className="draw-flat" />
+        {flatCol >= 0 ? (
+          <rect x={flatCol * COL} y={0} width={COL} height={H} className="draw-flat" />
+        ) : (
+          <line x1={(edgesBps.indexOf(0) + 1) * COL} x2={(edgesBps.indexOf(0) + 1) * COL} y1={0} y2={H} className="draw-zero" />
+        )}
         {shown.map((v, i) => {
           const m = odds[i];
           const x = i * COL + 9;
@@ -179,6 +185,7 @@ export function DrawCanvas({ odds, belief, onChange, oddsAfter, edgesBps, refPri
 
 /** Accessible fallback: one slider per range. */
 export function BeliefSliders({ belief, onChange, edgesBps, disabled }: { belief: number[]; onChange: (b: number[]) => void; edgesBps: number[]; disabled?: boolean }) {
+  const N = edgesBps.length + 1;
   const p = normalise(belief, 0);
   const label = (i: number) => {
     const lo = i === 0 ? null : edgesBps[i - 1];
