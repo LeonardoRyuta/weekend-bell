@@ -7,6 +7,9 @@
 // and say so in the definition.
 
 import { signedPct } from '../lib/format';
+import type { PresetWords } from '../copy';
+
+const WEEKEND: PresetWords = { higher: 'Higher than Friday', lower: 'Lower than Friday', event: 'Monday opens', ref: 'Friday’s close' };
 
 export type PresetId = 'higher' | 'lower' | 'flat' | 'big';
 
@@ -41,64 +44,64 @@ const above = (k: number, n: number) => Array.from({ length: n - 1 - k }, (_, j)
 /** Buckets with gap < edges[k]: 0 .. k. */
 const below = (k: number) => Array.from({ length: k + 1 }, (_, j) => j);
 
-export function presetBuckets(edges: number[], id: PresetId): Preset {
+export function presetBuckets(edges: number[], id: PresetId, w: PresetWords = WEEKEND): Preset {
   const n = edges.length + 1;
   switch (id) {
     case 'higher': {
       // Smallest edge >= 0.
       const k = nearestEdge(edges, 0, (e) => e >= 0);
-      if (k < 0) return { id, label: 'Higher than Friday', buckets: [], exact: false, definition: 'Not available on this market.' };
+      if (k < 0) return { id, label: w.higher, buckets: [], exact: false, definition: 'Not available on this market.' };
       const e = edges[k];
       return {
         id,
-        label: 'Higher than Friday',
+        label: w.higher,
         buckets: above(k, n),
         exact: e === 0,
-        definition: e === 0 ? 'Pays if Monday opens at or above Friday’s close.' : `Pays if Monday opens at least ${pctText(e)} above Friday’s close (this market has no exact “higher” range).`,
+        definition: e === 0 ? `Pays if ${w.event} at or above ${w.ref}.` : `Pays if ${w.event} at least ${pctText(e)} above ${w.ref} (the closest range edge).`,
       };
     }
     case 'lower': {
       // Largest edge <= 0.
       const k = nearestEdge(edges, 0, (e) => e <= 0);
-      if (k < 0) return { id, label: 'Lower than Friday', buckets: [], exact: false, definition: 'Not available on this market.' };
+      if (k < 0) return { id, label: w.lower, buckets: [], exact: false, definition: 'Not available on this market.' };
       const e = edges[k];
       return {
         id,
-        label: 'Lower than Friday',
+        label: w.lower,
         buckets: below(k),
         exact: e === 0,
-        definition: e === 0 ? 'Pays if Monday opens below Friday’s close.' : `Pays if Monday opens more than ${pctText(e)} below Friday’s close (this market has no exact “lower” range).`,
+        definition: e === 0 ? `Pays if ${w.event} below ${w.ref}.` : `Pays if ${w.event} more than ${pctText(e)} below ${w.ref} (the closest range edge).`,
       };
     }
     case 'flat': {
       const lo = nearestEdge(edges, -FLAT_BPS, (e) => e < 0);
       const hi = nearestEdge(edges, FLAT_BPS, (e) => e > 0);
-      if (lo < 0 || hi < 0) return { id, label: 'Flat (±0.5%)', buckets: [], exact: false, definition: 'Not available on this market.' };
+      if (lo < 0 || hi < 0) return { id, label: 'Flat, within 0.5%', buckets: [], exact: false, definition: 'Not available on this market.' };
       const buckets = Array.from({ length: hi - lo }, (_, j) => lo + 1 + j);
       const exact = edges[lo] === -FLAT_BPS && edges[hi] === FLAT_BPS;
       return {
         id,
-        label: 'Flat (±0.5%)',
+        label: 'Flat, within 0.5%',
         buckets,
         exact,
         definition: exact
-          ? 'Pays if Monday opens within 0.5% of Friday’s close (from 0.5% below up to, but not including, 0.5% above).'
-          : `Pays if Monday opens between ${signedPct(edges[lo], 1)} and ${signedPct(edges[hi], 1)} of Friday’s close (closest ranges this market has).`,
+          ? `Pays if ${w.event} within 0.5% of ${w.ref}.`
+          : `Pays if ${w.event} between ${signedPct(edges[lo], 1)} and ${signedPct(edges[hi], 1)} of ${w.ref} (the closest ranges).`,
       };
     }
     case 'big': {
       const lo = nearestEdge(edges, -BIG_BPS, (e) => e < 0);
       const hi = nearestEdge(edges, BIG_BPS, (e) => e > 0);
-      if (lo < 0 || hi < 0) return { id, label: 'Big move (>±2.5%)', buckets: [], exact: false, definition: 'Not available on this market.' };
+      if (lo < 0 || hi < 0) return { id, label: 'Big move, 2.5% or more', buckets: [], exact: false, definition: 'Not available on this market.' };
       const exact = edges[lo] === -BIG_BPS && edges[hi] === BIG_BPS;
       return {
         id,
-        label: 'Big move (>±2.5%)',
+        label: 'Big move, 2.5% or more',
         buckets: [...below(lo), ...above(hi, n)],
         exact,
         definition: exact
-          ? 'Pays if Monday opens more than 2.5% below Friday’s close, or 2.5% or more above it.'
-          : `Pays if Monday opens more than ${pctText(edges[lo])} below Friday’s close, or ${pctText(edges[hi])} or more above it (closest ranges this market has).`,
+          ? `Pays if ${w.event} more than 2.5% below ${w.ref}, or 2.5% or more above it.`
+          : `Pays if ${w.event} more than ${pctText(edges[lo])} below ${w.ref}, or ${pctText(edges[hi])} or more above it (the closest ranges).`,
       };
     }
   }
@@ -106,4 +109,4 @@ export function presetBuckets(edges: number[], id: PresetId): Preset {
 
 export const PRESET_IDS: PresetId[] = ['higher', 'lower', 'flat', 'big'];
 
-export const allPresets = (edges: number[]) => PRESET_IDS.map((id) => presetBuckets(edges, id));
+export const allPresets = (edges: number[], w: PresetWords = WEEKEND) => PRESET_IDS.map((id) => presetBuckets(edges, id, w));

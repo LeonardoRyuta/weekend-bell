@@ -1,5 +1,6 @@
-// Plain-language trade ticket: what you win, when, what you pay and how it is settled.
-// Pure string formatting; tested in ticket.test.ts.
+// The ticket, in plain words: what you pay, what you get if it lands in your range, the most you
+// can lose, the crowd's chance, and what the button should say. Pure string formatting; tested in
+// ticket.test.ts.
 
 import { nyDate, usd, type BucketRange } from '../lib/format';
 import { localTime } from '../lib/rolling';
@@ -7,40 +8,47 @@ import { localTime } from '../lib/rolling';
 export type OracleKindText = 'pyth' | 'synthetic' | 'mock';
 
 export interface TicketInput {
+  /** Display name ("Practice stock A", "TSLA"). */
   symbol: string;
   ranges: BucketRange[];
-  /** Payout per bucket (USDC) of this trade alone. */
+  /** Payout per range (USDC) of this trade alone. */
   payouts: number[];
-  /** What you pay now, incl. fee (USDC). */
+  /** What you pay now, fee included (USDC). */
   cost: number;
-  /** The market's probability (before the trade) that the open lands where this trade pays. */
+  /** The crowd's chance (before the trade) that the price lands where this trade pays. */
   chance: number;
+  /** The same chance after this trade moves the odds, if known. */
+  chanceAfter?: number;
+  /** When the price is taken. */
   openDate: Date;
-  oracle: OracleKindText;
   /** Replays: the open already happened, so the headline uses the past tense. */
   past?: boolean;
-  /** Rolling practice round: settles at a time of day, shown in the viewer's own zone. */
+  /** Practice round: a time of day in the viewer's zone instead of a Monday open. */
   practice?: boolean;
+  /** Fee in hundredths of a percent (100 = 1%). */
+  feeBps?: number;
   /** Time zone for practice times (tests); defaults to the viewer's. */
   timeZone?: string;
 }
 
 export interface Ticket {
-  /** "If TSLA opens between $399.20 and $403.10 on Monday 28 Dec, 09:30 ET you receive $104.91." */
+  /** "If TSLA opens between $399.20 and $403.10 on Monday 28 Dec, 09:30 ET, you get $104.91." */
   headline: string;
+  /** Row values. */
   pay: string;
+  get: string;
   maxLoss: string;
-  /** "Implied probability 16.0%: you pay 16¢ for each $1 you can win." */
-  implied: string;
-  /** Implied probability (0..1): cost / best payout. */
-  impliedP: number;
-  /** "You pay 16¢ for each $1 you can win." */
-  perDollar: string;
+  /** "34% chance", capped at 100. */
   chance: string;
-  settlement: string;
+  /** "$1 pays $2.95". */
+  perDollar: string;
+  /** Set when you would get back no more than you pay. */
+  warn: string | null;
+  /** Lines for the Details disclosure. */
+  details: string[];
 }
 
-/** Group sorted buckets into runs of adjacent buckets. */
+/** Group sorted ranges into runs of adjacent ones. */
 export function runs(buckets: number[]): number[][] {
   const out: number[][] = [];
   for (const i of [...buckets].sort((a, b) => a - b)) {
@@ -67,6 +75,18 @@ export function describeBuckets(ranges: BucketRange[], buckets: number[]): strin
     .join(' or ');
 }
 
+/** Compact range for a button: "$99.50–$100.50", "under $94.00", "$106.00+", or "3 ranges". */
+export function shortRange(ranges: BucketRange[], buckets: number[]): string {
+  const rs = runs(buckets);
+  if (rs.length !== 1) return `${buckets.length} ranges`;
+  const lo = ranges[rs[0][0]].loUsd;
+  const hi = ranges[rs[0][rs[0].length - 1]].hiUsd;
+  if (lo === null && hi === null) return 'every range';
+  if (lo === null) return `under ${usd(hi!)}`;
+  if (hi === null) return `${usd(lo)}+`;
+  return `${usd(lo)}–${usd(hi)}`;
+}
+
 /** "Monday 28 Dec, 09:30 ET" */
 export function openWhen(d: Date): string {
   const day = nyDate(d, { weekday: 'long', day: 'numeric', month: 'short' });
@@ -74,50 +94,73 @@ export function openWhen(d: Date): string {
   return `${day}, ${time} ET`;
 }
 
-export function settlementNote(oracle: OracleKindText): string {
-  if (oracle === 'pyth') {
-    return 'Settled on the Pyth price signed at exactly 09:30:00.000 New York time. The contract checks the signature with Pyth’s verifier on Stellar before it pays anyone.';
-  }
-  if (oracle === 'synthetic') {
-    return 'Practice market: settled on a synthetic price signed by a test key and checked on-chain by a mock verifier, not by Pyth.';
-  }
-  return 'Mock mode: settlement is simulated in your browser with a synthetic price.';
-}
+const pct = (p: number) => `${Math.min(100, p * 100).toFixed(p < 0.1 ? 1 : 0)}%`;
 
 export function formatTicket(t: TicketInput): Ticket {
   const paying = t.payouts.map((x, i) => ({ i, x })).filter((p) => p.x > 0);
-  const buckets = paying.map((p) => p.i);
-  const where = describeBuckets(t.ranges, buckets);
+  const where = describeBuckets(
+    t.ranges,
+    paying.map((p) => p.i),
+  );
   const max = Math.max(0, ...paying.map((p) => p.x));
-  const min = Math.min(...paying.map((p) => p.x));
+  const min = paying.length ? Math.min(...paying.map((p) => p.x)) : 0;
   const equal = paying.length > 0 && max - min < 0.005;
-  const when = t.practice ? `${localTime(t.openDate.getTime(), t.timeZone)} (your time)` : openWhen(t.openDate);
-  const opens = t.practice ? (t.past ? 'settled' : 'settles') : t.past ? 'opened' : 'opens';
+  const when = t.practice ? `${localTime(t.openDate.getTime(), t.timeZone)} your time` : openWhen(t.openDate);
+  const verb = t.practice ? (t.past ? 'ended' : 'ends') : t.past ? 'opened' : 'opens';
   const on = t.practice ? 'at' : 'on';
+  const get = equal ? usd(max) : `${usd(min)} to ${usd(max)}`;
   const headline =
     paying.length === 0
-      ? 'Pick at least one range to see what you would receive.'
-      : equal
-        ? `If ${t.symbol} ${opens} ${where} ${on} ${when} you receive ${usd(max)}.`
-        : `If ${t.symbol} ${opens} ${where} ${on} ${when} you receive between ${usd(min)} and ${usd(max)}, depending on the range.`;
-  // Max loss: what you pay minus the least you can get back in any outcome.
+      ? 'Pick a range to see what you would get.'
+      : `If ${t.symbol} ${verb} ${where} ${on} ${when}, you get ${equal ? usd(max) : `between ${usd(min)} and ${usd(max)}, depending on the range`}.`;
+  // Most you can lose: what you pay minus the least you get back in any outcome.
   const floor = paying.length === t.payouts.length ? min : 0;
   const loss = Math.max(0, t.cost - floor);
-  const implied = max > 0 ? t.cost / max : 0;
-  const cents = `${(implied * 100).toFixed(implied < 0.1 ? 1 : 0)}¢`;
+  const details: string[] = [];
+  if (paying.length) {
+    if (t.chanceAfter !== undefined) details.push(`Your buy moves the crowd’s chance from ${pct(t.chance)} to ${pct(t.chanceAfter)}.`);
+    details.push(`Price includes a ${(t.feeBps ?? 100) / 100}% fee.`);
+    details.push('If the price moves more than 1% before your buy goes through, nothing is bought and nothing is charged.');
+  }
   return {
     headline,
-    pay: `You pay ${usd(t.cost)} now.`,
-    maxLoss: `Max loss ${usd(loss)}.`,
-    implied:
-      max > 0
-        ? `Implied probability ${(implied * 100).toFixed(1)}%: you pay ${cents} for each $1 you can win.`
-        : '',
-    impliedP: implied,
-    perDollar: max > 0 ? `You pay ${cents} for each $1 you can win.` : '',
-    chance: `The market gave this ${(t.chance * 100).toFixed(1)}% before your trade.`,
-    settlement: t.practice
-      ? `Practice round: settles at ${localTime(t.openDate.getTime(), t.timeZone)} (your time) on a synthetic price signed by a test key and checked by a mock verifier, not Pyth. Come back after that and claim.`
-      : settlementNote(t.oracle),
+    pay: usd(t.cost),
+    get,
+    maxLoss: usd(loss),
+    chance: `${pct(t.chance)} chance`,
+    perDollar: max > 0 && t.cost > 0 ? `$1 pays ${usd(max / t.cost)}` : '',
+    warn: paying.length && max <= t.cost + 0.005 ? 'You would get back no more than you pay, whatever happens. Drop a range or two.' : null,
+    details,
   };
+}
+
+export interface ButtonState {
+  label: string;
+  disabled: boolean;
+}
+
+/** The buy button names the action, or what is missing. */
+export function buyButton(s: {
+  busy: boolean;
+  budget: number;
+  hasTrade: boolean;
+  draw: boolean;
+  allPicked: boolean;
+  quote: number | null;
+  signedIn: boolean;
+  /** Balance in USDC; null when unknown. */
+  balance: number | null;
+  range: string;
+  /** Shown briefly after a buy. */
+  justBought?: boolean;
+}): ButtonState {
+  if (s.busy) return { label: 'Buying…', disabled: true };
+  if (s.justBought) return { label: 'Bought ✓', disabled: true };
+  if (!(s.budget > 0)) return { label: 'Enter an amount', disabled: true };
+  if (s.allPicked) return { label: 'Drop at least one range', disabled: true };
+  if (!s.hasTrade) return { label: s.draw ? 'Draw above the crowd’s odds' : 'Pick a range', disabled: true };
+  if (s.quote === null) return { label: 'Getting a price…', disabled: true };
+  if (!s.signedIn) return { label: `Sign in to buy ${s.range}`, disabled: false };
+  if (s.balance !== null && s.balance >= 0 && s.balance + 1e-9 < s.quote) return { label: `You have ${usd(s.balance)}: lower the amount`, disabled: true };
+  return { label: `Buy ${usd(s.quote)} of ${s.range}`, disabled: false };
 }
