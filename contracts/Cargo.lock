@@ -2134,6 +2134,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "wb_weekend_guard"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "soroban-sdk",
+ "wb_pyth_sign",
+]
+
+[[package]]
+name = "wb_weekend_lender"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+ "wb_pyth_sign",
+]
+
+[[package]]
 name = "weekend_bell"
 version = "0.1.0"
 dependencies = [
