@@ -1,3 +1,4 @@
+import { RollingNumber } from '../components/ui/RollingNumber';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useNow } from '../state';
 import { BeliefSliders, DrawCanvas } from '../components/DrawCanvas';
@@ -17,7 +18,7 @@ import { bucketForGap } from '../lib/lmsr';
 import { RangePicker, rangeWords } from '../trade/RangePicker';
 import { TradeTicket, type Receipt } from '../trade/TradeTicket';
 import { planSpan } from '../trade/span';
-import { buyButton, describeBuckets, shortRange, openWhen } from '../trade/ticket';
+import { buyButton, describeBuckets, shortRange, openWhen, whereNoun } from '../trade/ticket';
 import { roundTimes, type Schedule } from '../trade/schedule';
 import type { PresetId } from '../trade/presets';
 import { closeDate, contractUrl, countdown, nyStamp, num, openDate, openUsd, phaseOf, bucketRanges, refUsd, toUsdc, usd } from '../lib/format';
@@ -205,7 +206,7 @@ export function MarketDetailPage({ id }: { id: number }) {
         const paid = paidOf(r);
         recordTrade(client.contractId, user, id, paid, { symbol: m.symbol, where });
         const after = practice ? `The price is taken at ${localTime(times.priceAt)}. Your bet is under My bets.` : `It settles at the Monday bell. Your bet is under My bets.`;
-        setReceipt({ text: `You're in: ${usd(paid)} on ${where}. ${after}`, hash: r.hash, testnet: client.mode === 'testnet' });
+        setReceipt({ text: `You're in: ${usd(paid)} on ${whereNoun(where)}. ${after}`, hash: r.hash, testnet: client.mode === 'testnet' });
         // Disarm: nothing selected, the button rests on "Bought" for a moment, the old odds ghost.
         setSelected([]);
         setPreset(null);
@@ -257,7 +258,7 @@ export function MarketDetailPage({ id }: { id: number }) {
               </>
             ) : (
               <>
-                The crowd expects <span className="fig">{usd(snap.impliedOpen)}</span> <Change from={ref} to={snap.impliedOpen} />.
+                The crowd expects <RollingNumber value={usd(snap.impliedOpen)} /> <Change from={ref} to={snap.impliedOpen} />.
               </>
             )}
           </p>

@@ -34,9 +34,6 @@
   font-size: var(--t--1);
   margin-left: 6px;
 }
-.wallet-toggle {
-  font-stretch: var(--narrow);
-}
 .disclosure {
   color: var(--text-2);
   font-size: var(--t--1);

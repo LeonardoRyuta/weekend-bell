@@ -45,13 +45,15 @@ export function WalletControl() {
 
   if (!address) {
     return (
-      <button className="btn btn-act btn-sm" onClick={() => void connect()} disabled={connecting}>
-        {connecting ? 'Signing in…' : client.mode === 'mock' ? 'Use the demo wallet' : 'Sign in to trade'}
+      <button className="btn btn-calm btn-sm" onClick={() => void connect()} disabled={connecting}>
+        {connecting ? 'Signing in…' : client.mode === 'mock' ? 'Use demo wallet' : 'Sign in'}
       </button>
     );
   }
 
   const notSetUp = balance !== null && balance < 0n;
+  // Bronze only when this is the thing to do next (nothing to bet with yet).
+  const broke = balance !== null && balance >= 0n && toUsdc(balance) < 1;
   const getMoney = () => {
     setOpen(false);
     if (client.mode === 'mock') {
@@ -76,10 +78,13 @@ export function WalletControl() {
         {name}
       </button>
       <div id={panelId} className="wallet-pop" hidden={!open}>
-        {client.mode === 'testnet' ? <AccountChip /> : <p className="wallet-who">Demo mode: a pretend wallet. Nothing here touches a network.</p>}
+        <p className="wallet-pop-bal">
+          {balance === null ? 'Reading your balance…' : notSetUp ? 'Your account is not set up yet.' : <>You have <span className="fig">${num(toUsdc(balance))}</span> in test dollars.</>}
+        </p>
+        {client.mode === 'testnet' ? <AccountChip /> : <p className="wallet-who">A pretend wallet. Nothing here touches a network.</p>}
         <ul className="wallet-actions">
           <li>
-            <button className="btn btn-act btn-sm" onClick={getMoney}>
+            <button className={`btn btn-sm ${broke || notSetUp ? 'btn-act' : 'btn-calm'}`} onClick={getMoney}>
               {notSetUp ? 'Set up my account' : 'Get 1,000 test dollars'}
             </button>
           </li>

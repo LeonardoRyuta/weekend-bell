@@ -126,13 +126,6 @@ export function TradeTicket(p: Props) {
             <dt>Most you can lose</dt>
             <dd className="fig">{t.maxLoss}</dd>
           </div>
-          <div className="ticket-line">
-            <dt>Crowd&rsquo;s chance</dt>
-            <dd className="fig">
-              {t.chance}
-              {t.perDollar ? <span className="muted">, {t.perDollar}</span> : null}
-            </dd>
-          </div>
         </dl>
       )}
       {t.warn && !p.receipt && <p className="field-error">{t.warn}</p>}
@@ -146,6 +139,10 @@ export function TradeTicket(p: Props) {
         <details className="details">
           <summary>Details</summary>
           <ul className="details-lines">
+            <li>
+              The crowd gives your range a {t.chance}
+              {t.perDollar ? <>, so {t.perDollar.replace('$1 pays', 'each $1 pays')}</> : null}.
+            </li>
             {t.details.map((d) => (
               <li key={d}>{d}</li>
             ))}

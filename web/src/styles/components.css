@@ -122,22 +122,25 @@
 .collect-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: var(--bronze);
-  color: var(--on-bronze);
+  min-height: 34px;
+  color: var(--bronze-text);
   font-weight: var(--w-strong);
-  font-size: var(--t--1);
-  text-decoration: none;
-  padding: 7px 10px;
-  border-radius: var(--r-tip);
+  font-size: var(--t-dense);
+  text-decoration: underline 1px;
+  text-underline-offset: 0.3em;
+  padding: 0 var(--sp-1);
   white-space: nowrap;
 }
 .collect-badge:hover {
-  color: var(--on-bronze);
-  filter: brightness(1.08);
+  color: var(--text);
 }
-.collect-badge .fig {
-  font-weight: 700;
+.mode-short,
+.nav-collect {
+  display: none;
+}
+.nav-collect {
+  color: var(--bronze-text);
+  font-weight: var(--w-strong);
 }
 
 .foot {
@@ -1296,6 +1299,31 @@
     font-size: var(--t-0);
     flex: 0 1 auto;
     min-width: 0;
+  }
+  .topbar-end {
+    flex: none;
+  }
+  .topbar-end .collect-badge,
+  .wallet-bal,
+  .mode-long {
+    display: none;
+  }
+  .nav-collect,
+  .mode-short {
+    display: inline;
+  }
+  .mode-line {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .mode-line > p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .mode-switch {
+    gap: var(--sp-3);
+    flex: none;
   }
   .brand .bellmark {
     width: 22px;

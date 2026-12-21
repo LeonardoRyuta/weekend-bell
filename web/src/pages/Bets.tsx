@@ -2,7 +2,7 @@ import { useApp } from '../state';
 import { useBets } from '../bets/BetsProvider';
 import { useCollect, type Collectable } from '../bets/useCollect';
 import { betSentence, type Bet, type BetState } from '../bets/aggregate';
-import { hasFriendlyName, copyFor } from '../copy';
+import { copyFor } from '../copy';
 import { nyStamp, usd } from '../lib/format';
 import { localTime } from '../lib/rolling';
 import { deploymentHref } from '../onboarding/site';
@@ -18,7 +18,6 @@ function BetTitle({ b }: { b: Bet }) {
   return (
     <span className="bet-title">
       <strong>{b.name}</strong>
-      {hasFriendlyName(b.symbol) && <span className="muted small"> {b.symbol}</span>}
       <span className="muted small">
         {' '}
         {copyFor(b.mode).noun} {b.marketId}
@@ -39,7 +38,7 @@ function BetRow({ b, href, act }: { b: Bet; href: string; act: boolean }) {
       </a>
       <p className="bet-text">{betSentence(b, whenFor(b))}</p>
       {can && (
-        <button className="btn btn-act btn-sm" disabled={inFlight} onClick={() => void collect(asCollectable(b))}>
+        <button className="btn btn-calm btn-sm" disabled={inFlight} onClick={() => void collect(asCollectable(b))}>
           {inFlight ? 'Collecting…' : `${b.state === 'refund' ? 'Refund' : 'Collect'} ${usd(b.collect)}`}
         </button>
       )}
@@ -81,7 +80,7 @@ export function BetsPage() {
         error ? (
           <div className="empty-state">
             <p>Could not read your bets. Check your connection.</p>
-            <button className="btn btn-quiet" onClick={reload}>
+            <button className="btn btn-calm" onClick={reload}>
               Try again
             </button>
           </div>
@@ -116,7 +115,7 @@ export function BetsPage() {
           {here.length === 0 && (
             <div className="empty-state">
               <p>No bets here yet. Pick a range on anything that is trading and it will show up on this page.</p>
-              <a className="btn btn-quiet" href="#/">
+              <a className="btn btn-calm" href="#/">
                 See what is trading
               </a>
             </div>

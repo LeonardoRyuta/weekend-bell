@@ -31,6 +31,13 @@ function CollectBadge() {
   );
 }
 
+/** On phones the header has no room for the badge, so My bets carries the amount instead. */
+function NavCollect() {
+  const { toCollect } = useBets();
+  if (!(toCollect > 0)) return null;
+  return <span className="nav-collect fig"> {usd(toCollect)}</span>;
+}
+
 /** The one quiet line that says which kind of market you're looking at, with the switch. */
 function ModeLine() {
   const { client, available, deployment } = useApp();
@@ -39,7 +46,17 @@ function ModeLine() {
   const canSwitch = client.mode === 'testnet' && available.includes('sandbox') && deployment !== 'demo';
   return (
     <div className="mode-line" data-mode={mode}>
-      <p>{deployment === 'demo' && mode === 'practice' ? 'Your own demo deployment, with made-up prices.' : line.line}</p>
+      {deployment === 'demo' && mode === 'practice' ? (
+        <p>
+          <span className="mode-long">Your own demo deployment, with made-up prices.</span>
+          <span className="mode-short">Your demo deployment.</span>
+        </p>
+      ) : (
+        <p>
+          <span className="mode-long">{line.line}</span>
+          <span className="mode-short">{line.short}</span>
+        </p>
+      )}
       {canSwitch && (
         <nav className="mode-switch" aria-label="Which markets">
           <a href={deploymentHref('sandbox')} aria-current={deployment === 'sandbox' ? 'page' : undefined}>
@@ -75,6 +92,7 @@ function Shell() {
           </a>
           <a href="#/bets" aria-current={page === 'bets' ? 'page' : undefined}>
             My bets
+            <NavCollect />
           </a>
           <a href="#/scoreboard" aria-current={page === 'scoreboard' ? 'page' : undefined}>
             Scoreboard

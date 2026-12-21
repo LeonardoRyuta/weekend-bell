@@ -16,7 +16,7 @@ describe('copy tables', () => {
     for (const c of Object.values(COPY)) {
       for (const s of sampleStrings(c)) for (const j of JARGON) expect(s, `${c.mode}: ${s}`).not.toMatch(j);
     }
-    for (const l of Object.values(MODE_LINE)) for (const j of JARGON) expect(l.line).not.toMatch(j);
+    for (const l of Object.values(MODE_LINE)) for (const j of JARGON) for (const s of [l.line, l.short]) expect(s).not.toMatch(j);
   });
 
   it('no template tells: middle-dot meta strings, arrows, spaced em dashes, all caps', () => {

@@ -182,19 +182,22 @@ export function displayName(symbol: string): string {
 export const hasFriendlyName = (symbol: string) => displayName(symbol) !== symbol;
 
 /** The full-width mode line under the header, and where its switch goes. */
-export const MODE_LINE: Record<SiteMode, { line: string; other: 'main' | 'sandbox' | null; otherLabel: string | null }> = {
+export const MODE_LINE: Record<SiteMode, { line: string; short: string; other: 'main' | 'sandbox' | null; otherLabel: string | null }> = {
   practice: {
     line: 'Practice rounds with made-up prices. A new round starts every 30 minutes.',
+    short: 'Made-up prices, test money.',
     other: 'main',
     otherLabel: 'Switch to real prices',
   },
   live: {
     line: 'Real prices. Weekend markets on Pyth’s stock prices, traded with test money.',
+    short: 'Pyth prices, test money.',
     other: 'sandbox',
     otherLabel: 'Switch to practice rounds',
   },
   mock: {
     line: 'Offline demo. Invented stocks, simulated in this browser.',
+    short: 'Offline demo, invented stocks.',
     other: null,
     otherLabel: null,
   },
