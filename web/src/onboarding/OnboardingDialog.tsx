@@ -6,6 +6,7 @@ import type { MarketSnapshot } from '../lib/types';
 import { progressLabel, STEP_ORDER, STEP_TEXT, type StepStatus } from './machine';
 import { FeesCovered } from '../wallet/FeesCovered';
 import { displayName } from '../copy';
+import { localTime } from '../lib/rolling';
 
 const STATE: Record<StepStatus, string> = { pending: 'Waiting', running: 'Working…', done: 'Done', skipped: 'Done', error: 'Failed' };
 
@@ -81,7 +82,7 @@ export function OnboardingDialog() {
           ) : round ? (
             <p className="onboard-note">
               {displayName(round.market.symbol)} is trading now. Trading stops at{' '}
-              {new Date(Number(round.market.close_ts) * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })} your time.
+              {localTime(Number(round.market.close_ts) * 1000)} your time.
             </p>
           ) : (
             <p className="onboard-note">Nothing is trading this minute. The markets page shows when the next round opens.</p>

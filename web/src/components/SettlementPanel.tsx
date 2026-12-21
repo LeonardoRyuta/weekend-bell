@@ -160,7 +160,7 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
   else
     headline = (
       <>
-        It {c.verbPast} at <span className="fig">{usd(open)}</span>. The {rangeWords(win)} range won.
+        The {rangeWords(win)} range won.
       </>
     );
 

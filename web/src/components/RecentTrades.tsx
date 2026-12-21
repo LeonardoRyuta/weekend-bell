@@ -40,24 +40,23 @@ export function RecentTrades({ snap }: { snap: MarketSnapshot }) {
       {trades === null ? (
         <p className="muted small">Reading trades…</p>
       ) : trades.length === 0 ? (
-        <p className="muted small">No trades found yet (the testnet RPC keeps about 7 days of events).</p>
+        <p className="muted small">No trades in the last 7 days. The test network keeps about a week of history.</p>
       ) : (
         <ul className="trade-list">
           {trades.map((t) => (
             <li key={`${t.txHash}:${t.kind}:${t.user}`}>
               <span className="trade-when muted small">{t.at ? localTime(t.at) : ''}</span>
               <Trader address={t.user} bots={bots} me={address} />
-              <span className={`trade-what small ${t.kind === 'buy' ? 'up' : 'down'}`}>
+              <span className="trade-what small">
                 {t.kind === 'buy' ? 'bought' : 'sold'} {rangesText(snap, t.shares)} for {usd(toUsdc(t.amount))}
               </span>
-              <a className="small" href={txUrl(t.txHash)} target="_blank" rel="noreferrer">
-                tx
+              <a className="small" href={txUrl(t.txHash)} target="_blank" rel="noreferrer" aria-label={`Receipt for this ${t.kind}`}>
+                receipt
               </a>
             </li>
           ))}
         </ul>
       )}
-      {bots.size > 0 && <p className="muted small">Addresses tagged &ldquo;bot&rdquo; are our own labelled test bots, listed in this deployment&rsquo;s file.</p>}
     </section>
   );
 }

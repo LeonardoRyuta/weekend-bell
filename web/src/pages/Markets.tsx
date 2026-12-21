@@ -105,7 +105,11 @@ export function MarketsPage() {
             </a>
           </p>
         </div>
-        {hero && <HeroCurve snap={hero} now={now} mode={mode} />}
+        {hero ? (
+          <HeroCurve snap={hero} now={now} mode={mode} />
+        ) : markets && trading.length === 0 ? (
+          <NothingTrading mode={mode} rolling={rolling} schedule={schedule} now={now} weekendOpens={w.fridayClose.getTime()} />
+        ) : null}
       </header>
 
       {error && !markets && (
@@ -128,9 +132,6 @@ export function MarketsPage() {
         </p>
       )}
 
-      {markets && trading.length === 0 && (
-        <NothingTrading mode={mode} rolling={rolling} schedule={schedule} now={now} weekendOpens={w.fridayClose.getTime()} />
-      )}
 
       {markets && rolling && trading.length > 0 && <RoundTimeline snap={trading[0]} schedule={schedule} now={now} />}
 
@@ -203,19 +204,19 @@ function NothingTrading({ mode, rolling, schedule, now, weekendOpens }: { mode: 
   return (
     <section className="next-round" aria-labelledby="next-h">
       <h2 id="next-h">
-        {rolling ? `Nothing’s trading right now. The next round opens at ${when}.` : `No real-price market is open. The next weekend opens ${when}.`}
+        {rolling ? `Nothing’s trading right now. The next round opens at ${when}` : `No real-price market is open. The next weekend opens ${when}`}, in{' '}
+        <span className="fig">{countdown(at - now)}</span>.
       </h2>
-      <p className="fig next-round-count" aria-hidden="true">
-        {countdown(at - now)}
-      </p>
       {!address && client.mode === 'testnet' && <p>Get your test account now, so you&rsquo;re ready when it opens.</p>}
       {mode === 'live' && available.includes('sandbox') && (
-        <p>
-          Practice rounds run all week on made-up prices, every 30 minutes.{' '}
-          <a className="btn btn-act btn-sm" href={deploymentHref('sandbox')}>
-            Try a practice round
-          </a>
-        </p>
+        <>
+          <p>Meanwhile, practice rounds run all week on made-up prices, and one is always open.</p>
+          <p>
+            <a className={`btn ${!address && client.mode === 'testnet' ? 'btn-calm' : 'btn-act'}`} href={deploymentHref('sandbox')}>
+              Try a practice round
+            </a>
+          </p>
+        </>
       )}
     </section>
   );

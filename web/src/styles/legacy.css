@@ -290,7 +290,7 @@ tr.is-mark th::before {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 0;
+  gap: 2px 6px;
   min-width: 0;
 }
 .bot-list li {

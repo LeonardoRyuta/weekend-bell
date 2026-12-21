@@ -39,10 +39,10 @@ export function orderFor(address: string): StepId[] {
 }
 
 export const STEP_TEXT: Record<StepId, { title: string; running: string }> = {
-  deploy: { title: 'Your Weekend Bell account', running: 'Creating your account on testnet. Network fees are covered.' },
-  fund: { title: 'Test XLM for network fees', running: 'Asking the testnet faucet for test XLM' },
-  trust: { title: 'Let the account hold test dollars', running: 'Adding test dollars to what your account can hold' },
-  drip: { title: '1,000 test dollars', running: 'Getting 1,000 test dollars from the faucet' },
+  deploy: { title: 'Your Weekend Bell account', running: 'Creating your account on testnet.' },
+  fund: { title: 'Test XLM for network fees', running: 'Getting test XLM for network fees.' },
+  trust: { title: 'Let the account hold test dollars', running: 'Letting your account hold test dollars.' },
+  drip: { title: '1,000 test dollars', running: 'Sending 1,000 test dollars to your account.' },
 };
 
 export interface OnboardDeps {

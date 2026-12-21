@@ -19,7 +19,7 @@ export function AccountChip() {
       : wallet?.kind === 'privy'
         ? 'You approve with your Google or email sign-in.'
         : wallet?.kind === 'burner'
-          ? 'Test wallet: its key lives only in this browser.'
+          ? 'A test wallet. Its key lives only in this browser.'
           : wallet
             ? `You approve in ${wallet.label}.`
             : '';

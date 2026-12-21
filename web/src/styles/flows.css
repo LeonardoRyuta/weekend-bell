@@ -36,21 +36,10 @@
   margin-top: var(--sp-5);
   max-width: 820px;
 }
-/* Settled: the price and the sentence on one line, then the one action, then the proof. */
+/* Settled: the price, the sentence under it, then the one action, then the proof. */
 .settled {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--sp-5);
-  align-items: baseline;
-}
-.settled > * {
-  grid-column: 1 / -1;
-}
-.settled > .bell-ring {
-  grid-column: 1;
-}
-.settled > h2 {
-  grid-column: 2;
+  justify-items: start;
 }
 .settle-price {
   font-stretch: var(--narrow);
@@ -62,7 +51,8 @@
 }
 .settle h2 {
   font-size: var(--t-2);
-  margin: 0;
+  margin: var(--sp-3) 0 0;
+  max-width: 28ch;
 }
 .settled > p,
 .settled > .btn {
@@ -83,15 +73,7 @@
     grid-template-columns: 1fr;
   }
 }
-@media (max-width: 760px) {
-  .settled {
-    grid-template-columns: 1fr;
-  }
-  .settled > h2 {
-    grid-column: 1;
-    margin-top: var(--sp-2);
-  }
-}
+
 .foot-links a {
   display: inline-flex;
   align-items: center;
