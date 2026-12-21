@@ -32,6 +32,12 @@ const SANDBOX_WEB_FILE = join(ROOT, "web", "public", "deployments.sandbox.json")
 const SECRETS_DIR = process.env.WB_SECRETS_DIR ?? join(homedir(), ".wbsecrets");
 const SANDBOX_SIGNER_FILE = join(SECRETS_DIR, "sandbox-signer.key");
 
+/**
+ * Rounds are live markets (replay = false): trading closes before the open, the open is in the future and
+ * ref → open is under 4 days, so they pass the contract's live-time rules and feed the SEP-40 `lastprice`
+ * (the weekend mark while trading, then the settled open) like a real weekend.
+ */
+const ROUND_IS_REPLAY = false;
 /** Market parameters of the rolling sandbox. */
 const B_TOKENS = 100;
 const FEE_BPS = 100;
@@ -214,7 +220,7 @@ export async function cmdSandboxCycle(argv: string[]) {
           funder: admin, admin, symbol: s.symbol, feedId: s.feedId,
           refPayloadHex: signed(signer, s.symbol, s.feedId, "reference", plan.refTsUs, refPrice).payload_hex,
           refTsUs: plan.refTsUs, openTsUs: plan.openTsUs, closeTs: plan.closeTs, b: toBase(B_TOKENS), feeBps: FEE_BPS,
-          edges, prior: priorBps(0, GAP_SD_BPS, edges), replay: true,
+          edges, prior: priorBps(0, GAP_SD_BPS, edges), replay: ROUND_IS_REPLAY,
         });
         console.log(`  created #${r.value} ${s.symbol} ref $${refPrice.toFixed(2)} tx ${r.hash}`);
         rep.created.push(`#${r.value} ${s.symbol} ${r.hash}`);
@@ -229,6 +235,13 @@ export async function cmdSandboxCycle(argv: string[]) {
         }
       } catch (e) { fail(`create ${s.symbol}`, e); }
     }
+  }
+
+  // SEP-40 marks the sandbox publishes (non-replay rounds feed lastprice)
+  for (const s of ROLLING_SYMBOLS) {
+    const lp = await wb.lastprice(s.symbol).catch(() => undefined);
+    const shown = lp ? `$${(Number(lp.price) / 1e7).toFixed(2)} @ ${new Date(Number(lp.timestamp) * 1000).toISOString()}` : "None";
+    console.log(`  lastprice(${s.symbol}) = ${shown}`);
   }
 
   // 5. keep the sandbox contracts alive (only when an entry has < 30 days left)

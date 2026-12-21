@@ -1,5 +1,5 @@
 // Typed wrappers around the weekend_bell contract (signatures per contracts/weekend-bell/INTERFACE.md).
-import { Keypair, rpc, scValToNative } from "@stellar/stellar-sdk";
+import { Keypair, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { DEFAULT_EDGES_BPS } from "./config.ts";
 import { invoke, sv, view, simulateRaw, TxResult } from "./soroban.ts";
 
@@ -124,6 +124,12 @@ export class WeekendBell {
   async quoteBuy(id: number, shares: bigint[]): Promise<bigint> { return big(await view(this.id, "quote_buy", sv.u32(id), sv.vecI128(shares))); }
   async quoteSell(id: number, shares: bigint[]): Promise<bigint> { return big(await view(this.id, "quote_sell", sv.u32(id), sv.vecI128(shares))); }
   async position(id: number, user: string): Promise<bigint[]> { return (await view<unknown[]>(this.id, "position", sv.u32(id), sv.addr(user))).map(big); }
+  /** SEP-40 lastprice(Asset::Other(symbol)): the live weekend mark (v3: or the last settled open), or undefined. */
+  async lastprice(symbol: string): Promise<{ price: bigint; timestamp: bigint } | undefined> {
+    const asset = xdr.ScVal.scvVec([sv.sym("Other"), sv.sym(symbol)]);
+    const r = await view<{ price: bigint; timestamp: bigint } | null | undefined>(this.id, "lastprice", asset);
+    return r ? { price: big(r.price), timestamp: big(r.timestamp) } : undefined;
+  }
   async impliedOpen(id: number): Promise<bigint> { return big(await view(this.id, "implied_open", sv.u32(id))); }
 }
 

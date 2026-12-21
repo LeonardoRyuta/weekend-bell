@@ -148,6 +148,6 @@ export async function cmdDemo(argv: string[]) {
 
   Next:
    - open the web app with ?deployment=demo; get test USDC from its faucet button, or run
-     npm run faucet -- <your G... address>     (uses .demo keys; add the USDC trustline in Freighter first)
+     npm run faucet -- <your G... address>     (uses .demo keys; add the USDC trustline first in Varial (formerly Freighter) or the web app's one-click setup)
    - re-run with --close 900 to trade in the browser before settlement (15 minutes of trading).`);
 }
