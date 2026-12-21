@@ -9,7 +9,7 @@
 // The rpId is the page's host (leonardoryuta.github.io on Pages, localhost in dev), so a passkey
 // made on one of them does not work on the other.
 
-import type { SmartAccountKit } from 'smart-account-kit';
+import type { SmartAccountConfig, SmartAccountKit } from 'smart-account-kit';
 import type { xdr } from '@stellar/stellar-sdk';
 import { ChannelsError, type ChannelsClient } from './channels';
 import type { AaConfig } from './config';
@@ -20,9 +20,16 @@ export interface PasskeyEnv {
   rpcUrl: string;
   networkPassphrase: string;
   channels: ChannelsClient;
+  /** Tests and scripts only: e.g. a software authenticator (`webAuthn`) and in-memory `storage`. */
+  kitOverrides?: Partial<SmartAccountConfig>;
 }
 
 let kitPromise: Promise<SmartAccountKit> | null = null;
+
+/** Tests only: drop the cached kit. */
+export function resetPasskeyKit(): void {
+  kitPromise = null;
+}
 
 export function passkeysSupported(): boolean {
   return typeof window !== 'undefined' && typeof window.PublicKeyCredential === 'function' && window.isSecureContext;
@@ -42,6 +49,7 @@ export function loadPasskeyKit(env: PasskeyEnv): Promise<SmartAccountKit> {
         rpName: 'Weekend Bell',
         // Placeholder so the kit builds a relayer client; its send methods are replaced below.
         relayerUrl: env.cfg.channelsUrl,
+        ...(env.kitOverrides ?? {}),
       });
       const relayer = kit.relayer as unknown as {
         send: (func: string, auth: string[]) => Promise<unknown>;
