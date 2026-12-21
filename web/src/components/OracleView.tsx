@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../state';
 import { contractUrl, refUsd, signedPct, toUsdc, usd } from '../lib/format';
+import { isRolling } from '../lib/rolling';
+import { markAge } from '../lib/markAge';
 import { costToMoveMark } from '../trade/mark';
 import type { MarketSnapshot, OracleView as View } from '../lib/types';
 
@@ -20,12 +22,15 @@ function guardId(d: unknown): string | null {
 
 const MOVE_BPS = 100;
 
+const GUARD_README_URL = 'https://github.com/LeonardoRyuta/weekend-bell/tree/main/contracts/weekend-guard';
+
 /**
  * The weekend mark as other contracts see it: SEP-40 lastprice(Other(symbol)), what it
  * means, what it costs to push it around, and who reads it (the weekend guard).
  */
 export function OracleView({ symbol, snap, live = true }: { symbol: string; snap?: MarketSnapshot; live?: boolean }) {
   const { client, version } = useApp();
+  const now = Date.now();
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [chainCost, setChainCost] = useState<{ up: bigint | null; down: bigint | null } | null>(null);
@@ -84,7 +89,9 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
             ) : !view ? (
               '…'
             ) : view.price === null ? (
-              <span className="muted">None: no live {symbol} market is open (replays are excluded)</span>
+              <span className="muted">
+                None: no live {symbol} market has traded or settled yet ({isRolling(client.deployments) ? 'practice rounds' : 'replays'} never feed it)
+              </span>
             ) : (
               <>
                 {usd(price!)}
@@ -101,8 +108,18 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
         </div>
         {view?.timestamp != null && (
           <div>
-            <dt>timestamp (last trade)</dt>
-            <dd>{view.timestamp > 0n ? new Date(Number(view.timestamp) * 1000).toISOString().replace('.000Z', 'Z') : 'no trades yet'}</dd>
+            <dt title="The time of the last trade (or of settlement), not the time you read it.">timestamp = last trade</dt>
+            <dd>
+              {view.timestamp > 0n ? (
+                <>
+                  {new Date(Number(view.timestamp) * 1000).toISOString().replace('.000Z', 'Z')}{' '}
+                  <span className="muted small">{markAge(Number(view.timestamp) * 1000, now).text}</span>
+                  {markAge(Number(view.timestamp) * 1000, now).stale && <em className="chip chip-stale">older than 24 h</em>}
+                </>
+              ) : (
+                'no trades yet'
+              )}
+            </dd>
           </div>
         )}
         {(chainCost || local) && (
@@ -136,17 +153,25 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
         </p>
       )}
       <p className="muted small">
-        It answers for the newest live {symbol} market while it is still open; replays of past weekends never feed it.
+        It answers for the newest live {symbol} market; replays of past weekends and practice rounds never feed it.
+        Its <strong>timestamp is the last trade time</strong>, not the time you read it: lenders such as Blend reject marks
+        older than about 24 hours, so a quiet weekend market goes stale. After a market settles, v3&rsquo;s{' '}
+        <code>lastprice</code> returns the actual verified open.
+      </p>
+      <p className="muted small">
+        The weekend guard shows a consumer: it reads this mark and refuses prices that are stale or too far from it.{' '}
+        <a href={GUARD_README_URL} target="_blank" rel="noreferrer">
+          Weekend-guard README on GitHub
+        </a>
         {guard && (
           <>
-            {' '}
-            The{' '}
+            {' · '}
             <a href={contractUrl(guard)} target="_blank" rel="noreferrer">
-              weekend-guard contract
-            </a>{' '}
-            shows a consumer: it reads this mark and refuses prices that are stale or too far from it.
+              guard contract on stellar.expert (testnet)
+            </a>
           </>
         )}
+        .
         {client.mode === 'testnet' && (
           <>
             {' '}
