@@ -1,7 +1,9 @@
 // Rolling sandbox schedule and walk, bot math, scoreboard metrics, settle freshness. Synthetic data only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CLOSE_BEFORE_OPEN_S, CYCLE_S, GAP_SD_BPS, GENESIS_S, MIN_TRADING_S, planAt, priceAt, slotOf, walkPrices } from "../src/rolling.ts";
+import {
+  CLOSE_BEFORE_OPEN_S, CUTOVER_SLOT, CYCLE_S, GAP_SD_BPS, GENESIS_S, MIN_TRADING_S, ROUND_S, RUN_DELAY_S, plansAt, priceAt, slotOf, walkPrices,
+} from "../src/rolling.ts";
 import { expectedPayout, normalBuckets, rng, sharesToward } from "../src/strategy.ts";
 import { brier } from "../src/commands/scoreboard.ts";
 import { bucketMid, botLabels, WEEKEND_BOTS } from "../src/commands/bots.ts";
@@ -25,42 +27,60 @@ test("weekend 2: opening on Thu 24 Dec after the early close picks the 12:59:59.
 
 const KEY = new Uint8Array(32).fill(7);
 
-test("rolling plan: on-time run trades 25 min and settles at the next half hour", () => {
-  const t = GENESIS_S + 10 * CYCLE_S; // a :00 run
-  const p = planAt(t);
-  assert.equal(Number(p.openTsUs / 1_000_000n), t + CYCLE_S);
-  assert.equal(Number(p.closeTs), t + CYCLE_S - CLOSE_BEFORE_OPEN_S);
-  assert.equal(p.openSlot, p.refSlot + 1);
+test("rolling plan: an on-time run starts a 60-minute round; the previous generation still trades", () => {
+  const t = GENESIS_S + 10 * CYCLE_S + RUN_DELAY_S; // the :00 run
+  const ps = plansAt(t); // also lists the round settling at :30 (normally already created by the :30 run before)
+  const p = ps[ps.length - 1];
+  assert.equal(Number(p.openTsUs / 1_000_000n), t - RUN_DELAY_S + ROUND_S);
+  assert.equal(Number(p.closeTs), t - RUN_DELAY_S + ROUND_S - CLOSE_BEFORE_OPEN_S);
+  assert.equal(p.openSlot, p.refSlot + 2);
   assert.equal(p.refTsUs % 200_000n, 0n);
 });
 
-test("rolling plan: late runs keep at least MIN_TRADING_S of trading and open on the grid", () => {
+test("rolling plan: at every moment some round is trading; after downtime the run also fills the next slot", () => {
+  // steady state: rounds created at each slot k (run at k+RUN_DELAY_S) trade [k+delay, k+ROUND_S-close)
+  for (let t = GENESIS_S + 4 * CYCLE_S; t < GENESIS_S + 6 * CYCLE_S; t += 13) {
+    const trading = [0, 1].some((back) => {
+      const k = Math.floor((t - GENESIS_S) / CYCLE_S) * CYCLE_S + GENESIS_S - back * CYCLE_S;
+      return t >= k + RUN_DELAY_S && t < k + ROUND_S - CLOSE_BEFORE_OPEN_S;
+    });
+    assert.ok(trading, `gap at ${t - GENESIS_S}`);
+  }
+  // a cold start at :00 also opens the round settling at :30 (if 15+ min of trading are left)
+  const cold = plansAt(GENESIS_S + 8 * CYCLE_S + 60);
+  assert.equal(cold.length, 2);
   for (let late = 0; late < CYCLE_S; late += 37) {
     const now = GENESIS_S + 5 * CYCLE_S + late;
-    const p = planAt(now);
-    const open = Number(p.openTsUs / 1_000_000n);
-    assert.equal((open - GENESIS_S) % CYCLE_S, 0);
-    assert.ok(Number(p.closeTs) - now >= MIN_TRADING_S, `late ${late}`);
-    assert.ok(Number(p.closeTs) - now < MIN_TRADING_S + CYCLE_S);
-    assert.ok(p.refTsUs < p.openTsUs);
-    assert.equal(slotOf(open), p.openSlot);
+    for (const p of plansAt(now)) {
+      const open = Number(p.openTsUs / 1_000_000n);
+      assert.equal((open - GENESIS_S) % CYCLE_S, 0);
+      assert.ok(Number(p.closeTs) - now >= MIN_TRADING_S, `late ${late}`);
+      assert.ok(open - now <= ROUND_S);
+      assert.equal(slotOf(open), p.openSlot);
+    }
   }
 });
 
-test("rolling walk is deterministic, key-dependent and stays in a sane range", () => {
-  const a = walkPrices(KEY, "SYNTH_A", 100, 2000);
-  assert.deepEqual(a, walkPrices(KEY, "SYNTH_A", 100, 2000));
+test("rolling walk is deterministic, key-dependent, calm per round with rare big moves", () => {
+  const N = 6000;
+  const a = walkPrices(KEY, "SYNTH_A", 100, N);
+  assert.deepEqual(a, walkPrices(KEY, "SYNTH_A", 100, N));
   assert.equal(priceAt(KEY, "SYNTH_A", 100, 1234), a[1234]);
   assert.notDeepEqual(a.slice(1, 20), walkPrices(new Uint8Array(32).fill(8), "SYNTH_A", 100, 19).slice(1));
   assert.notDeepEqual(a.slice(1, 20), walkPrices(KEY, "SYNTH_B", 100, 19).slice(1));
   assert.equal(a[0], 100);
-  assert.ok(Math.min(...a) > 40 && Math.max(...a) < 250, `${Math.min(...a)}..${Math.max(...a)}`);
-  // one-slot gaps spread over the buckets: sd near GAP_SD_BPS, all 11 buckets hit
-  const gaps = a.slice(1).map((x, i) => 1e4 * (x / a[i] - 1));
-  const sd = Math.sqrt(gaps.reduce((s, g) => s + g * g, 0) / gaps.length);
-  assert.ok(sd > GAP_SD_BPS * 0.7 && sd < GAP_SD_BPS * 1.4, `sd ${sd}`);
-  const hit = new Set(a.slice(1).map((x, i) => bucketOf(BigInt(Math.round(a[i] * 100)), BigInt(Math.round(x * 100)), DEFAULT_EDGES_BPS)));
-  assert.equal(hit.size, 11);
+  assert.ok(Math.min(...a) > 60 && Math.max(...a) < 170, `${Math.min(...a)}..${Math.max(...a)}`);
+  // one-round (two-slot) moves after the cutover: sd near GAP_SD_BPS, mostly inside +-1.5%, a few beyond 2.5%
+  const g: number[] = [];
+  for (let k = CUTOVER_SLOT + 2; k <= N; k++) g.push(1e4 * (a[k] / a[k - 2] - 1));
+  const sd = Math.sqrt(g.reduce((s, x) => s + x * x, 0) / g.length);
+  assert.ok(sd > GAP_SD_BPS * 0.8 && sd < GAP_SD_BPS * 1.25, `sd ${sd} vs ${GAP_SD_BPS}`);
+  const inside = g.filter((x) => Math.abs(x) <= 150).length / g.length;
+  const big = g.filter((x) => Math.abs(x) >= 250).length / g.length;
+  assert.ok(inside > 0.8, `inside ${inside}`);
+  assert.ok(big > 0.01 && big < 0.1, `big ${big}`);
+  const hit = new Set(g.map((x) => bucketOf(10000n, BigInt(Math.round(10000 + x)), V3_EDGES_BPS)));
+  assert.ok(hit.size >= 10, `buckets hit ${hit.size}`);
 });
 
 test("v3 edges: 12 buckets with an edge at 0; prior sums to 10000", () => {

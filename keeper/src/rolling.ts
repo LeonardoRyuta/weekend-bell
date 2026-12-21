@@ -1,22 +1,26 @@
 // Rolling sandbox (SYNTHETIC ORACLE: not Pyth data): schedule and price walk. Pure functions, unit-tested.
 //
-// Every CYCLE_S seconds (cron */30) the keeper settles markets whose open time has passed and creates new ones.
-// A market created at time T opens (and settles) at slot S, the first cycle boundary at least
-// MIN_TRADING_S + CLOSE_BEFORE_OPEN_S after T; trading closes CLOSE_BEFORE_OPEN_S before S.
-// So a market created by the :00 run trades ~25 min, closes at :25 and is settled by the :30 run.
+// Schedule. Slots are every :00 and :30 UTC. Each round lasts ROUND_S (60 min): it is created at a slot,
+// trading closes CLOSE_BEFORE_OPEN_S (5 min) before the slot ROUND_S later, and it opens and settles at
+// that slot. A new generation starts at every slot, so two generations always overlap and at least one
+// round per symbol is open for trading at any moment. The keeper (sandbox-runner.yml) runs a cycle
+// RUN_DELAY_S after every slot: settle the rounds that open at that slot, withdraw, create the next.
 //
-// Prices follow a seeded, mean-reverting random walk on the cycle grid. The seed is derived from the sandbox
-// signer key (a repo secret, never committed), so outcomes are unpredictable to traders but reproducible by
-// the operator: price(symbol, slot) depends only on the key, the symbol and the slot.
+// Prices follow a seeded, mean-reverting random walk on the 30-minute grid. The seed is derived from the
+// sandbox signer key (a repo secret, never committed), so outcomes are unpredictable to traders but
+// reproducible by the operator: price(symbol, slot) depends only on the key, the symbol and the slot.
+// Walk v1 (until CUTOVER_SLOT) was too volatile for hour-long rounds; v2 continues from v1's level there.
 import { createHmac } from "node:crypto";
 
 export const CYCLE_S = 1800;
+export const ROUND_S = 3600;
 export const CLOSE_BEFORE_OPEN_S = 300;
+/** A round is only created if at least this much trading time is left. */
 export const MIN_TRADING_S = 900;
+/** The runner's cycle starts this long after each slot (settles within ~1 min of the open). */
+export const RUN_DELAY_S = 20;
 /** Walk slot 0 (Mon 21 Dec 2026 00:00 UTC). */
 export const GENESIS_S = Date.UTC(2026, 11, 21) / 1000;
-/** GitHub cron (off the :00/:30 peak, when scheduled runs are most delayed). */
-export const CRON = "2,32 * * * *";
 
 export const ROLLING_SYMBOLS = [
   { symbol: "SYNTH_A", feedId: 990101, start: 100 },
@@ -24,20 +28,26 @@ export const ROLLING_SYMBOLS = [
   { symbol: "SYNTH_C", feedId: 990103, start: 50 },
 ] as const;
 
-/** Per-slot log-return sd, jump probability and size, and the pull back to the start price. */
-export const STEP_SD = 0.018;
-export const JUMP_P = 0.12;
-export const JUMP_MULT = 2.5;
-export const PHI = 0.97;
-/** sd (bps) of a one-slot gap, for the prior: sqrt((1-p)·sd² + p·(m·sd)²). */
-export const GAP_SD_BPS = Math.round(1e4 * STEP_SD * Math.sqrt(1 - JUMP_P + JUMP_P * JUMP_MULT ** 2));
+/** v1 walk parameters (slots up to CUTOVER_SLOT). */
+const V1 = { stepSd: 0.018, jumpP: 0.12, jumpMult: 2.5, phi: 0.97 };
+/** First slot of walk v2: Tue 22 Dec 2026 02:00 UTC (slots up to it keep their v1 prices). */
+export const CUTOVER_SLOT = 52;
+/** v2: per-slot sd 0.57% (≈0.8% per hour-long round), rare jumps of 2–4% either way, gentle pull to start. */
+export const STEP_SD = 0.0057;
+export const JUMP_P = 0.04;
+export const JUMP_MIN = 0.02;
+export const JUMP_MAX = 0.04;
+export const PHI = 0.985;
+/** sd (bps) of one round's gap, for the prior: sqrt(steps · (sd² + p·E[J²])), J ~ U(min, max). */
+export const GAP_SD_BPS = Math.round(1e4 * Math.sqrt((ROUND_S / CYCLE_S) *
+  (STEP_SD ** 2 + JUMP_P * (JUMP_MIN ** 2 + JUMP_MIN * JUMP_MAX + JUMP_MAX ** 2) / 3)));
 
 export interface SlotPlan {
   /** reference timestamp (µs, on the 200 ms grid): creation time */
   refTsUs: bigint;
   /** trading closes (unix s) */
   closeTs: bigint;
-  /** open = settlement timestamp (µs): slot boundary */
+  /** open = settlement timestamp (µs): a slot boundary */
   openTsUs: bigint;
   /** walk slots of the reference and the open */
   refSlot: number;
@@ -46,23 +56,30 @@ export interface SlotPlan {
 
 export const slotOf = (s: number) => Math.floor((s - GENESIS_S) / CYCLE_S);
 
-/** The market a run at `nowS` should create. */
-export function planAt(nowS: number): SlotPlan {
-  const openS = Math.ceil((nowS + MIN_TRADING_S + CLOSE_BEFORE_OPEN_S) / CYCLE_S) * CYCLE_S;
-  return {
-    refTsUs: BigInt(Math.floor(nowS)) * 1_000_000n,
-    closeTs: BigInt(openS - CLOSE_BEFORE_OPEN_S),
-    openTsUs: BigInt(openS) * 1_000_000n,
-    refSlot: slotOf(nowS),
-    openSlot: slotOf(openS),
-  };
+/**
+ * Rounds a run at `nowS` should make sure exist: one opening ROUND_S after the current slot (the new
+ * generation) and, after downtime, one opening at the next slot if it still has MIN_TRADING_S of trading.
+ */
+export function plansAt(nowS: number): SlotPlan[] {
+  const slotStart = Math.floor(nowS / CYCLE_S) * CYCLE_S;
+  const out: SlotPlan[] = [];
+  for (let openS = slotStart + CYCLE_S; openS <= slotStart + ROUND_S; openS += CYCLE_S) {
+    if (openS - CLOSE_BEFORE_OPEN_S - nowS < MIN_TRADING_S) continue;
+    out.push({
+      refTsUs: BigInt(Math.floor(nowS)) * 1_000_000n,
+      closeTs: BigInt(openS - CLOSE_BEFORE_OPEN_S),
+      openTsUs: BigInt(openS) * 1_000_000n,
+      refSlot: slotOf(nowS),
+      openSlot: slotOf(openS),
+    });
+  }
+  return out;
 }
 
 /** Deterministic uniforms in (0,1) for (symbol, slot). */
-function uniforms(key: Uint8Array, symbol: string, slot: number): [number, number, number] {
+function uniforms(key: Uint8Array, symbol: string, slot: number): number[] {
   const h = createHmac("sha256", key).update(`wb-rolling-v1|${symbol}|${slot}`).digest();
-  const u = (o: number) => (h.readUInt32BE(o) + 0.5) / 2 ** 32;
-  return [u(0), u(4), u(8)];
+  return [0, 4, 8, 12, 16].map((o) => (h.readUInt32BE(o) + 0.5) / 2 ** 32);
 }
 
 /** Walk prices for slots 0..toSlot (dollars, rounded to cents). */
@@ -71,9 +88,14 @@ export function walkPrices(key: Uint8Array, symbol: string, start: number, toSlo
   let x = 0;
   for (let k = 0; k <= toSlot; k++) {
     if (k > 0) {
-      const [u1, u2, u3] = uniforms(key, symbol, k);
+      const [u1, u2, u3, u4, u5] = uniforms(key, symbol, k);
       const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-      x = PHI * x + STEP_SD * (u3 < JUMP_P ? JUMP_MULT : 1) * z;
+      if (k <= CUTOVER_SLOT) {
+        x = V1.phi * x + V1.stepSd * (u3 < V1.jumpP ? V1.jumpMult : 1) * z;
+      } else {
+        const jump = u3 < JUMP_P ? (u5 < 0.5 ? -1 : 1) * (JUMP_MIN + (JUMP_MAX - JUMP_MIN) * u4) : 0;
+        x = PHI * x + STEP_SD * z + jump;
+      }
     }
     out.push(Math.round(start * Math.exp(x) * 100) / 100);
   }

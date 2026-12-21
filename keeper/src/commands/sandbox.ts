@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { Keypair, Operation } from "@stellar/stellar-sdk";
 import {
-  CONTRACT_DIR, DEFAULT_EDGES_BPS, Deployments, ROOT, TOKEN_CODE, V3_EDGES_BPS, address, identityExists, generateIdentity,
+  CONTRACT_DIR, DEFAULT_EDGES_BPS, Deployments, RollingSchedule, ROOT, TOKEN_CODE, V3_EDGES_BPS, address, identityExists, generateIdentity,
   keypair, readDeployments, registerKeypair, setDeploymentsFiles, writeDeployments,
 } from "../config.ts";
 import { PythRecord } from "../pyth.ts";
@@ -19,7 +19,9 @@ import {
   accountExists, classicBalance, classicTx, ensureTrustline, errMsg, friendbot, invoke, latestLedgerCloseTime, sv, txLog, xlmBalance,
 } from "../soroban.ts";
 import { SYNTHETIC_BANNER, TestSigner, syntheticMessage } from "../synthetic.ts";
-import { CLOSE_BEFORE_OPEN_S, CRON, CYCLE_S, GAP_SD_BPS, MIN_TRADING_S, ROLLING_SYMBOLS, derivedSeed, planAt, priceAt, slotOf } from "../rolling.ts";
+import {
+  CLOSE_BEFORE_OPEN_S, CYCLE_S, GAP_SD_BPS, MIN_TRADING_S, ROLLING_SYMBOLS, ROUND_S, RUN_DELAY_S, derivedSeed, plansAt, priceAt, slotOf,
+} from "../rolling.ts";
 import { Market, WeekendBell, bucketLabels } from "../wb.ts";
 import { checkedWasm, deployWasm, tokenAsset, toBase, usdc } from "../util.ts";
 import { BotSpec, beliefTrade } from "./bots.ts";
@@ -27,6 +29,15 @@ import { extendContracts } from "./ttl.ts";
 import { rng } from "../strategy.ts";
 
 export const SBX_ADMIN = "wb-sbx-admin";
+
+/** Written to deployments.sandbox.json for the web app (times in seconds, slots at :00 and :30 UTC). */
+export const ROLLING_SCHEDULE: RollingSchedule = {
+  cron: "0,30 * * * *",
+  driver: "GitHub Actions: .github/workflows/sandbox-runner.yml (self-relaying, no PC)",
+  cycleSecs: CYCLE_S, roundSecs: ROUND_S, closeBeforeOpenSecs: CLOSE_BEFORE_OPEN_S,
+  minTradingSecs: MIN_TRADING_S, runDelaySecs: RUN_DELAY_S,
+  note: "A new round per symbol starts every 30 minutes (at :00 and :30 UTC) and lasts 60 minutes: trading closes 5 minutes before its open, and it opens and settles at the slot 60 minutes after it started (the keeper settles within about a minute of the slot). Two rounds per symbol overlap, so one is always open for trading.",
+};
 const SANDBOX_FILE = join(ROOT, "deployments", "sandbox.json");
 const SANDBOX_WEB_FILE = join(ROOT, "web", "public", "deployments.sandbox.json");
 const SECRETS_DIR = process.env.WB_SECRETS_DIR ?? join(homedir(), ".wbsecrets");
@@ -116,10 +127,7 @@ export async function cmdSandboxDeploy(argv: string[]) {
     oracle: "synthetic",
     oracleNote: `${SYNTHETIC_BANNER}. Rolling practice sandbox: a new market every 30 minutes on made-up prices, signed by a sandbox test key and checked by a mock verifier.`,
     rolling: true,
-    schedule: {
-      cron: CRON, cycleSecs: CYCLE_S, closeBeforeOpenSecs: CLOSE_BEFORE_OPEN_S, minTradingSecs: MIN_TRADING_S,
-      note: "Every 30 min (GitHub Actions, may start a few minutes late): settle markets whose open has passed, then open new ones that close 5 min before the next half hour and settle at it.",
-    },
+    schedule: ROLLING_SCHEDULE,
     edgesBps,
     symbols: ROLLING_SYMBOLS.map((s) => ({ symbol: s.symbol, feedId: s.feedId })),
     bots: SANDBOX_BOTS.map((b) => ({
@@ -202,38 +210,38 @@ export async function cmdSandboxCycle(argv: string[]) {
     }
   }
 
-  // 4. open the next markets (idempotent: one per symbol per open slot, never two trading at once)
+  // 4. open the next rounds (idempotent: one per symbol per open slot; generations overlap by design)
   if (!values["no-create"]) {
     const nowS = Math.max(now, Math.floor(Date.now() / 1000));
-    const plan = planAt(nowS);
     const float = Number((await classicBalance(admin.publicKey(), tokenAsset(d)).catch(() => undefined)) ?? 0);
-    console.log(`next markets: close ${new Date(Number(plan.closeTs) * 1000).toISOString()}, open/settle ${new Date(Number(plan.openTsUs / 1000n)).toISOString()}; funder float ${float.toFixed(0)} ${TOKEN_CODE}`);
-    if (float < 2 * LOW_USDC) console.log(`  funder float below ${2 * LOW_USDC}: not creating markets this run`);
-    else for (const s of ROLLING_SYMBOLS) {
-      const mine = recent.filter((m) => m.symbol === s.symbol);
-      if (mine.some((m) => m.open_ts_us === plan.openTsUs)) { console.log(`  ${s.symbol}: market for this slot exists`); continue; }
-      if (mine.some((m) => m.status === "Open" && Number(m.close_ts) > nowS)) { console.log(`  ${s.symbol}: a market is still trading`); continue; }
-      const refPrice = priceAt(signer.secret, s.symbol, s.start, plan.refSlot);
-      if (values["dry-run"]) { console.log(`  would create ${s.symbol} ref $${refPrice.toFixed(2)}`); continue; }
-      try {
-        const r = await wb.createMarket({
-          funder: admin, admin, symbol: s.symbol, feedId: s.feedId,
-          refPayloadHex: signed(signer, s.symbol, s.feedId, "reference", plan.refTsUs, refPrice).payload_hex,
-          refTsUs: plan.refTsUs, openTsUs: plan.openTsUs, closeTs: plan.closeTs, b: toBase(B_TOKENS), feeBps: FEE_BPS,
-          edges, prior: priorBps(0, GAP_SD_BPS, edges), replay: ROUND_IS_REPLAY,
-        });
-        console.log(`  created #${r.value} ${s.symbol} ref $${refPrice.toFixed(2)} tx ${r.hash}`);
-        rep.created.push(`#${r.value} ${s.symbol} ${r.hash}`);
-        if (!values["no-bots"]) {
-          const m = await wb.getMarket(Number(r.value));
-          const rand = rng(Number(plan.openTsUs / 1_000_000n) + s.feedId);
-          for (const b of SANDBOX_BOTS) {
-            if (rand() < 0.35) continue; // not every bot trades every market
-            try { const h = await beliefTrade(wb, m, b, rand); if (h) rep.trades.push(`#${m.id} ${b.wallet} ${h}`); }
-            catch (e) { fail(`bot ${b.wallet} #${m.id}`, e); }
+    console.log(`funder float ${float.toFixed(0)} ${TOKEN_CODE}`);
+    if (float < 2 * LOW_USDC) console.log(`  funder float below ${2 * LOW_USDC}: not creating rounds this run`);
+    else for (const plan of plansAt(nowS)) {
+      console.log(`round: trading until ${new Date(Number(plan.closeTs) * 1000).toISOString()}, opens and settles ${new Date(Number(plan.openTsUs / 1000n)).toISOString()}`);
+      for (const s of ROLLING_SYMBOLS) {
+        if (recent.some((m) => m.symbol === s.symbol && m.open_ts_us === plan.openTsUs)) { console.log(`  ${s.symbol}: exists`); continue; }
+        const refPrice = priceAt(signer.secret, s.symbol, s.start, plan.refSlot);
+        if (values["dry-run"]) { console.log(`  would create ${s.symbol} ref $${refPrice.toFixed(2)}`); continue; }
+        try {
+          const r = await wb.createMarket({
+            funder: admin, admin, symbol: s.symbol, feedId: s.feedId,
+            refPayloadHex: signed(signer, s.symbol, s.feedId, "reference", plan.refTsUs, refPrice).payload_hex,
+            refTsUs: plan.refTsUs, openTsUs: plan.openTsUs, closeTs: plan.closeTs, b: toBase(B_TOKENS), feeBps: FEE_BPS,
+            edges, prior: priorBps(0, GAP_SD_BPS, edges), replay: ROUND_IS_REPLAY,
+          });
+          console.log(`  created #${r.value} ${s.symbol} ref $${refPrice.toFixed(2)} tx ${r.hash}`);
+          rep.created.push(`#${r.value} ${s.symbol} ${r.hash}`);
+          if (!values["no-bots"]) {
+            const m = await wb.getMarket(Number(r.value));
+            const rand = rng(Number(plan.openTsUs / 1_000_000n) + s.feedId);
+            for (const b of SANDBOX_BOTS) {
+              if (rand() < 0.35) continue; // not every bot trades every round
+              try { const h = await beliefTrade(wb, m, b, rand); if (h) rep.trades.push(`#${m.id} ${b.wallet} ${h}`); }
+              catch (e) { fail(`bot ${b.wallet} #${m.id}`, e); }
+            }
           }
-        }
-      } catch (e) { fail(`create ${s.symbol}`, e); }
+        } catch (e) { fail(`create ${s.symbol}`, e); }
+      }
     }
   }
 

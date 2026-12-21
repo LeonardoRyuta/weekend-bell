@@ -21,11 +21,14 @@
   "oracleNote": "SYNTHETIC ORACLE: not Pyth data. Rolling practice sandbox: a new market every 30 minutes on made-up prices, signed by a sandbox test key and checked by a mock verifier.",
   "rolling": true,
   "schedule": {
-    "cron": "2,32 * * * *",
+    "cron": "0,30 * * * *",
+    "driver": "GitHub Actions: .github/workflows/sandbox-runner.yml (self-relaying, no PC)",
     "cycleSecs": 1800,
+    "roundSecs": 3600,
     "closeBeforeOpenSecs": 300,
     "minTradingSecs": 900,
-    "note": "Every 30 min (GitHub Actions, may start a few minutes late): settle markets whose open has passed, then open new ones that close 5 min before the next half hour and settle at it."
+    "runDelaySecs": 20,
+    "note": "A new round per symbol starts every 30 minutes (at :00 and :30 UTC) and lasts 60 minutes: trading closes 5 minutes before its open, and it opens and settles at the slot 60 minutes after it started (the keeper settles within about a minute of the slot). Two rounds per symbol overlap, so one is always open for trading."
   },
   "edgesBps": [
     -600,

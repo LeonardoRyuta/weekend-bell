@@ -2,8 +2,8 @@
 #
 # GitHub cron is too late and irregular for 30-minute rounds (scheduled runs arrive minutes to hours late),
 # so this is a self-relaying long-running job instead:
-#   - one run loops for ~5h40m: a sandbox cycle at every :02 and :32 UTC (settle due rounds, withdraw,
-#     open the next ones; same command and secrets as sandbox-keeper.yml), and a pages.yml dispatch every
+#   - one run loops for ~5h40m: a sandbox cycle 20 s after every :00 and :30 UTC slot (settle the rounds
+#     opening at that slot, withdraw, open the next ones; same command and secrets as sandbox-keeper.yml), and a pages.yml dispatch every
 #     hour so the hosted site's scoreboard stays fresh;
 #   - before the 6 h job limit it dispatches itself again (GITHUB_TOKEN may start workflow_dispatch runs;
 #     needs actions: write) and exits;
@@ -50,7 +50,7 @@ jobs:
           cache: npm
       - run: npm ci
         if: steps.guard.outputs.skip == 'false'
-      - name: loop (cycle at :02 and :32 UTC, pages hourly, relay before the 6 h limit)
+      - name: loop (cycle at :00:20 and :30:20 UTC, pages hourly, relay before the 6 h limit)
         if: steps.guard.outputs.skip == 'false'
         env:
           WB_SECRET_SBX_ADMIN: ${{ secrets.WB_SECRET_SBX_ADMIN }}
@@ -58,8 +58,8 @@ jobs:
         run: |
           start=$(date +%s)
           deadline=$((start + 5*3600 + 40*60))
-          # next :02 or :32 UTC strictly after now
-          next_slot() { local now s; now=$(date +%s); s=$(( now / 1800 * 1800 + 120 )); [ "$s" -le "$now" ] && s=$((s + 1800)); echo "$s"; }
+          # next slot + 20 s (:00:20 or :30:20 UTC) strictly after now; rounds settle within a minute of their open
+          next_slot() { local now s; now=$(date +%s); s=$(( now / 1800 * 1800 + 20 )); [ "$s" -le "$now" ] && s=$((s + 1800)); echo "$s"; }
           cycle() {
             echo "::group::sandbox cycle $(date -u +%FT%TZ)"
             timeout 1200 npm run --silent sandbox:cycle -w keeper || echo "::warning::sandbox cycle failed (exit $?); continuing"
@@ -74,7 +74,7 @@ jobs:
             wait_s=$((s - $(date +%s)))
             if [ "$wait_s" -gt 0 ]; then sleep "$wait_s"; fi
             cycle
-            if [ "$(date -u +%M)" -lt 30 ]; then pages; fi   # once an hour, after the :02 cycle
+            if [ "$(date -u +%M)" -lt 30 ]; then pages; fi   # once an hour, after the :00 cycle
           done
           echo "relaying: dispatching the next sandbox runner"
           for i in 1 2 3 4 5; do

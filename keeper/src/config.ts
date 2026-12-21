@@ -101,12 +101,20 @@ export interface Deployments {
 
 /** How the rolling sandbox cycles (written to deployments/sandbox.json for the web app). */
 export interface RollingSchedule {
+  /** keeper run minutes (cron syntax, UTC; informational: the runner loop, not GitHub cron, fires them) */
   cron: string;
+  /** what runs the cycles */
+  driver: string;
+  /** a new round starts every cycleSecs, at slot boundaries (:00 and :30 UTC) */
   cycleSecs: number;
-  /** trading closes this many seconds before the slot at which the market opens and settles */
+  /** a round's life: it opens and settles roundSecs after the slot it started at */
+  roundSecs: number;
+  /** trading closes this many seconds before the round's open */
   closeBeforeOpenSecs: number;
-  /** a new market is created only if at least this much trading time is left before its close */
+  /** a round is only created if at least this much trading time is left */
   minTradingSecs: number;
+  /** the keeper's cycle starts this long after each slot */
+  runDelaySecs: number;
   note: string;
 }
 
