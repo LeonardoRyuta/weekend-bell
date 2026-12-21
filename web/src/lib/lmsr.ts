@@ -118,10 +118,11 @@ export function scaleToBudget(
 }
 
 /** Equal shares across a group of buckets: pays 1 USDC per share if any of them wins. */
-export function bundleDirection(group: number[]): number[] {
-  return Array.from({ length: N_BUCKETS }, (_, i) => (group.includes(i) ? 1 : 0));
+export function bundleDirection(group: number[], n = N_BUCKETS): number[] {
+  return Array.from({ length: n }, (_, i) => (group.includes(i) ? 1 : 0));
 }
 
+/** 11-bucket default layout only; use trade/presets.ts for any edge layout. */
 export const UP_GROUP = [6, 7, 8, 9, 10];
 export const DOWN_GROUP = [0, 1, 2, 3, 4];
 export const FLAT_GROUP = [5];
