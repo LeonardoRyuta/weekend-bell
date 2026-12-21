@@ -1411,6 +1411,7 @@ tr.range-row > th {
 td.range-odds {
   display: table-cell;
   width: 38%;
+  min-width: 120px;
   white-space: nowrap;
 }
 td.range-odds .odds-bar {
