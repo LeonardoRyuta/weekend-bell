@@ -92,7 +92,7 @@ cd contracts && cargo test --lib   # all contract crates
 # Windows without MSVC: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test --lib
 ```
 
-Test counts (CI on Ubuntu): contracts 101 (`weekend_bell` 58, `weekend_guard` 31, lender 4, faucet 5, mock verifier 3), keeper 19 (1 skipped without the private Pyth archive), web 63. The demo prints a stellar.expert link for every transaction and needs no wallet, no Stellar CLI and no Pyth key. Operator commands (live weekends, rolling sandbox, scoreboard): [keeper/README.md](keeper/README.md).
+Test counts (CI on Ubuntu): contracts 101 (`weekend_bell` 58, `weekend_guard` 31, lender 4, faucet 5, mock verifier 3), keeper 19 (1 skipped without the private Pyth archive), web 78. The demo prints a stellar.expert link for every transaction and needs no wallet, no Stellar CLI and no Pyth key. Operator commands (live weekends, rolling sandbox, scoreboard): [keeper/README.md](keeper/README.md).
 
 ## What's real vs mocked
 

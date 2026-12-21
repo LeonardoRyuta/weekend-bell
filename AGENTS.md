@@ -19,7 +19,7 @@ Machine-oriented instructions. Human overview: [README.md](README.md). Everythin
 | Install | `npm ci` | exit 0 |
 | Keeper tests | `npm test` | `# tests 19`, `# pass 18`, `# skipped 1` (archived-Pyth test skipped on a fresh clone), `# fail 0` |
 | Keeper lint/types | `npm run lint -w keeper && npm run typecheck -w keeper` | exit 0, no output from eslint/tsc |
-| Web tests | `cd web && npm ci && npm test` | `Test Files 11 passed`, `Tests 63 passed` (count as of commit 7216208) |
+| Web tests | `cd web && npm ci && npm test` | `Test Files 14 passed`, `Tests 78 passed` (count as of 21 Dec; grows as tests are added) |
 | Web build | `cd web && npm run build` | `dist/` written, exit 0 |
 | Web dev | `cd web && npm run dev` | `http://localhost:5173/`; add `?deployment=sandbox` for practice markets, `?mock=1` for offline mock |
 | Contract tests | `cd contracts && cargo test --lib` | `weekend_bell` 58, `wb_weekend_guard` 31, lender 4, faucet 5, mock verifier 3 passed (cold build ~5 min) |
