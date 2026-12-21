@@ -9,19 +9,53 @@ import { MarketsPage } from './pages/Markets';
 import { MarketDetailPage } from './pages/MarketDetail';
 import { AboutPage } from './pages/About';
 import { ScoreboardPage } from './pages/Scoreboard';
-import { contractUrl } from './lib/format';
+import { BetsPage } from './pages/Bets';
+import { contractUrl, usd } from './lib/format';
 import { BellMark } from './components/BellMark';
-import { oracleKind } from './lib/oracle';
+import { TxStatusProvider } from './status/TxStatus';
+import { BetsProvider, useBets } from './bets/BetsProvider';
+import { MODE_LINE, siteMode } from './copy';
+import { ThemeSlot } from './components/ThemeSlot';
 
 const PrivyBridge = lazy(() => import('./wallet/PrivyBridge'));
 
-export function App() {
+/** "Collect $18.11" in the header whenever winnings or refunds are waiting on this deployment. */
+function CollectBadge() {
+  const { toCollect } = useBets();
+  if (!(toCollect > 0)) return null;
+  return (
+    <a className="collect-badge fig" href="#/bets">
+      Collect {usd(toCollect)}
+    </a>
+  );
+}
+
+/** The one quiet line that says which kind of market you're looking at, with the switch. */
+function ModeLine() {
+  const { client, available, deployment } = useApp();
+  const mode = siteMode(client);
+  const line = MODE_LINE[mode];
+  const canSwitch = client.mode === 'testnet' && available.includes('sandbox') && deployment !== 'demo';
+  return (
+    <div className="mode-line" data-mode={mode}>
+      <p>{deployment === 'demo' && mode === 'practice' ? 'Your own demo deployment, with made-up prices.' : line.line}</p>
+      {canSwitch && (
+        <nav className="mode-switch" aria-label="Which markets">
+          <a href={deploymentHref('sandbox')} aria-current={deployment === 'sandbox' ? 'page' : undefined}>
+            Practice rounds
+          </a>
+          <a href={deploymentHref('main')} aria-current={deployment === 'main' ? 'page' : undefined}>
+            Real prices
+          </a>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+function Shell() {
   const route = useRoute();
   const { client, mockReason, deployment, available, privyMounted } = useApp();
-  // "main" is always present on testnet; the switch appears when there is a sandbox to switch to.
-  const hasPractice = available.includes('sandbox');
-  const hasLive = deployment !== 'main';
-  const synthetic = oracleKind(client) === 'synthetic';
   const page = route[0] ?? '';
 
   return (
@@ -29,35 +63,17 @@ export function App() {
       <a className="skip" href="#main">
         Skip to content
       </a>
-      {client.mode === 'mock' && (
-        <div className="mock-banner" role="status">
-          <strong>Mock mode with synthetic data.</strong> {mockReason} The instruments (DEMO-A, DEMO-B, DEMO-C), prices, trades
-          and balances are invented and simulated in your browser. Nothing is sent to Stellar.
-        </div>
-      )}
-      {synthetic && client.mode === 'testnet' && (
-        <div className="practice-line" role="status">
-          {deployment === 'sandbox' ? (
-            <>
-              <strong>Practice markets.</strong> Fake prices from a test signer, not Pyth data. A new round opens and settles every
-              30 minutes, so you can watch a full cycle.{' '}
-              {hasLive && <a href={deploymentHref('main')}>See the live markets settled by Pyth</a>}
-            </>
-          ) : (
-            <>
-              <strong>Your demo deployment.</strong> Fake prices from a test signer, not Pyth data.
-            </>
-          )}
-        </div>
-      )}
       <header className="topbar">
-        <a className="brand" href="#/">
+        <a className="brand" href="#/" aria-label="Weekend Bell, all markets">
           <BellMark />
           <span>Weekend Bell</span>
         </a>
         <nav className="nav" aria-label="Main">
           <a href="#/" aria-current={page === '' || page === 'market' ? 'page' : undefined}>
             Markets
+          </a>
+          <a href="#/bets" aria-current={page === 'bets' ? 'page' : undefined}>
+            My bets
           </a>
           <a href="#/scoreboard" aria-current={page === 'scoreboard' ? 'page' : undefined}>
             Scoreboard
@@ -66,44 +82,44 @@ export function App() {
             How it works
           </a>
         </nav>
-        {client.mode === 'testnet' && hasPractice && (
-          <nav className="dep-switch" aria-label="Markets">
-            <a href={deploymentHref('sandbox')} aria-current={deployment === 'sandbox'}>
-              Practice
-            </a>
-            <a href={deploymentHref('main')} aria-current={deployment === 'main'}>
-              Live (real Pyth)
-            </a>
-          </nav>
-        )}
-        <WalletButton />
+        <div className="topbar-end">
+          <CollectBadge />
+          <WalletButton />
+        </div>
       </header>
-      <main id="main">
+      <ModeLine />
+      <main id="main" tabIndex={-1}>
         {page === 'market' && route[1] !== undefined ? (
           <MarketDetailPage id={Number(route[1])} />
         ) : page === 'about' ? (
           <AboutPage />
         ) : page === 'scoreboard' ? (
           <ScoreboardPage />
+        ) : page === 'bets' ? (
+          <BetsPage />
         ) : (
           <MarketsPage />
         )}
       </main>
       <footer className="foot">
-        <span>Stellar testnet only. Test USDC has no value.</span>
-        {available.includes('demo') && deployment !== 'demo' && <a href={deploymentHref('demo')}>View your own demo deployment</a>}
-        {client.mode === 'testnet' ? (
-          <a href={mockHref()}>Try the offline mock demo</a>
-        ) : mockReason?.includes('mock=1') ? (
-          <a href={deploymentHref(defaultDeployment())}>Use the testnet contract</a>
-        ) : null}
-        {client.mode === 'testnet' ? (
-          <a href={contractUrl(client.contractId)} target="_blank" rel="noreferrer">
-            Contract {client.contractId.slice(0, 6)}…{client.contractId.slice(-4)} on stellar.expert
+        <p>Stellar testnet only. Test USDC has no value.</p>
+        <p className="foot-links">
+          {available.includes('demo') && deployment !== 'demo' && <a href={deploymentHref('demo')}>Your own demo deployment</a>}
+          {client.mode === 'testnet' ? (
+            <a href={mockHref()}>Offline demo</a>
+          ) : mockReason?.includes('mock=1') ? (
+            <a href={deploymentHref(defaultDeployment())}>Use the testnet contract</a>
+          ) : null}
+          {client.mode === 'testnet' && (
+            <a href={contractUrl(client.contractId)} target="_blank" rel="noreferrer">
+              The contract on stellar.expert
+            </a>
+          )}
+          <a href="https://github.com/LeonardoRyuta/weekend-bell" target="_blank" rel="noreferrer">
+            Source on GitHub
           </a>
-        ) : (
-          <span>Mock client: no contract</span>
-        )}
+        </p>
+        <ThemeSlot />
       </footer>
       <Toasts />
       <WalletChooser />
@@ -114,5 +130,15 @@ export function App() {
         </Suspense>
       )}
     </>
+  );
+}
+
+export function App() {
+  return (
+    <TxStatusProvider>
+      <BetsProvider>
+        <Shell />
+      </BetsProvider>
+    </TxStatusProvider>
   );
 }

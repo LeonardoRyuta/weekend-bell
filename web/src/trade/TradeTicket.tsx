@@ -1,99 +1,171 @@
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { txUrl, usd, type BucketRange } from '../lib/format';
-import { formatTicket, type OracleKindText } from './ticket';
+import { formatTicket, type ButtonState } from './ticket';
+import { FeesCovered } from '../wallet/FeesCovered';
+import { QuickTradesToggle } from '../wallet/QuickTradesToggle';
+
+// The design lead's bottom sheet (components/ui/Sheet.tsx), if it is in the build: inline on wide
+// screens, a bottom sheet with a peek row on phones.
+interface SheetProps {
+  peek: ReactNode;
+  title: string;
+  children: ReactNode;
+}
+const sheets = import.meta.glob<{ Sheet?: ComponentType<SheetProps> }>('../components/ui/Sheet.tsx', { eager: true });
+const Sheet = Object.values(sheets)[0]?.Sheet ?? null;
+
+export interface Receipt {
+  text: string;
+  hash: string;
+  testnet: boolean;
+}
 
 interface Props {
-  symbol: string;
+  /** Display name of the stock. */
+  name: string;
   ranges: BucketRange[];
+  /** Compact range, e.g. "$99.50–$100.50". */
+  rangeShort: string;
   /** Payout per range (USDC) of the pending trade alone. */
   payouts: number[];
-  /** On-chain quote incl. fee, USDC; null while quoting or if the quote failed. */
+  /** On-chain quote incl. fee (USDC); null while quoting or if it failed. */
   quote: number | null;
   estCost: number;
   quoting: boolean;
   chance: number;
+  chanceAfter?: number;
   openDate: Date;
-  oracle: OracleKindText;
-  /** Rolling practice round: settle time in the viewer's zone instead of a Monday open. */
-  practice?: boolean;
+  practice: boolean;
+  past: boolean;
   feeBps: number;
+  /** One line: how the result is decided (from the copy table). */
+  howSettled: string;
   budget: string;
   setBudget: (v: string) => void;
-  /** The buy button (state lives in the page). */
-  action: ReactNode;
-  /** Extra notes under the numbers (drawing scale, etc). */
+  button: ButtonState;
+  onBuy: () => void;
+  /** Extra notes (drawing scale, etc). */
   notes?: ReactNode;
-  lastTx: { hash: string; text: string; testnet: boolean } | null;
+  /** Set right after a buy: replaces the sentence until the person starts another. */
+  receipt: Receipt | null;
+  onAnother: () => void;
 }
 
-/** The trade ticket, in sentences: what you win, when, what you pay, how it is settled. */
+const AMOUNTS = [5, 10, 25, 100];
+
+/** The ticket: what you pay, what you get, the most you can lose, one button that says what happens. */
 export function TradeTicket(p: Props) {
   const hasTrade = p.payouts.some((x) => x > 0);
   const cost = p.quote ?? p.estCost;
-  const t = formatTicket({ symbol: p.symbol, ranges: p.ranges, payouts: p.payouts, cost, chance: p.chance, openDate: p.openDate, oracle: p.oracle, past: p.openDate.getTime() < Date.now(), practice: p.practice });
+  const t = formatTicket({
+    symbol: p.name,
+    ranges: p.ranges,
+    payouts: p.payouts,
+    cost,
+    chance: p.chance,
+    chanceAfter: p.chanceAfter,
+    openDate: p.openDate,
+    past: p.past,
+    practice: p.practice,
+    feeBps: p.feeBps,
+  });
 
-  return (
-    <aside className="panel ticket" aria-labelledby="ticket-h">
-      <h2 id="ticket-h">Your ticket</h2>
+  const body = (
+    <aside className="ticket" aria-labelledby="ticket-title">
+      <h2 id="ticket-title" className="ticket-title">
+        Your ticket
+      </h2>
       <label className="field">
-        <span>How much do you want to put in?</span>
-        <span className="field-input">
-          <input inputMode="decimal" value={p.budget} onChange={(e) => p.setBudget(e.target.value.replace(/[^0-9.]/g, ''))} aria-describedby="budget-unit" />
-          <span id="budget-unit">test USDC</span>
+        <span className="field-label">Amount in test USDC</span>
+        <span className="field-input field-money">
+          <span className="field-prefix" aria-hidden="true">
+            $
+          </span>
+          <input className="fig" inputMode="decimal" value={p.budget} onChange={(e) => p.setBudget(e.target.value.replace(/[^0-9.]/g, ''))} />
         </span>
       </label>
-      <div className="presets">
-        {[10, 25, 100].map((v) => (
-          <button key={v} className="link-btn" onClick={() => p.setBudget(String(v))}>
+      <div className="amount-chips" role="group" aria-label="Quick amounts">
+        {AMOUNTS.map((v) => (
+          <button key={v} type="button" className="range-chip fig" aria-pressed={Number(p.budget) === v} onClick={() => p.setBudget(String(v))}>
             ${v}
           </button>
         ))}
       </div>
 
-      <div className={`ticket-text ${hasTrade ? '' : 'is-empty'}`} aria-live="polite">
-        <p className="ticket-headline">{t.headline}</p>
-        {hasTrade && (
-          <p className="ticket-pay">
-            {p.quote === null ? (p.quoting ? `Quoting on-chain… about ${usd(p.estCost)}.` : `About ${usd(p.estCost)} (estimate).`) : t.pay}{' '}
-            <strong>{t.maxLoss}</strong>
+      {p.receipt ? (
+        <div className="ticket-receipt" role="status">
+          <p>{p.receipt.text}</p>
+          <p>
+            {p.receipt.testnet && p.receipt.hash ? (
+              <a href={txUrl(p.receipt.hash)} target="_blank" rel="noreferrer">
+                View receipt
+              </a>
+            ) : null}{' '}
+            <button type="button" className="btn-text" onClick={p.onAnother}>
+              Add another bet
+            </button>
           </p>
-        )}
-      </div>
-      {hasTrade && (
-        <dl className="quote">
-          <div>
-            <dt>Implied probability</dt>
-            <dd>{(t.impliedP * 100).toFixed(1)}%</dd>
+        </div>
+      ) : (
+        <p className={`ticket-sentence${hasTrade ? '' : ' is-empty'}`} aria-live="polite">
+          {hasTrade ? t.headline : 'Pick a range on the curve or in the list to start.'}
+        </p>
+      )}
+
+      {hasTrade && !p.receipt && (
+        <dl className="ticket-lines">
+          <div className="ticket-line">
+            <dt>You pay</dt>
+            <dd className="fig">{p.quote === null ? `about ${usd(p.estCost)}` : t.pay}</dd>
           </div>
-          <div>
-            <dt>Market&rsquo;s chance before you</dt>
-            <dd>{(p.chance * 100).toFixed(1)}%</dd>
+          <div className="ticket-line">
+            <dt>If it lands in your range you get</dt>
+            <dd className="fig won">{t.get}</dd>
           </div>
-          <div>
-            <dt>Fee (included)</dt>
-            <dd>{p.feeBps / 100}%</dd>
+          <div className="ticket-line is-key">
+            <dt>Most you can lose</dt>
+            <dd className="fig">{t.maxLoss}</dd>
+          </div>
+          <div className="ticket-line">
+            <dt>Crowd&rsquo;s chance</dt>
+            <dd className="fig">
+              {t.chance}
+              {t.perDollar ? <span className="muted">, {t.perDollar}</span> : null}
+            </dd>
           </div>
         </dl>
       )}
-      {hasTrade && <p className="muted small">{t.perDollar} The market&rsquo;s chance is what the odds said before your trade; your price is a little higher because your own buy moves the odds and includes the fee.</p>}
+      {t.warn && !p.receipt && <p className="field-error">{t.warn}</p>}
       {p.notes}
-      {p.action}
-      <p className="muted small">
-        {t.settlement} Fully paid: you can never lose more than you pay and no one can liquidate you. The price is quoted by the
-        contract and the trade reverts if it moves more than 1% before it lands.
-      </p>
-      {p.lastTx && (
-        <p className="ticket-done small" role="status">
-          {p.lastTx.text}{' '}
-          {p.lastTx.testnet ? (
-            <a href={txUrl(p.lastTx.hash)} target="_blank" rel="noreferrer">
-              See it on stellar.expert
-            </a>
-          ) : (
-            <span className="muted">Simulated tx {p.lastTx.hash.slice(0, 10)}…</span>
-          )}
-        </p>
+      <button type="button" className="btn btn-act btn-block" onClick={p.onBuy} disabled={p.button.disabled} aria-disabled={p.button.disabled}>
+        {p.button.label}
+      </button>
+      <QuickTradesToggle compact />
+      <FeesCovered />
+      {hasTrade && t.details.length > 0 && (
+        <details className="details">
+          <summary>Details</summary>
+          <ul className="details-lines">
+            {t.details.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </details>
       )}
+      <p className="ticket-foot">You can&rsquo;t lose more than you pay. {p.howSettled}</p>
     </aside>
+  );
+
+  if (!Sheet) return body;
+  const peek = (
+    <span className="ticket-peek">
+      <span className="fig">{hasTrade ? `${usd(cost)} on ${p.rangeShort}` : 'Your ticket'}</span>
+      <span>{p.button.label}</span>
+    </span>
+  );
+  return (
+    <Sheet peek={peek} title="Your ticket">
+      {body}
+    </Sheet>
   );
 }

@@ -20,7 +20,7 @@ const cycleMs = (s: Schedule | undefined) => (s?.cycleSecs ?? DEFAULT_CYCLE_S) *
 
 /** The first keeper run at or after `atMs`. */
 export function keeperRun(atMs: number, s: Schedule | undefined): number {
-  if (s?.cron && cronMinutes(s.cron)) return nextRun(atMs, s);
+  if (s?.cron && cronMinutes(s.cron) && s.runDelaySecs === undefined) return nextRun(atMs, s);
   const c = cycleMs(s);
   const delay = (s?.runDelaySecs ?? DEFAULT_DELAY_S) * 1000;
   const slot = Math.floor((atMs - delay) / c) * c + delay;

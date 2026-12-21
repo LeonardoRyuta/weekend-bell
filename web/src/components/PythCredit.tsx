@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../state';
-import { SYNTHETIC_NOTE } from '../lib/mock';
-import { SYNTHETIC_ORACLE_LABEL, oracleKind } from '../lib/oracle';
+import { oracleKind } from '../lib/oracle';
 
 /**
  * Attribution required by Pyth's terms (§2.5) wherever Pyth-verified prices are shown.
@@ -12,20 +11,12 @@ export function PythCredit({ what = 'Price data', real = false }: { what?: strin
   const { client } = useApp();
   const [official, setOfficial] = useState(true);
   const kind = oracleKind(client);
-  if (kind === 'synthetic' && !real) {
-    return (
-      <p className="credit">
-        <strong className="synthetic-oracle">{SYNTHETIC_ORACLE_LABEL}</strong>
-      </p>
-    );
-  }
-  if (kind === 'mock' && !real) {
-    return <p className="credit credit-synth">{SYNTHETIC_NOTE}</p>;
-  }
+  // Practice and mock screens show no Pyth data; the mode line under the header already says so.
+  if ((kind === 'synthetic' || kind === 'mock') && !real) return null;
   return (
     <p className="credit">
       <a href="https://pyth.network" target="_blank" rel="noreferrer" className="credit-link">
-        <span>{what}: </span>
+        <span>{what} from </span>
         {official ? (
           <img src={`${import.meta.env.BASE_URL}pyth-logo.svg`} alt="" width={16} height={16} onError={() => setOfficial(false)} />
         ) : (

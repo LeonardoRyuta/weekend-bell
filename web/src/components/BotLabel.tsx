@@ -18,11 +18,11 @@ export function Trader({ address, bots, me }: { address: string; bots: Map<strin
       <a href={accountUrl(address)} target="_blank" rel="noreferrer" className="mono">
         {shortAddr(address)}
       </a>
-      {me && address === me && <em className="chip">you</em>}
+      {me && address === me && <span className="label label-you">you</span>}
       {bot && (
-        <em className="chip chip-bot" title={`${bot.label ?? 'Weekend Bell test bot'}${bot.strategy ? `: ${bot.strategy}` : ''}`}>
+        <span className="label label-bot" title={`${bot.label ?? 'Weekend Bell test bot'}${bot.strategy ? `: ${bot.strategy}` : ''}`}>
           {botTag(bot)}
-        </em>
+        </span>
       )}
     </span>
   );
@@ -35,9 +35,9 @@ export function LiveBotsNote() {
   const names = [...bots.values()].map((b) => botName(b) ?? shortAddr(b.address));
   return (
     <p className="bots-note small">
-      Some trades on live testnet markets come from our labelled bots ({names.join(', ')}); see{' '}
+      Some trades here come from our own labelled test bots ({names.join(' and ')}). Every one is listed in the{' '}
       <a href={TESTNET_LOG_URL} target="_blank" rel="noreferrer">
-        docs/TESTNET_LOG.md
+        testnet log
       </a>
       .
     </p>
