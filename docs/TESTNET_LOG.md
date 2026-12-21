@@ -68,7 +68,15 @@ Opened 2026-12-18 22:36 UTC with `npm run open-weekend -- --symbols TSLA,QQQ,VOO
 | #3 | QQQ (1363) | `35cda9fc5dcccb941e4d7007e0a3faf1d1ed6cf656599aca3f3009d6a3f17ef2` |
 | #4 | VOO (1472) | `22c74b16fb399839329701d312622cf4d380b7ecd52218a19e6d1efc7ce41ef2` |
 
-All three transactions succeeded on Horizon. `npm run status` shows each market Open with no trades yet. Settlement results will be added here after Monday's open.
+All three transactions succeeded on Horizon. `npm run status` shows each market Open with no trades yet. Settled Mon 21 Dec 2026 after 16:14 UTC with `npm run settle`, each market using the Pyth-signed update at exactly 09:30:00.000 ET (regular session, verified on chain). The scheduled settle at 14:33 UTC did not run because the operator session was offline, so the keeper ran manually afterwards. Settlement can happen any time after the open, and the result is the same.
+
+| Market | Winning range | settle tx | funder withdraw tx (460.5170) |
+|---|---|---|---|
+| #2 TSLA | bucket 7 (+1.5% to +2.5%) | `bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8` | `4317ed388b4c3b48aa3fe634a287ab83a31f947e6421f85f3571224605f91ffc` |
+| #3 QQQ | bucket 5 (−0.5% to +0.5%) | `9425fe45e3cc8680d93b2182ac148ec89fc68c92d55b8e8e1175ecd1166cf23d` | `3502045fb1dc1c57c37775b720c27454ee37484f77841be139c11f4894a938d9` |
+| #4 VOO | bucket 5 (−0.5% to +0.5%) | `adbfa757ce0cda84d7640842fbe93cfeecad84df43fd0df5d687420c66e8730f` | `053f081bc3b5f41f39ea38af5ca4ed052f0f89aca9e8c949d6b3ef0f44559322` |
+
+No outside wallets traded this weekend, so there was nothing to claim (`npm run claim` found no positions).
 
 ## Shared judge sandbox (synthetic oracle, 18 Dec 2026)
 **SYNTHETIC ORACLE: not Pyth data.**

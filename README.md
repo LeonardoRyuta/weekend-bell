@@ -157,13 +157,13 @@ The v1 contract (`CBC6DCBA…XKCF`, wasm `66d198d1…`) was replaced by v2 after
 
 ### Live weekends
 
-Real, non-replay markets. The reference is fetched from Pyth on Friday after the close, and the open on Monday at 09:30:00.000 ET. Both are submitted on chain through Pyth's verifier. These rows are filled in as the weekends happen.
+Real, non-replay markets. The reference is fetched from Pyth on Friday after the close, and the open on Monday at 09:30:00.000 ET. Both are submitted on chain through Pyth's verifier. These rows are filled in as the weekends happen. Weekend 1 had no outside trades; the funder withdrew its full deposit after settlement (see `docs/TESTNET_LOG.md`).
 
 | Weekend | Symbol | `create_market` tx | `settle` tx | Winning range |
 |---|---|---|---|---|
-| 18 → 21 Dec 2026 | TSLA | TODO | TODO | TODO |
-| 18 → 21 Dec 2026 | QQQ | TODO | TODO | TODO |
-| 18 → 21 Dec 2026 | VOO | TODO | TODO | TODO |
+| 18 → 21 Dec 2026 | TSLA | `fbc776d56986cc50f0086ac927460f7eacaac5d5ab0af91d3eed8896d067b6bc` | `bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8` | +1.5% to +2.5% |
+| 18 → 21 Dec 2026 | QQQ | `35cda9fc5dcccb941e4d7007e0a3faf1d1ed6cf656599aca3f3009d6a3f17ef2` | `9425fe45e3cc8680d93b2182ac148ec89fc68c92d55b8e8e1175ecd1166cf23d` | −0.5% to +0.5% |
+| 18 → 21 Dec 2026 | VOO | `22c74b16fb399839329701d312622cf4d380b7ecd52218a19e6d1efc7ce41ef2` | `adbfa757ce0cda84d7640842fbe93cfeecad84df43fd0df5d687420c66e8730f` | −0.5% to +0.5% |
 
 Prices are not listed here: they are Pyth data (see [Pyth data](#pyth-data-what-is-and-isnt-in-this-repo)). Each settle transaction shows its own verified open on chain.
 
