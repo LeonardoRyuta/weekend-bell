@@ -2,7 +2,7 @@ import { Avatar } from '../components/ui/Avatar';
 import { PythCredit } from '../components/PythCredit';
 import { displayName } from '../copy';
 import { liveResults, useScoreboard } from '../lib/useScoreboard';
-import type { ScoreboardMarket } from '../scoreboard/schema';
+import { summarize, summaryText, verdict } from '../scoreboard/summary';
 
 const missPct = (bps: number) => `${(Math.abs(bps) / 100).toFixed(2)}%`;
 const day = (iso: string) => {
@@ -10,13 +10,7 @@ const day = (iso: string) => {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 };
 
-/** The fixed scoring rule: |forecast − open| against |Friday close − open|, in % of the open. */
-export function verdict(m: Pick<ScoreboardMarket, 'crowdErrorBps' | 'fridayErrorBps'>): 'forecast' | 'friday' | 'tie' {
-  const a = Math.abs(m.crowdErrorBps);
-  const b = Math.abs(m.fridayErrorBps);
-  if (Math.abs(a - b) < 0.5) return 'tie';
-  return a < b ? 'forecast' : 'friday';
-}
+export { verdict };
 
 /**
  * "Last weekend": per stock, how far our forecast and Friday's close each were from the actual open,
@@ -29,8 +23,7 @@ export function ProofStrip() {
   if (!all.length) return null;
   const last = [...all].sort((a, b) => b.weekend.localeCompare(a.weekend))[0].weekend;
   const rows = all.filter((m) => m.weekend === last);
-  const weekends = new Set(all.map((m) => m.weekend)).size;
-  const wins = all.filter((m) => verdict(m) === 'forecast').length;
+  const summary = summaryText(summarize(all));
   return (
     <section className="card proof" aria-labelledby="proof-h">
       <header className="proof-head">
@@ -66,7 +59,7 @@ export function ProofStrip() {
       </ul>
       <footer className="proof-foot">
         <span className="muted small">
-          So far: forecast closer in {wins} of {all.length} (n = {all.length} {all.length === 1 ? 'market' : 'markets'}, {weekends} {weekends === 1 ? 'weekend' : 'weekends'}).
+          {summary}
         </span>
         <a className="btn-text small" href="#/developers?to=track">
           Track record ›
