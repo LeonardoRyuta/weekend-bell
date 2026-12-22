@@ -9,7 +9,7 @@
 
 Weekend Bell is a weekend price feed for US stocks on Stellar, made by a market. Each stock gets one market per weekend on where Monday opens, split into price ranges. Every share is fully paid and the contract is always the counterparty, so the odds always exist. They give a forecast of Monday's open, a likely range, and an exact cost to move it (`mark_cost`). The contract publishes the forecast after every trade as a standard SEP-40 price feed, and [Weekend Guard](contracts/weekend-guard/README.md), a SEP-40 router a lending pool can point at, reads it with a 3% step cap and a ±10% band.
 
-Every Monday the forecast is graded. The contract settles on Pyth Pro's signed price at exactly 09:30:00.000 New York time, verified on chain by Pyth's verifier, so exactly one message fits and nobody picks the result. The score is fixed in advance: |forecast − open| against |Friday close − open|, with the sample size next to it. Weekends and market holidays only: weekday nights now have their own exchange sessions.
+Every Monday the forecast is graded. The contract settles on Pyth Pro's signed price at exactly 09:30:00.000 New York time, verified on chain by Pyth's verifier, so exactly one message fits and nobody picks the result. The score is fixed in advance: |forecast − open| against |Friday close − open|, with the sample size next to it. Weekends and market holidays only: weekday nights already trade on overnight venues, and exchanges are adding night sessions.
 
 ## Try it in 30 seconds
 
