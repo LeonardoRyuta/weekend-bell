@@ -112,23 +112,19 @@ a.card:hover,
   opacity: 0.45;
   cursor: not-allowed;
 }
-.btn-primary,
-.btn-act {
+.btn-primary {
   background: var(--brand-fill);
   color: var(--on-brand);
 }
-.btn-primary:hover:not(:disabled),
-.btn-act:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled) {
   background: var(--brand-hover);
 }
-.btn-secondary,
-.btn-calm {
+.btn-secondary {
   background: var(--surface-2);
   border-color: var(--border);
   color: var(--text);
 }
-.btn-secondary:hover:not(:disabled),
-.btn-calm:hover:not(:disabled) {
+.btn-secondary:hover:not(:disabled) {
   background: var(--surface-3);
 }
 .btn-ghost {
@@ -198,17 +194,23 @@ a.card:hover,
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
+  min-height: 24px;
   padding: 0;
   border: 0;
   background: none;
   color: var(--brand);
+  font: inherit;
   font-weight: 500;
   cursor: pointer;
 }
-.btn-text:hover,
+.btn-text:hover:not(:disabled),
 .link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.btn-text:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* ---------- Chips (amount shortcuts) ---------- */
@@ -412,6 +414,15 @@ a.card:hover,
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+}
+/* Up / Down quick picks wear the card buttons' colours when picked. */
+.seg-up[aria-pressed='true'] {
+  background: var(--up-soft);
+  color: var(--up);
+}
+.seg-down[aria-pressed='true'] {
+  background: var(--down-soft);
+  color: var(--down);
 }
 .segmented-block {
   display: flex;

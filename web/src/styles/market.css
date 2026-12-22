@@ -625,19 +625,6 @@
   margin: 0;
   font-size: 13px;
 }
-.btn-link {
-  min-height: 24px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--brand);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-.btn-link:hover {
-  text-decoration: underline;
-}
 .tp-big {
   margin: 0;
   font-size: 28px;

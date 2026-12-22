@@ -31,7 +31,7 @@ function TxToast({ t }: { t: TxItem }) {
         {(t.hash || t.retry) && (
           <div className="status-actions">
             {t.retry && (
-              <button type="button" className="btn btn-calm btn-sm" onClick={t.retry}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={t.retry}>
                 Try again
               </button>
             )}

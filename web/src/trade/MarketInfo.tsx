@@ -46,7 +46,7 @@ export function Rules({ name, mode, when, closes, feeBps }: RulesProps) {
           <li>Test dollars only. They have no value.</li>
         </ul>
       )}
-      <button type="button" className="btn-link mk-more" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+      <button type="button" className="btn-text mk-more" aria-expanded={more} onClick={() => setMore((m) => !m)}>
         {more ? 'Show less' : 'Show more'}
       </button>
     </section>

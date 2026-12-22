@@ -26,7 +26,7 @@ export function PasskeyOption() {
           <span className="wl-sub">Face ID, fingerprint or device PIN</span>
         </span>
       </button>
-      <button className="btn-link wl-again" disabled={connecting} onClick={() => void connectWith('passkey', { passkey: 'signin' })}>
+      <button className="btn-text wl-again" disabled={connecting} onClick={() => void connectWith('passkey', { passkey: 'signin' })}>
         I already have a passkey
       </button>
     </>

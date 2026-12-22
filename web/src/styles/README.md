@@ -36,7 +36,7 @@ Body 14/20. `.small` 12/16. Card titles 15–16 600. Page titles `.page-title` 2
 - `.card` (+ `.card-lg`, `a.card` hover).
 - Buttons: `.btn` + `.btn-primary` `.btn-secondary` `.btn-ghost` `.btn-up` `.btn-down` `.btn-up-outline`
   `.btn-down-outline` (outline ones fill on hover and when `aria-pressed="true"`), sizes `.btn-lg` (48) `.btn-sm` (32),
-  `.btn-block`, `.btn-icon`, plus `.btn-text` / `.link` for text buttons. Legacy `.btn-act` = primary, `.btn-calm` = secondary.
+  `.btn-block`, `.btn-icon`, plus `.btn-text` (a button that reads as a link) / `.link`.
 - `.chips` > `.chip` (amount shortcuts; `aria-pressed="true"` = selected).
 - `.pill` + `.pill-live` `.pill-practice` `.pill-muted` `.pill-brand` `.pill-down` (`.pill-dot` adds a dot). Status tags only.
 - `.tag-won` / `.tag-lost` (and `Label` tones `.label-*`).

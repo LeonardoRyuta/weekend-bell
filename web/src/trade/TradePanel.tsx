@@ -121,7 +121,7 @@ export function TradePanel(p: Props) {
                     View transaction
                   </a>
                 ) : null}
-                <button type="button" className="btn-link" onClick={p.onAnother}>
+                <button type="button" className="btn-text" onClick={p.onAnother}>
                   Buy more
                 </button>
               </p>
