@@ -77,25 +77,26 @@ jobs:
             done < <(npm run --silent live:tick -w keeper -- --blackouts 2>/dev/null || true); echo "$d"; }
           deadline=$(pin $((start + SLICE_S)))
           echo "slice ends $(date -u -d @"$deadline" +%FT%TZ)"
-          # next slot + 20 s (:00:20 or :30:20 UTC) strictly after now; rounds settle within a minute of their open
-          next_slot() { local now s; now=$(date +%s); s=$(( now / 1800 * 1800 + 20 )); [ "$s" -le "$now" ] && s=$((s + 1800)); echo "$s"; }
+          # wakes 20 s after :00, :25, :30, :55 UTC (results at :00/:30, next practice rounds open at :25/:55); a missed wake runs at once
+          next_wake() { local b w; b=$(( $1 / 1800 * 1800 )); for w in $((b+20)) $((b+1520)) $((b+1820)); do [ "$w" -gt "$1" ] && { echo "$w"; return; }; done; }
           cycle() {
             echo "::group::sandbox cycle $(date -u +%FT%TZ)"
             # testnet fees are volatile (22 Dec 2026: ~350 XLM per create): keep the sandbox admin funded
             timeout 300 npm run --silent topup -w keeper -- wb-sbx-admin || echo "::warning::sandbox top-up failed (exit $?)"
-            timeout 1200 npm run --silent sandbox:cycle -w keeper || echo "::warning::sandbox cycle failed (exit $?); continuing"
+            timeout 280 npm run --silent sandbox:cycle -w keeper || echo "::warning::sandbox cycle failed (exit $?); continuing"
             echo "::endgroup::"
           }
           pages() { gh workflow run pages.yml --ref main && echo "dispatched pages.yml" || echo "::warning::pages dispatch failed"; }
           cycle   # catch up right away (settles anything that came due while no runner was up)
           pages
+          s=$(date +%s)
           while true; do
-            s=$(next_slot)
+            s=$(next_wake "$s")
             if [ "$s" -ge "$deadline" ]; then break; fi
             wait_s=$((s - $(date +%s)))
             if [ "$wait_s" -gt 0 ]; then sleep "$wait_s"; fi
             cycle
-            if [ "$(date -u +%M)" -lt 30 ]; then pages; fi   # once an hour, after the :00 cycle
+            if [ $(( s % 3600 )) -eq 20 ]; then pages; fi   # once an hour, after the :00 cycle
           done
           left=$((deadline - $(date +%s))); if [ "$left" -gt 0 ]; then sleep "$left"; fi
           echo "relaying: dispatching the next runner"
