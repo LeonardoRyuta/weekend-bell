@@ -48,6 +48,8 @@ export interface Copy {
   pickQuestion: (name: string) => string;
   /** The market page's question. `when` is already formatted. */
   question: (name: string, when: string) => string;
+  /** The same question once the market has settled, in the past tense. */
+  questionPast: (name: string, when: string) => string;
   /** Ticket row label. */
   ifInRange: string;
   /** One line under the ticket: how the result is decided. */
@@ -81,6 +83,7 @@ export const COPY: Record<CopyMode, Copy> = {
     presets: PRACTICE_PRESETS,
     pickQuestion: (name) => `Where will ${name} be when the round ends?`,
     question: (name, when) => `Where will ${name} be at ${when}?`,
+    questionPast: (name, when) => `Where did ${name} land at ${when}?`,
     ifInRange: 'If it ends in your range you get',
     howSettled: (when) => `The price at ${when} comes from a test key, not a real feed. Same contract and maths as the real markets.`,
     disclosure: 'Practice round: made-up prices and test money, nothing real at stake.',
@@ -101,6 +104,7 @@ export const COPY: Record<CopyMode, Copy> = {
     presets: WEEKEND_PRESETS,
     pickQuestion: (name) => `Where will ${name} open?`,
     question: (name, when) => `Where will ${name} open on ${when}?`,
+    questionPast: (name, when) => `Where did ${name} open on ${when}?`,
     ifInRange: 'If it opens in your range you get',
     howSettled: () => 'Settled on Pyth’s price at exactly 09:30:00.000 New York time. The contract checks it before paying anyone.',
     disclosure: 'Real stock prices from Pyth. Test money on Stellar testnet, with no value.',
@@ -121,6 +125,7 @@ export const COPY: Record<CopyMode, Copy> = {
     presets: WEEKEND_PRESETS,
     pickQuestion: (name) => `Where did ${name} open?`,
     question: (name, when) => `Replay: where did ${name} open on ${when}?`,
+    questionPast: (name, when) => `Replay: where did ${name} open on ${when}?`,
     ifInRange: 'If it opened in your range you get',
     howSettled: () => 'A past weekend, reopened. It settles on Pyth’s archived 09:30:00.000 price, so the answer is already public.',
     disclosure: 'Replay of a past weekend. The open already happened, so this tests the mechanics, not your foresight.',
@@ -141,6 +146,7 @@ export const COPY: Record<CopyMode, Copy> = {
     presets: WEEKEND_PRESETS,
     pickQuestion: (name) => `Where will ${name} open?`,
     question: (name) => `Where will ${name} open after this simulated weekend?`,
+    questionPast: (name) => `Where did ${name} open after this simulated weekend?`,
     ifInRange: 'If it opens in your range you get',
     howSettled: () => 'Simulated in your browser. Nothing is sent to Stellar.',
     disclosure: 'Offline demo: invented stocks and prices, simulated in this browser.',

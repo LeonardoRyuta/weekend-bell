@@ -6,7 +6,7 @@ import type { Copy } from '../copy';
 
 const TONE = { up: 'rise', down: 'fall', flat: 'flat' } as const;
 
-/** The final (or current) odds per range, highest first, with what $1 paid and what you hold. */
+/** The final (or current) odds per range, highest first, with what a $1 bet pays and what you hold. */
 export function Ladder({ snap, position, copy }: { snap: MarketSnapshot; position: bigint[] | null; pending?: bigint[] | null; copy: Copy }) {
   const m = snap.market;
   const ranges = bucketRanges(m);
@@ -23,7 +23,9 @@ export function Ladder({ snap, position, copy }: { snap: MarketSnapshot; positio
           <tr>
             <th scope="col">{copy.rangeHead}</th>
             <th scope="col">Chance</th>
-            <th scope="col">{settled ? '$1 paid' : '$1 pays'}</th>
+            <th scope="col" title="What a $1 bet on this range pays if it wins, at these odds">
+              $1 pays
+            </th>
             <th scope="col">{settled ? 'You held' : 'You hold'}</th>
           </tr>
         </thead>

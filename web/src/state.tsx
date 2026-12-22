@@ -48,7 +48,11 @@ interface AppState {
   wallet: WalletInfo | null;
   connecting: boolean;
   /** Asks the user to pick a wallet (testnet) and sets it up. Resolves with the address, or null if cancelled. */
-  connect: () => Promise<string | null>;
+  /**
+   * Signs in (opening the chooser if needed). Pass { continuing: true } when an action (a buy, a
+   * collect) carries on afterwards: account setup then closes itself when it succeeds.
+   */
+  connect: (opts?: { continuing?: boolean }) => Promise<string | null>;
   /** Connects a specific wallet kind (used by the chooser). Passkeys: 'create' or 'signin' (default: sign in if this browser has one). */
   connectWith: (kind: WalletKind, opts?: { passkey?: 'create' | 'signin' }) => Promise<string | null>;
   /** Network fees are paid by the sponsor (OpenZeppelin Channels) on this deployment. */
@@ -116,6 +120,8 @@ export function AppProvider({
   const [quickBusy, setQuickBusy] = useState(false);
   const [quickTick, setQuickTick] = useState(0);
   const chooserWaiter = useRef<((a: string | null) => void) | null>(null);
+  // True while a sign-in was started by an action that continues after it (see connect).
+  const continuing = useRef(false);
 
   const dismiss = useCallback((id: number) => setToasts((ts) => ts.filter((t) => t.id !== id)), []);
   const notify = useCallback(
@@ -144,7 +150,11 @@ export function AppProvider({
       if (client.mode !== 'testnet') return;
       const deps = clientDeps(client);
       setOnboarding(null);
-      await runOnboarding(addr, deps, (s) => setOnboarding(s));
+      let last: OnboardState | null = null;
+      await runOnboarding(addr, deps, (s) => setOnboarding((last = s)));
+      // Setup started by a buy or collect: on success, close and let that action carry on.
+      const finished = last as OnboardState | null;
+      if (continuing.current && finished?.done && !finished.error) setOnboarding(null);
       setBalance(await client.balance(addr).catch(() => null));
       bump();
       // A clean finish shows the success screen (with a link to an open round); the user closes it.
@@ -213,7 +223,8 @@ export function AppProvider({
     [activate, notify, client],
   );
 
-  const connect = useCallback(async () => {
+  const connect = useCallback(async (opts?: { continuing?: boolean }) => {
+    continuing.current = !!opts?.continuing;
     if (client.mode === 'mock') {
       setConnecting(true);
       try {
@@ -256,6 +267,7 @@ export function AppProvider({
   }, [wallet, client]);
 
   const setupAccount = useCallback(async () => {
+    continuing.current = false;
     if (address) await onboard(address);
   }, [address, onboard]);
 

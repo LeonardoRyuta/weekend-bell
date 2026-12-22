@@ -2,8 +2,8 @@ import { useApp } from '../state';
 import { useBets } from '../bets/BetsProvider';
 import { useCollect, type Collectable } from '../bets/useCollect';
 import { betSentence, type Bet, type BetState } from '../bets/aggregate';
-import { copyFor } from '../copy';
-import { nyStamp, usd } from '../lib/format';
+import { copyFor, displayName, siteMode } from '../copy';
+import { nyStamp, txUrl, usd } from '../lib/format';
 import { localTime } from '../lib/rolling';
 import { deploymentHref } from '../onboarding/site';
 import { useTx } from '../status/TxStatus';
@@ -56,7 +56,7 @@ const otherName = (d: string) => (d === 'main' ? 'real-price markets' : d === 's
 
 /** #/bets: every position this account holds, and one button to collect what it won. */
 export function BetsPage() {
-  const { address, connect, connecting } = useApp();
+  const { address, connect, connecting, client } = useApp();
   const { bets, here, elsewhere, toCollect, ledger, error, reload } = useBets();
   const { collectAll, progress } = useCollect();
   const ready = here.filter((b) => (b.state === 'won' || b.state === 'refund') && b.collect > 0);
@@ -64,6 +64,7 @@ export function BetsPage() {
     .filter(([, e]) => e.collected !== undefined)
     .sort((a, b) => (b[1].collectedAt ?? 0) - (a[1].collectedAt ?? 0))
     .slice(0, 8);
+  const noun = siteMode(client) === 'practice' ? 'round' : 'market';
 
   return (
     <div className="page bets">
@@ -143,12 +144,20 @@ export function BetsPage() {
                 {history.map(([id, e]) => (
                   <li key={id} className="bet is-collected">
                     <a className="bet-link" href={`#/market/${id}`}>
-                      {e.symbol ?? `Market ${id}`}
+                      {e.symbol ? `${displayName(e.symbol)}, ${noun} ${id}` : `${noun[0].toUpperCase()}${noun.slice(1)} ${id}`}
                     </a>
                     <p className="bet-text">
                       Collected {usd(e.collected ?? 0)}
                       {e.paid > 0.004 ? ` on a ${usd(e.paid)} bet` : ''}
                       {e.collectedAt ? ` at ${localTime(e.collectedAt)}` : ''}.
+                      {e.hash && client.mode === 'testnet' && (
+                        <>
+                          {' '}
+                          <a href={txUrl(e.hash)} target="_blank" rel="noreferrer">
+                            Receipt
+                          </a>
+                        </>
+                      )}
                     </p>
                   </li>
                 ))}

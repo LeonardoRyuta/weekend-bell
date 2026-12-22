@@ -127,7 +127,7 @@ export function SettlementPanel({ snap, phase, position }: { snap: MarketSnapsho
             disabled={busy(`settle:${m.id}`)}
             onClick={() =>
               void (async () => {
-                const user = address ?? (await connect());
+                const user = address ?? (await connect({ continuing: true }));
                 if (user) await runTx({ verb: 'Settle', what: `${name} (simulated)`, key: `settle:${m.id}`, run: () => client.settle(user, m.id, '') });
               })()
             }

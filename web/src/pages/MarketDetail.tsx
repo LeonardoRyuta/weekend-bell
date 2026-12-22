@@ -171,7 +171,7 @@ export function MarketDetailPage({ id }: { id: number }) {
 
   const buy = async () => {
     if (!plan || !hasTrade || quote === null || busy) return;
-    const user = address ?? (await connect());
+    const user = address ?? (await connect({ continuing: true }));
     if (!user) return;
     const shares = plan.shares;
     const key = sharesKey;
@@ -237,8 +237,8 @@ export function MarketDetailPage({ id }: { id: number }) {
     range: rangeShort,
   });
   const chanceAfter = plan && hasTrade ? plan.oddsAfter.reduce((a, p, i) => (plan.shares[i] > 0n ? a + p : a), 0) : undefined;
-  const question = copy.question(name, when);
   const settled = phase === 'Settled';
+  const question = settled ? copy.questionPast(name, when) : copy.question(name, when);
 
   return (
     <div className="page detail">
@@ -368,6 +368,11 @@ export function MarketDetailPage({ id }: { id: number }) {
             button={button}
             onBuy={() => void buy()}
             receipt={receipt}
+            blocked={
+              mode === 'range' && picked.length >= nb
+                ? 'Every range is picked, so you would only get back what you paid, minus the fee.'
+                : undefined
+            }
             onAnother={() => {
               setReceipt(null);
               setSelected(null);

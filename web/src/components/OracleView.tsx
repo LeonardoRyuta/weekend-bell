@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../state';
 import { contractUrl, refUsd, signedPct, toUsdc, usd } from '../lib/format';
 import { isRolling } from '../lib/rolling';
+import { siteMode } from '../copy';
 import { markAge } from '../lib/markAge';
 import { costToMoveMark } from '../trade/mark';
 import type { MarketSnapshot, OracleView as View } from '../lib/types';
@@ -96,7 +97,7 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
             ) : (
               <>
                 {usd(price!)}
-                {ref !== null && <span className="muted small"> {signedPct(((price! - ref) / ref) * 10_000)} vs Friday</span>}
+                {ref !== null && <span className="muted small"> {signedPct(((price! - ref) / ref) * 10_000)} vs {siteMode(client) === 'practice' ? 'start' : 'Friday'}</span>}
               </>
             )}
           </dd>

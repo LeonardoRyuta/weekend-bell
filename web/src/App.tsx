@@ -71,6 +71,17 @@ function ModeLine() {
   );
 }
 
+function NotFound() {
+  return (
+    <div className="page">
+      <h1 className="page-title">There is no page here</h1>
+      <p>
+        The link may be old or mistyped. <a href="#/">See all markets</a>.
+      </p>
+    </div>
+  );
+}
+
 function Shell() {
   const route = useRoute();
   const { client, mockReason, deployment, available, privyMounted } = useApp();
@@ -116,8 +127,11 @@ function Shell() {
           <ScoreboardPage />
         ) : page === 'bets' ? (
           <BetsPage />
-        ) : (
+        ) : page === '' || page === 'main' ? (
+          // '#main' is the skip link's target, not a route.
           <MarketsPage />
+        ) : (
+          <NotFound />
         )}
       </main>
       <footer className="foot">

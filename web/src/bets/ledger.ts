@@ -12,6 +12,8 @@ export interface LedgerEntry {
   /** Kept so history can be shown without reading the market again. */
   symbol?: string;
   where?: string;
+  /** The collect transaction, for the receipt link. */
+  hash?: string;
 }
 
 export type Ledger = Record<string, LedgerEntry>;
@@ -46,7 +48,7 @@ export function recordTrade(contractId: string, address: string, marketId: numbe
   write(contractId, address, l, store);
 }
 
-export function recordCollect(contractId: string, address: string, marketId: number, amount: number, meta: Pick<LedgerEntry, 'symbol' | 'where'> = {}, now = Date.now(), store: Store | null = storage()): void {
+export function recordCollect(contractId: string, address: string, marketId: number, amount: number, meta: Pick<LedgerEntry, 'symbol' | 'where' | 'hash'> = {}, now = Date.now(), store: Store | null = storage()): void {
   const l = readLedger(contractId, address, store);
   const e = l[marketId] ?? { paid: 0 };
   l[marketId] = { ...e, ...meta, collected: amount, collectedAt: now };

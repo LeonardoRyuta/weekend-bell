@@ -49,6 +49,8 @@ interface Props {
   /** Set right after a buy: replaces the sentence until the person starts another. */
   receipt: Receipt | null;
   onAnother: () => void;
+  /** Why this selection can't be bought (replaces the sentence), e.g. every range picked. */
+  blocked?: string;
 }
 
 const AMOUNTS = [5, 10, 25, 100];
@@ -107,12 +109,12 @@ export function TradeTicket(p: Props) {
           </p>
         </div>
       ) : (
-        <p className={`ticket-sentence${hasTrade ? '' : ' is-empty'}`} aria-live="polite">
-          {hasTrade ? t.headline : 'Pick a range on the curve or in the list to start.'}
+        <p className={`ticket-sentence${hasTrade && !p.blocked ? '' : ' is-empty'}`} aria-live="polite">
+          {p.blocked ?? (hasTrade ? t.headline : 'Pick a range on the curve or in the list to start.')}
         </p>
       )}
 
-      {hasTrade && !p.receipt && (
+      {hasTrade && !p.receipt && !p.blocked && (
         <dl className="ticket-lines">
           <div className="ticket-line">
             <dt>You pay</dt>

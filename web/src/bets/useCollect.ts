@@ -26,7 +26,7 @@ export function useCollect() {
 
   const one = useCallback(
     async (c: Collectable, user?: string) => {
-      const who = user ?? address ?? (await connect());
+      const who = user ?? address ?? (await connect({ continuing: true }));
       if (!who) return null;
       const refund = c.kind === 'refund';
       return runTx({
@@ -40,7 +40,7 @@ export function useCollect() {
         },
         onDone: (r) => {
           const got = typeof r.value === 'bigint' ? toUsdc(r.value) : c.amount;
-          recordCollect(client.contractId, who, c.marketId, got, { symbol: c.symbol, where: c.where });
+          recordCollect(client.contractId, who, c.marketId, got, { symbol: c.symbol, where: c.where, hash: r.hash });
           // bets/ is the source of truth: drop the bet now, the next read confirms it.
           markCollected(c.marketId);
         },
@@ -52,7 +52,7 @@ export function useCollect() {
   /** Collects each in turn; stops asking after a failure the person has to look at. */
   const collectAll = useCallback(
     async (list: Collectable[]) => {
-      const user = address ?? (await connect());
+      const user = address ?? (await connect({ continuing: true }));
       if (!user || !list.length) return;
       setAll({ done: 0, total: list.length });
       for (let i = 0; i < list.length; i++) {
