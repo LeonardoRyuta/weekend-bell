@@ -23,7 +23,7 @@ import { buyButton, describeBuckets } from '../trade/ticket';
 import { roundTimes, type Schedule } from '../trade/schedule';
 import { presetBuckets, type PresetId } from '../trade/presets';
 import { applyPick, type PickHow, type Selection } from '../trade/selection';
-import { QUICK_PICKS, chanceLabel, marketIdFromHash, openDay, pickFromHash, selectionLabel, settlesLabel } from '../trade/words';
+import { QUICK_PICKS, chanceLabel, openDay, pickFromHash, selectionLabel, settlesLabel } from '../trade/words';
 
 /** "+0.21%" in the up colour, "−0.40%" in the down colour. */
 function Move({ from, to }: { from: number; to: number }) {
@@ -33,9 +33,7 @@ function Move({ from, to }: { from: number; to: number }) {
   return <span className={`mk-move ${p > 0 ? 'up' : 'down'}`}>{`${p > 0 ? '+' : '−'}${Math.abs(p).toFixed(2)}%`}</span>;
 }
 
-export function MarketDetailPage({ id: routeId }: { id: number }) {
-  // The router hands over "3?pick=up" as NaN; read the id from the hash instead.
-  const id = Number.isFinite(routeId) ? routeId : (marketIdFromHash(window.location.hash) ?? routeId);
+export function MarketDetailPage({ id }: { id: number }) {
   const { client, version, address, balance, connect, notify, feesCovered, run, refreshWallet, setupAccount } = useApp();
   const { runTx, busy: txBusy } = useTx();
   const now = useNow(1000);
@@ -318,7 +316,7 @@ export function MarketDetailPage({ id: routeId }: { id: number }) {
           {trading
             ? `Closes in ${countdown(closeDate(m).getTime() - now)}`
             : phase === 'Closed'
-              ? 'Closed'
+              ? 'Awaiting price'
               : settled
                 ? 'Settled'
                 : 'Called off'}
@@ -377,7 +375,7 @@ export function MarketDetailPage({ id: routeId }: { id: number }) {
                       <button
                         key={q.id}
                         type="button"
-                        className="seg"
+                        className={`seg${q.id === 'higher' ? ' seg-up' : q.id === 'lower' ? ' seg-down' : ''}`}
                         aria-pressed={preset === q.id}
                         disabled={!p.buckets.length}
                         title={p.definition}

@@ -114,18 +114,40 @@
   border-radius: 50%;
   background: var(--brand);
 }
-.market-card-result {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  margin-top: auto;
-  min-height: 40px;
-}
 .market-card-big {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--text);
+}
+/* Settled: a compact card (title, result line, winning range), never stretched to an open card's height. */
+.markets-settled {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.market-grid-compact {
+  align-items: start;
+}
+.market-card-done {
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+}
+.market-card-done .market-card-head {
+  align-items: center;
+}
+.market-card-done .tag-won,
+.market-card-done .tag-lost {
+  flex: none;
+}
+.market-card-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  row-gap: 2px;
+}
+.market-card-range {
+  flex-basis: 100%;
 }
 .market-card[data-phase='settled'],
 .market-card[data-phase='voided'] {

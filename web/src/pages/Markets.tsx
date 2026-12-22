@@ -4,7 +4,7 @@ import { useApp, useNow } from '../state';
 import { PythCredit } from '../components/PythCredit';
 import { LiveBotsNote } from '../components/BotLabel';
 import { oracleKind } from '../lib/oracle';
-import { bucketRanges, closeDate, nyStamp, openDate, openUsd, phaseOf, toUsdc, usd } from '../lib/format';
+import { bucketRanges, closeDate, nyStamp, openDate, openUsd, phaseOf, signedPct, toUsdc, usd } from '../lib/format';
 import { weekendWindow } from '../lib/nytime';
 import { isNoticeablyStale } from '../lib/snapshots';
 import { displayName, isPracticeSymbol, siteMode, type SiteMode } from '../copy';
@@ -103,6 +103,8 @@ export function MarketsPage() {
   let settledSeen = 0;
   const shown = showAll ? filtered : filtered.filter((x) => !done(x.phase) || ++settledSeen <= SETTLED_SHOWN);
   const hidden = filtered.length - shown.length;
+  const active = shown.filter((x) => !done(x.phase));
+  const past = shown.filter((x) => done(x.phase));
   const nothingOpen = markets !== null && counts.open === 0;
 
   return (
@@ -169,12 +171,26 @@ export function MarketsPage() {
         </div>
       )}
 
-      {markets && shown.length > 0 && (
+      {markets && active.length > 0 && (
         <div className="market-grid">
-          {shown.map(({ s, phase }) => (
+          {active.map(({ s, phase }) => (
             <MarketCard key={s.market.id} s={s} phase={phase} now={now} mode={mode} bet={byId.get(s.market.id)} />
           ))}
         </div>
+      )}
+      {markets && past.length > 0 && (
+        <section className="markets-settled" aria-labelledby="settled-h">
+          {filter !== 'settled' && (
+            <h2 id="settled-h" className="section-title">
+              Settled
+            </h2>
+          )}
+          <div className="market-grid market-grid-compact" aria-label={filter === 'settled' ? 'Settled markets' : undefined}>
+            {past.map(({ s, phase }) => (
+              <SettledCard key={s.market.id} s={s} phase={phase} mode={mode} bet={byId.get(s.market.id)} />
+            ))}
+          </div>
+        </section>
       )}
       {markets && shown.length === 0 && !nothingOpen && (
         <div className="empty">
@@ -200,10 +216,19 @@ export function MarketsPage() {
   );
 }
 
-/** Percent of the market's odds on the Up (or Down) side. */
-function sideChance(s: MarketSnapshot, side: 'higher' | 'lower'): number {
-  const p = presetBuckets(s.market.edges_bps, side);
-  return p.buckets.reduce((a, k) => a + (s.odds[k] ?? 0), 0);
+/**
+ * The Up (or Down) quick pick: the same ranges the market page selects. When the market has no 0% edge,
+ * the range around the start belongs to neither side, so the two chances don't add to 100%. That's why the
+ * buttons carry no %: the chance and what it covers are in the tooltip.
+ */
+function side(s: MarketSnapshot, id: 'higher' | 'lower', verb: string): { hint: string } {
+  const p = presetBuckets(s.market.edges_bps, id);
+  const chance = p.buckets.reduce((a, k) => a + (s.odds[k] ?? 0), 0);
+  const e = s.market.edges_bps;
+  const k = id === 'higher' ? p.buckets[0] - 1 : p.buckets[p.buckets.length - 1];
+  const edge = e[k] ?? 0;
+  const where = edge === 0 ? (id === 'higher' ? 'at or above the start' : 'below the start') : `${id === 'higher' ? 'above' : 'below'} ${signedPct(edge, edge % 100 === 0 ? 0 : 1)}`;
+  return { hint: `${pct0(chance)} chance it ${verb} ${where}` };
 }
 
 const pct0 = (p: number) => `${Math.round(p * 100)}%`;
@@ -221,9 +246,9 @@ function MarketCard({ s, phase, now, mode, bet }: { s: MarketSnapshot; phase: Ph
     .sort((a, b) => b.p - a.p)
     .slice(0, 2);
   const left = closeDate(m).getTime() - now;
-  const settled = phase === 'Settled' || phase === 'Voided';
-  const up = sideChance(s, 'higher');
-  const down = sideChance(s, 'lower');
+  const verb = weekendish ? 'opens' : 'ends';
+  const up = side(s, 'higher', verb);
+  const down = side(s, 'lower', verb);
   const inBets = Math.max(0, toUsdc(m.collateral - m.deposit));
 
   const pill =
@@ -234,13 +259,7 @@ function MarketCard({ s, phase, now, mode, bet }: { s: MarketSnapshot; phase: Ph
       </span>
     ) : phase === 'Closed' ? (
       <span className="pill pill-muted">Awaiting price</span>
-    ) : phase === 'Settled' ? (
-      <span className="pill pill-muted">Settled</span>
-    ) : (
-      <span className="pill pill-muted">Refunded</span>
-    );
-
-  const result = bet?.state === 'won' ? 'won' : bet?.state === 'lost' ? 'lost' : null;
+    ) : null;
 
   return (
     <article className="card market-card" data-phase={phase.toLowerCase()}>
@@ -259,21 +278,7 @@ function MarketCard({ s, phase, now, mode, bet }: { s: MarketSnapshot; phase: Ph
         </div>
       </header>
 
-      {settled ? (
-        <div className="market-card-result">
-          {phase === 'Settled' ? (
-            <p>
-              <span className="muted">{weekendish ? 'Opened at' : 'Ended at'}</span> <span className="num market-card-big">{usd(openUsd(m))}</span>
-            </p>
-          ) : (
-            <p className="muted">Called off. Everyone refunded.</p>
-          )}
-          {result === 'won' && <span className="tag-won">Won</span>}
-          {result === 'lost' && <span className="tag-lost">Lost</span>}
-          {bet?.state === 'refund' && <span className="tag-won">Refund</span>}
-        </div>
-      ) : (
-        <>
+      <>
           <ul className="market-card-odds" aria-label="Most likely ranges">
             {top.map(({ p, k }) => (
               <li key={k}>
@@ -284,11 +289,13 @@ function MarketCard({ s, phase, now, mode, bet }: { s: MarketSnapshot; phase: Ph
           </ul>
           {phase === 'Trading' ? (
             <div className="market-card-actions">
-              <a className="btn btn-up-outline" href={`${href}?pick=up`} aria-label={`Up on ${name}, ${pct0(up)} chance`}>
-                Up <span className="num">{pct0(up)}</span>
+              <a className="btn btn-up-outline" href={`${href}?pick=up`} title={up.hint} aria-label={`Up on ${name}. ${up.hint}`}>
+                <Icon name="arrowUp" size={16} />
+                Up
               </a>
-              <a className="btn btn-down-outline" href={`${href}?pick=down`} aria-label={`Down on ${name}, ${pct0(down)} chance`}>
-                Down <span className="num">{pct0(down)}</span>
+              <a className="btn btn-down-outline" href={`${href}?pick=down`} title={down.hint} aria-label={`Down on ${name}. ${down.hint}`}>
+                <Icon name="arrowDown" size={16} />
+                Down
               </a>
             </div>
           ) : (
@@ -298,18 +305,56 @@ function MarketCard({ s, phase, now, mode, bet }: { s: MarketSnapshot; phase: Ph
               </a>
             </div>
           )}
-        </>
-      )}
+      </>
 
       <footer className="market-card-foot">
         <span className="num">{usd(inBets, 0)} in bets</span>
-        {bet && !result && bet.state !== 'refund' && (
+        {bet && (
           <span className="market-card-mine">
             <span aria-hidden="true" className="dot" />
             You have a bet
           </span>
         )}
       </footer>
+    </article>
+  );
+}
+
+/** A settled (or called-off) market: the result in one line, your Won/Lost tag, and the winning range. */
+function SettledCard({ s, phase, mode, bet }: { s: MarketSnapshot; phase: Phase; mode: SiteMode; bet?: Bet }) {
+  const m = s.market;
+  const name = displayName(m.symbol);
+  const weekendish = mode !== 'practice';
+  const title = weekendish ? `${name} at Monday's open` : `${name} at ${localTime(openDate(m).getTime())}`;
+  const voided = phase === 'Voided';
+  const range = voided ? null : bucketRanges(m)[m.winning]?.priceLabel;
+  const tag =
+    bet?.state === 'won' ? (
+      <span className="tag-won">Won</span>
+    ) : bet?.state === 'lost' ? (
+      <span className="tag-lost">Lost</span>
+    ) : bet?.state === 'refund' ? (
+      <span className="tag-won">Refund</span>
+    ) : null;
+  return (
+    <article className="card market-card market-card-done" data-phase={phase.toLowerCase()}>
+      <header className="market-card-head">
+        <Avatar symbol={m.symbol} size="sm" />
+        <h2 className="market-card-title grow">
+          <a className="stretched" href={`#/market/${m.id}`}>
+            {title}
+          </a>
+        </h2>
+        {tag}
+      </header>
+      {voided ? (
+        <p className="muted small">Called off. Everyone refunded.</p>
+      ) : (
+        <p className="market-card-line">
+          <span className="muted">{weekendish ? 'Opened at' : 'Ended at'}</span> <span className="num market-card-big">{usd(openUsd(m))}</span>
+          {range && <span className="muted small num market-card-range">Winning range {range}</span>}
+        </p>
+      )}
     </article>
   );
 }
