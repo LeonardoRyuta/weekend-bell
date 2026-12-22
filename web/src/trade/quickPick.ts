@@ -55,3 +55,12 @@ export function alreadyBought(saved: SavedPick | null, user: string, nowHeld: bi
 export function isInAppBrowser(ua: string): boolean {
   return /FBAN|FBAV|FB_IAB|Instagram|Twitter|TwitterAndroid|Telegram|TikTok|musical_ly|BytedanceWebview|LinkedInApp|MicroMessenger|Snapchat|Line\/|; wv\)/i.test(ua);
 }
+
+/** Errors that mean the fee sponsor or the fee itself failed, not the trade. */
+export function feeTrouble(e: unknown): boolean {
+  const name = (e as { name?: string } | null)?.name;
+  const failure = (e as { failure?: string } | null)?.failure;
+  if (name === 'ChannelsError' && failure === 'unavailable') return true;
+  const t = (e instanceof Error ? e.message : String(e)).toLowerCase();
+  return /insufficient ?fee|txinsufficientfee|fee (is )?too (high|low)|resource fee|fee sponsor|sponsor is busy|channels/.test(t);
+}

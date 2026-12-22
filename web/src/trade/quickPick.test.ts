@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alreadyBought, clearPick, heldOn, isInAppBrowser, loadPick, savePick } from './quickPick';
+import { feeTrouble, alreadyBought, clearPick, heldOn, isInAppBrowser, loadPick, savePick } from './quickPick';
 
 function mem() {
   const m = new Map<string, string>();
@@ -35,5 +35,15 @@ describe('quick pick memory', () => {
     expect(isInAppBrowser('Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Version/4.0 Chrome/120 Mobile')).toBe(true);
     expect(isInAppBrowser('Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1')).toBe(false);
     expect(isInAppBrowser('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36')).toBe(false);
+  });
+});
+
+describe('fee trouble', () => {
+  it('spots sponsor and fee failures, not trade failures', () => {
+    const ch = Object.assign(new Error('The fee sponsor (OpenZeppelin Channels) is busy or unreachable right now.'), { name: 'ChannelsError', failure: 'unavailable' });
+    expect(feeTrouble(ch)).toBe(true);
+    expect(feeTrouble(new Error('transaction failed: txInsufficientFee'))).toBe(true);
+    expect(feeTrouble(new Error('Error(Contract, #3)'))).toBe(false);
+    expect(feeTrouble(new Error('You cancelled it'))).toBe(false);
   });
 });

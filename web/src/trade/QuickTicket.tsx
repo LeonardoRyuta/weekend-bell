@@ -11,11 +11,13 @@ import { recordTrade } from '../bets/ledger';
 import { explainError } from '../status/errors';
 import type { MarketSnapshot } from '../lib/types';
 import { moveText, multipleText, sideQuote, type Side, type SideQuote } from './sides';
-import { alreadyBought, clearPick, heldOn, isInAppBrowser, loadPick, savePick } from './quickPick';
+import { alreadyBought, feeTrouble, clearPick, heldOn, isInAppBrowser, loadPick, savePick } from './quickPick';
 import { describeBuckets } from './ticket';
 import { bucketRanges } from '../lib/format';
 
 const CHIPS = [5, 10, 25];
+
+
 const SLOW_MS = 10_000;
 
 export interface Bought {
@@ -33,7 +35,7 @@ type Stage = { kind: 'idle' } | { kind: 'running'; step: 3 | null; since: number
  * and test money start in the background as soon as it opens; the steps are named while they run.
  */
 export function QuickTicket({ snap, side, onClose, onDone, resumed }: { snap: MarketSnapshot; side: Side; onClose: () => void; onDone: (b: Bought) => void; resumed?: boolean }) {
-  const { client, address, quick, quickAccount, bump, notify } = useApp();
+  const { client, address, wallet, quick, quickAccount, bump, notify } = useApp();
   const m = snap.market;
   const name = displayName(m.symbol);
   const mode = siteMode(client);
@@ -80,15 +82,15 @@ export function QuickTicket({ snap, side, onClose, onDone, resumed }: { snap: Ma
   const title = practice ? `${name} is ${dir} than ${line} at ${at}` : mode === 'mock' ? `${name} opens ${dir} than ${line}` : `${name} opens ${dir} than ${line}`;
   const movedWhat = practice ? `the crowd’s ${at} price` : 'Monday’s forecast';
 
-  const buy = async (force?: SideQuote) => {
-    if (running) return;
+  const buy = async (force?: SideQuote, classic = false) => {
+    if (running && !classic) return;
     setStage({ kind: 'running', step: null, since: Date.now() });
     setNow(Date.now());
     let user: string | null = null;
     let fresh: MarketSnapshot | null = null;
     let plan: SideQuote | null = force ?? null;
     try {
-      user = await quickAccount();
+      user = await quickAccount(classic ? { classic: true } : undefined);
       setStage((s) => (s.kind === 'running' ? { ...s, step: 3 } : s));
       fresh = await client.getMarket(m.id);
       if (phaseOf(fresh.market, Date.now()) !== 'Trading') throw new Error(practice ? 'Bets on this round just closed. The next round is open.' : 'Trading on this market just closed.');
@@ -121,8 +123,18 @@ export function QuickTicket({ snap, side, onClose, onDone, resumed }: { snap: Ma
       } catch {
         /* fall through to the error */
       }
+      // Sponsored fees failing (testnet fee spikes, the sponsor refusing): retry once with the
+      // browser's plain test wallet, which pays its own fees from free test XLM.
+      // A smart-account setup that fails (its creation costs the sponsor the most) falls back the same way.
+      const setupFailed = user === null && (!wallet || wallet.account === 'smart');
+      if (!classic && client.mode === 'testnet' && (!wallet || wallet.kind === 'burner') && (feeTrouble(e) || setupFailed)) {
+        notify({ kind: 'info', text: 'Stellar testnet fees are unusually high right now, so we switched you to a plain test wallet. Still free.' });
+        setStage({ kind: 'idle' });
+        await buy(force, true);
+        return;
+      }
       const ex = explainError(e);
-      setStage({ kind: 'error', text: ex.text });
+      setStage({ kind: 'error', text: feeTrouble(e) ? 'Stellar testnet fees are unusually high right now. Try again in a minute.' : ex.text });
     }
   };
 

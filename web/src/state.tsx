@@ -7,6 +7,7 @@ import { forgetBurner, loadBurner } from './wallet/burner';
 import { privyEnabled, privySignIn, privySignOut } from './wallet/privyStore';
 import { demoWallet, passkeyModeFor, passkeySignOut, passkeyWallet, privyWallet, smartAccountsOf } from './wallet/smart';
 import { isContractAddress } from './lib/aa/auth';
+import { AA_SWITCH_KEY } from './lib/aa/config';
 import { needsOnboarding, runOnboarding, type OnboardState } from './onboarding/machine';
 import { clientDeps } from './onboarding/deps';
 
@@ -92,7 +93,7 @@ interface AppState {
    * Makes sure there is a funded account, creating a browser test wallet without any dialog when
    * signed out. Safe to call many times: one run at a time. Resolves with the address.
    */
-  quickAccount: () => Promise<string>;
+  quickAccount: (opts?: { classic?: boolean }) => Promise<string>;
   /** Runs a write with a pending toast, a result toast and a refresh. */
   run: (label: string, fn: () => Promise<TxResult>, doneText?: (r: TxResult) => string) => Promise<TxResult | null>;
 }
@@ -291,7 +292,13 @@ export function AppProvider({
 
   const closeOnboarding = useCallback(() => setOnboarding(null), []);
 
-  const quickAccount = useCallback((): Promise<string> => {
+  const quickAccount = useCallback((opts?: { classic?: boolean }): Promise<string> => {
+    // Plain-key fallback: when sponsored smart-account fees fail (testnet fee spikes), use the same
+    // browser key as a classic account paying its own fees from friendbot XLM, now and after reloads.
+    if (opts?.classic) {
+      quickRun.current = null;
+      window.localStorage.setItem(AA_SWITCH_KEY, 'off');
+    }
     if (quickRun.current) return quickRun.current;
     const runIt = async (): Promise<string> => {
       if (client.mode === 'mock') {
@@ -304,7 +311,9 @@ export function AppProvider({
         return a;
       }
       setQuick({ phase: 'account' });
-      const a = address ?? (await activate(demoWallet(client, window.localStorage), true, true));
+      const demo = demoWallet(client, window.localStorage);
+      const plain = (demo as { classic?: NamedSigner | null }).classic;
+      const a = opts?.classic && plain ? await activate(plain, true, true) : (address ?? (await activate(demo, true, true)));
       const deps = clientDeps(client);
       if (await needsOnboarding(a, deps).catch(() => false)) {
         const s = await runOnboarding(a, deps, (st) => setQuick({ phase: st.current === 'drip' ? 'money' : 'account' }));
