@@ -16,6 +16,8 @@ export interface Collectable {
   /** Expected amount (USDC), for the button and the toast. */
   amount: number;
   kind: 'won' | 'refund';
+  /** What was paid, when known: kept with the collect so P&L survives the position leaving the contract. */
+  paid?: number | null;
 }
 
 export function useCollect() {
@@ -40,7 +42,7 @@ export function useCollect() {
         },
         onDone: (r) => {
           const got = typeof r.value === 'bigint' ? toUsdc(r.value) : c.amount;
-          recordCollect(client.contractId, who, c.marketId, got, { symbol: c.symbol, where: c.where, hash: r.hash });
+          recordCollect(client.contractId, who, c.marketId, got, { symbol: c.symbol, where: c.where, hash: r.hash, ...(c.paid ? { paid: c.paid } : {}) });
           // bets/ is the source of truth: drop the bet now, the next read confirms it.
           markCollected(c.marketId);
         },

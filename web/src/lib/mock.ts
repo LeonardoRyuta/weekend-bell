@@ -11,11 +11,14 @@ import {
   type Market,
   type MarketSnapshot,
   type OracleView,
+  type TradeEvent,
   type TxResult,
   type WeekendBellClient,
 } from './types';
 
 const MOCK_USER = 'GDMOCKWEEKENDBELLDEMOWALLETXXXXXXXXXXXXXXXXXXXXXXXXXXXXX';
+/** Made-up traders for the seeded activity. */
+const MOCK_TRADERS = ['GBMOCKTRADERONEXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', 'GCMOCKTRADERTWOXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', 'GAMOCKTRADERTHREEXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'];
 const B_USDC = 100;
 const FEE_BPS = 100;
 const EXP = -2; // synthetic prices in cents
@@ -63,6 +66,7 @@ export class MockClient implements WeekendBellClient {
   private frozen = new Map<number, number[]>();
   private opens = new Map<number, bigint>(); // synthetic open price, revealed at settlement
   private balances = new Map<string, bigint>();
+  private trades = new Map<number, TradeEvent[]>(); // newest first
   private trust = new Set<string>([MOCK_USER]);
   private r = rng(20261218);
 
@@ -102,15 +106,19 @@ export class MockClient implements WeekendBellClient {
         this.opens.set(m.id, wk.openPrice);
         this.seedTrades(m, wk, phase === 'trading' ? 6 : 10);
         if (phase === 'settled') {
+          const win = L.bucketForGap(Number(L.gapBps(wk.openPrice, m.ref_price)), m.edges_bps);
+          const pos = m.shares.map((_, i) => (i === win ? 12n * UNIT : i === win + 1 ? 5n * UNIT : 0n));
+          this.record(m, MOCK_USER, 'buy', pos, this.withFee(m, this.grossBuy(m, pos)), Number(m.close_ts) * 1000 - 5 * 3600_000);
           this.applySettle(m, wk.openPrice);
-          this.positions.set(`${m.id}:${MOCK_USER}`, m.shares.map((_, i) => (i === m.winning ? 12n * UNIT : i === m.winning + 1 ? 5n * UNIT : 0n)));
+          this.positions.set(`${m.id}:${MOCK_USER}`, pos);
         }
         if (phase === 'voided') {
+          const pos = m.shares.map((_, i) => (i === 6 ? 8n * UNIT : i === 7 ? 4n * UNIT : 0n));
+          this.record(m, MOCK_USER, 'buy', pos, this.withFee(m, this.grossBuy(m, pos)), Number(m.close_ts) * 1000 - 5 * 3600_000);
           m.status = 'Voided';
           this.frozen.set(m.id, this.snapshot(m).odds);
-          const pos = m.shares.map((_, i) => (i === 6 ? 8n * UNIT : i === 7 ? 4n * UNIT : 0n));
-          this.positions.set(`${m.id}:${MOCK_USER}`, pos);
           m.shares = m.shares.map((x, i) => x + pos[i]);
+          this.positions.set(`${m.id}:${MOCK_USER}`, pos);
         }
       });
     });
@@ -165,6 +173,7 @@ export class MockClient implements WeekendBellClient {
       if (k > 0 && this.r() > 0.5) delta[k - 1] = fromUsdc(3 + this.r() * 6);
       if (k < 10 && this.r() > 0.5) delta[k + 1] = fromUsdc(3 + this.r() * 6);
       const cost = this.grossBuy(m, delta);
+      this.record(m, MOCK_TRADERS[t % MOCK_TRADERS.length], 'buy', delta, this.withFee(m, cost), Number(m.close_ts) * 1000 - (n - t) * 40 * 60_000 - 6 * 3600_000);
       m.shares = m.shares.map((s, i) => s + delta[i]);
       m.collateral += cost;
       m.fees += (cost * BigInt(m.fee_bps)) / 10_000n;
@@ -208,6 +217,22 @@ export class MockClient implements WeekendBellClient {
     return { hash: fakeHash(this.r), value };
   }
 
+  private withFee(m: Market, gross: bigint): bigint {
+    return gross + (gross * BigInt(m.fee_bps) + 9_999n) / 10_000n;
+  }
+
+  /** Keeps a trade for the activity list and for "Paid" in the portfolio (newest first). */
+  private record(m: Market, user: string, kind: 'buy' | 'sell', shares: bigint[], amount: bigint, at = Date.now(), hash = fakeHash(this.r)) {
+    const list = this.trades.get(m.id) ?? [];
+    list.push({ kind, user, shares: [...shares], amount, at: Math.min(at, Date.now()), txHash: hash });
+    list.sort((a, b) => b.at - a.at);
+    this.trades.set(m.id, list);
+  }
+
+  async recentTrades(id: number, limit = 12): Promise<TradeEvent[]> {
+    return (this.trades.get(id) ?? []).slice(0, limit).map((t) => ({ ...t, shares: [...t.shares] }));
+  }
+
   async listMarkets() {
     return this.markets.map((m) => this.snapshot(m));
   }
@@ -248,7 +273,9 @@ export class MockClient implements WeekendBellClient {
     const key = `${id}:${user}`;
     const pos = await this.position(id, user);
     this.positions.set(key, pos.map((p, i) => p + shares[i]));
-    return this.tx(total);
+    const r = this.tx(total);
+    this.record(m, user, 'buy', shares, total, Date.now(), r.hash);
+    return r;
   }
 
   async sell(user: string, id: number, shares: bigint[], minReturn: bigint) {
@@ -265,7 +292,9 @@ export class MockClient implements WeekendBellClient {
     m.fees += gross - net;
     this.positions.set(`${id}:${user}`, pos.map((p, i) => p - shares[i]));
     this.balances.set(user, (this.balances.get(user) ?? 0n) + net);
-    return this.tx(net);
+    const r = this.tx(net);
+    this.record(m, user, 'sell', shares, net, Date.now(), r.hash);
+    return r;
   }
 
   async claim(user: string, id: number) {

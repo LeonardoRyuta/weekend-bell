@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aggregate, betSentence, betState, collectable, summarize, toBet } from './aggregate';
+import { aggregate, betState, collectable, summarize, toBet } from './aggregate';
 import { readLedger, recordCollect, recordTrade } from './ledger';
 import { market } from '../trade/fixtures';
 import { UNIT, type Market, type MarketSnapshot } from '../lib/types';
@@ -11,7 +11,6 @@ const snapOf = (over: Partial<Market>): MarketSnapshot => {
   return { market: m, odds: m.prior_bps.map((p) => p / 10_000), impliedOpen: 100 };
 };
 const pos = (i: number, usdc: number) => Array.from({ length: 11 }, (_, k) => (k === i ? BigInt(Math.round(usdc * 100)) * (UNIT / 100n) : 0n));
-const when = () => '21:30';
 
 describe('bet states', () => {
   it('open, waiting, won, lost and refund', () => {
@@ -46,18 +45,14 @@ describe('bet states', () => {
   });
 });
 
-describe('bet sentences', () => {
-  it('open: what you picked, what you paid, what you get', () => {
+describe('bet fields', () => {
+  it('names practice symbols, describes the range and keeps the settled price', () => {
     const b = toBet({ deployment: 'sandbox', mode: 'practice', snap: snapOf({ symbol: 'SYNTH_A' }), position: pos(5, 18.11), paid: 10 }, NOW)!;
     expect(b.name).toBe('Stock A');
-    expect(betSentence(b, when)).toBe('You picked $99.50 to $100.50 and paid $10.00. If it settles there you get $18.11. Trading closes at 21:30.');
-  });
-
-  it('won and lost read plainly; lost is honest about the money', () => {
+    expect(b.where).toBe('between $99.50 and $100.50');
+    expect([b.payMin, b.payMax, b.paid]).toEqual([18.11, 18.11, 10]);
     const won = toBet({ deployment: 'main', mode: 'live', snap: snapOf({ status: 'Settled', winning: 5, open_price: 10_010_000n }), position: pos(5, 18.11) }, NOW)!;
-    expect(betSentence(won, when)).toBe('It opened at $100.10, inside your range. $18.11 is yours to collect.');
-    const lost = toBet({ deployment: 'main', mode: 'live', snap: snapOf({ status: 'Settled', winning: 9, open_price: 10_434_000n }), position: pos(5, 18.11), paid: 10 }, NOW)!;
-    expect(betSentence(lost, when)).toBe('It opened at $104.34, outside your range ($99.50 to $100.50). The $10.00 you paid is gone.');
+    expect([won.settledAt, won.collect, won.paid]).toEqual([100.1, 18.11, null]);
   });
 });
 
@@ -67,6 +62,12 @@ describe('portfolio summary', () => {
     const lost = toBet({ deployment: 'main', mode: 'live', snap: snapOf({ status: 'Settled', winning: 9, open_price: 10_434_000n }), position: pos(5, 18.11), paid: 4 }, NOW)!;
     const s = summarize([open, lost], { 3: { paid: 5, collected: 12.5 }, 9: { paid: 2 } });
     expect(s).toEqual({ inOpen: 10, pnl: 3.5 });
+  });
+
+  it('counts wins waiting to be collected, and skips bets whose price paid is unknown', () => {
+    const won = toBet({ deployment: 'main', mode: 'live', snap: snapOf({ status: 'Settled', winning: 5, open_price: 10_010_000n }), position: pos(5, 18.11), paid: 6 }, NOW)!;
+    const unknown = toBet({ deployment: 'main', mode: 'live', snap: snapOf({ status: 'Settled', winning: 5, open_price: 10_010_000n }), position: pos(5, 5) }, NOW)!;
+    expect(summarize([won, unknown], { 4: { paid: 0, collected: 9 } }).pnl).toBe(12.11);
   });
 });
 

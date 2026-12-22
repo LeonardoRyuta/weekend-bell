@@ -48,9 +48,11 @@ export function recordTrade(contractId: string, address: string, marketId: numbe
   write(contractId, address, l, store);
 }
 
-export function recordCollect(contractId: string, address: string, marketId: number, amount: number, meta: Pick<LedgerEntry, 'symbol' | 'where' | 'hash'> = {}, now = Date.now(), store: Store | null = storage()): void {
+/** `meta.paid` (e.g. read from the contract's events) fills in what was paid when this browser has no record of it. */
+export function recordCollect(contractId: string, address: string, marketId: number, amount: number, meta: Partial<Pick<LedgerEntry, 'symbol' | 'where' | 'hash' | 'paid'>> = {}, now = Date.now(), store: Store | null = storage()): void {
   const l = readLedger(contractId, address, store);
   const e = l[marketId] ?? { paid: 0 };
-  l[marketId] = { ...e, ...meta, collected: amount, collectedAt: now };
+  const paid = e.paid > 0.004 ? e.paid : (meta.paid ?? e.paid);
+  l[marketId] = { ...e, ...meta, paid, collected: amount, collectedAt: now };
   write(contractId, address, l, store);
 }

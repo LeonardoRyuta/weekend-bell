@@ -16,7 +16,7 @@ import type { DeploymentName } from '../lib/client';
 /** Times in the viewer's zone for practice rounds, New York time for real weekends. */
 export const whenFor = (b: Pick<Bet, 'mode'>) => (ms: number) => (b.mode === 'practice' ? localTime(ms) : nyStamp(new Date(ms), false));
 
-const asCollectable = (b: Bet): Collectable => ({ marketId: b.marketId, symbol: b.symbol, where: b.where, amount: b.collect, kind: b.state === 'refund' ? 'refund' : 'won' });
+const asCollectable = (b: Bet): Collectable => ({ marketId: b.marketId, symbol: b.symbol, where: b.where, amount: b.collect, kind: b.state === 'refund' ? 'refund' : 'won', paid: b.paid });
 
 /** "between $99.50 and $100.50" -> "$99.50 – $100.50"; "at $106.00 or higher" -> "$106.00+". */
 export const rangeText = (where: string) =>
@@ -26,6 +26,8 @@ export const rangeText = (where: string) =>
     .replace(/\bbelow (\$)/g, 'Under $1');
 
 const money = (x: number | null) => (x === null || Math.abs(x) < 0.005 ? '–' : usd(x));
+/** Show "Paid" only when at least one row knows it: a column of dashes says nothing. */
+const anyPaid = (xs: { paid: number | null }[]) => xs.some((x) => x.paid !== null && Math.abs(x.paid) >= 0.005);
 const otherName = (d: string) => (d === 'main' ? 'live markets' : d === 'sandbox' ? 'practice markets' : `the ${d} deployment`);
 
 function MarketCell({ b, href }: { b: Bet; href: string }) {
@@ -45,13 +47,14 @@ function CollectButton({ b }: { b: Bet }) {
   const { busy } = useTx();
   const inFlight = busy(`collect:${b.marketId}`);
   return (
-    <button className="btn btn-primary btn-sm" disabled={inFlight} onClick={() => void collect(asCollectable(b))}>
+    <button className="btn btn-secondary btn-sm" disabled={inFlight} onClick={() => void collect(asCollectable(b))}>
       {inFlight ? 'Collecting…' : `${b.state === 'refund' ? 'Refund' : 'Collect'} ${usd(b.collect)}`}
     </button>
   );
 }
 
 function OpenTable({ bets, href, now }: { bets: Bet[]; href: (b: Bet) => string; now: number }) {
+  const paid = anyPaid(bets);
   return (
     <div className="table-wrap">
       <table className="table pf-table">
@@ -59,9 +62,11 @@ function OpenTable({ bets, href, now }: { bets: Bet[]; href: (b: Bet) => string;
           <tr>
             <th scope="col">Market</th>
             <th scope="col">Range</th>
-            <th scope="col" className="r">
-              Paid
-            </th>
+            {paid && (
+              <th scope="col" className="r">
+                Paid
+              </th>
+            )}
             <th scope="col" className="r">
               Payout if right
             </th>
@@ -77,7 +82,7 @@ function OpenTable({ bets, href, now }: { bets: Bet[]; href: (b: Bet) => string;
                 <MarketCell b={b} href={href(b)} />
               </td>
               <td className="pf-range">{rangeText(b.where)}</td>
-              <td className="num">{money(b.paid)}</td>
+              {paid && <td className="num">{money(b.paid)}</td>}
               <td className="num up pf-strong">{b.payMax - b.payMin < 0.005 ? usd(b.payMax) : `${usd(b.payMin)}–${usd(b.payMax)}`}</td>
               <td className="num">
                 {b.state === 'won' ? (
@@ -114,6 +119,7 @@ interface Done {
 }
 
 function SettledTable({ rows, testnet }: { rows: Done[]; testnet: boolean }) {
+  const paid = anyPaid(rows);
   return (
     <div className="table-wrap">
       <table className="table pf-table">
@@ -121,9 +127,11 @@ function SettledTable({ rows, testnet }: { rows: Done[]; testnet: boolean }) {
           <tr>
             <th scope="col">Market</th>
             <th scope="col">Range</th>
-            <th scope="col" className="r">
-              Paid
-            </th>
+            {paid && (
+              <th scope="col" className="r">
+                Paid
+              </th>
+            )}
             <th scope="col" className="r">
               Result
             </th>
@@ -144,7 +152,7 @@ function SettledTable({ rows, testnet }: { rows: Done[]; testnet: boolean }) {
                 </a>
               </td>
               <td className="pf-range">{r.range || '–'}</td>
-              <td className="num">{money(r.paid)}</td>
+              {paid && <td className="num">{money(r.paid)}</td>}
               <td className="num">
                 {r.result === 'lost' ? (
                   <span className="tag-lost">Lost</span>
@@ -187,7 +195,7 @@ export function BetsPage() {
   const { bets, here, elsewhere, toCollect, ledger, error, reload } = useBets();
   const { collectAll, progress } = useCollect();
   const now = useNow(1000);
-  const [tab, setTab] = useState<'open' | 'settled'>('open');
+  const [picked, setTab] = useState<'open' | 'settled' | null>(null);
   const ready = here.filter((b) => (b.state === 'won' || b.state === 'refund') && b.collect > 0);
   const open = here.filter((b) => b.state === 'open' || b.state === 'waiting');
   const sum = summarize(here, ledger);
@@ -223,6 +231,9 @@ export function BetsPage() {
         hash: e.hash,
       })),
   ];
+
+  // Until a tab is picked, open bets first, or settled ones when nothing is open.
+  const tab = picked ?? (open.length === 0 && settled.length > 0 ? 'settled' : 'open');
 
   if (!address) {
     return (
@@ -270,7 +281,7 @@ export function BetsPage() {
             {sum.pnl < -0.004 ? '−' : sum.pnl > 0.004 ? '+' : ''}
             {usd(Math.abs(sum.pnl))}
           </span>
-          <span className="stat-sub">Settled bets in this browser</span>
+          <span className="stat-sub">Settled bets</span>
         </div>
       </div>
 
