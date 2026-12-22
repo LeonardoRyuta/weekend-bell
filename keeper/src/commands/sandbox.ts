@@ -184,7 +184,7 @@ interface CycleReport {
 
 export async function cmdSandboxCycle(argv: string[]) {
   const { values } = parseArgs({ args: argv, options: {
-    "no-create": { type: "boolean" }, "no-bots": { type: "boolean" }, "dry-run": { type: "boolean" },
+    "no-create": { type: "boolean" }, "no-bots": { type: "boolean" }, bots: { type: "boolean" }, "dry-run": { type: "boolean" },
     contract: { type: "string" }, "write-deployments": { type: "boolean" },
   } });
   useSandboxFiles();
@@ -332,7 +332,7 @@ export async function cmdSandboxCycle(argv: string[]) {
           });
           console.log(`  created #${r.value} ${s.symbol} ref ${describe(p)} (${rg.session} ranges ±${rg.edgesBps.at(-1)} bps) tx ${r.hash}`);
           rep.created.push(`#${r.value} ${s.symbol} ${p.px} ${r.hash}`);
-          if (!values["no-bots"]) {
+          if (values.bots && !values["no-bots"]) { // opt-in: testnet rent makes each trade ~25 XLM
             const m = await wb.getMarket(Number(r.value));
             const rand = rng(plan.endS + s.feedId);
             for (const b of SANDBOX_BOTS) {

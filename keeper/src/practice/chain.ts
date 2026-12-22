@@ -23,7 +23,7 @@ export function practiceMessage(signer: TestSigner, tsUs: bigint, feedId: number
 
 export const VOID_AFTER_S = 259_200;
 /** Unsettled markets whose void time passed less than this long ago are swept each cycle. */
-export const VOID_SWEEP_S = 6 * 3600;
+export const VOID_SWEEP_S = 3 * 3600;
 
 /** First market id with open_ts_us >= tsUs (ids are created in open-time order), by bisection. */
 export async function firstIdOpeningAfter(wb: WeekendBell, count: number, tsUs: bigint, read = (i: number) => wb.getMarket(i)) {
