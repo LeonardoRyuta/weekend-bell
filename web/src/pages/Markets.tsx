@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { HowSheet } from './About';
 import { useMarkets } from '../lib/useMarkets';
 import { isRolling, localTime } from '../lib/rolling';
 import { useApp, useNow } from '../state';
@@ -190,7 +191,7 @@ export function MarketsPage() {
         {markets && markets.length > 0 && <PythCredit what="Prices" />}
       </div>
 
-      <HowItWorks open={howOpen} onClose={() => setHowOpen(false)} mode={mode} />
+      <HowSheet open={howOpen} onClose={() => setHowOpen(false)} />
     </div>
   );
 }
@@ -385,7 +386,7 @@ function NextOpen({ mode, rolling, schedule, now }: { mode: SiteMode; rolling: b
         </h2>
         <p className="muted">
           In <span className="num">{shortIn(at - now)}</span>
-          {mode === 'live' ? '. Practice markets run all week with fake prices.' : '.'}
+          {mode === 'live' ? '. Practice rounds run all week on live Hyperliquid prices.' : '.'}
         </p>
       </div>
       {mode === 'live' && client.mode === 'testnet' && available.includes('sandbox') && (
@@ -394,55 +395,5 @@ function NextOpen({ mode, rolling, schedule, now }: { mode: SiteMode; rolling: b
         </a>
       )}
     </section>
-  );
-}
-
-function HowItWorks({ open, onClose, mode }: { open: boolean; onClose: () => void; mode: SiteMode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
-  const steps: { icon: 'target' | 'shield' | 'coins'; title: string; text: string }[] = [
-    { icon: 'target', title: 'Pick a price range', text: mode === 'practice' ? 'Where will the stock be when the market ends?' : 'Where will the stock open on Monday?' },
-    { icon: 'shield', title: 'Pay up front', text: 'What you pay is the most you can lose.' },
-    { icon: 'coins', title: 'Collect if you’re right', text: 'Each winning share pays $1.' },
-  ];
-  return (
-    <dialog ref={ref} className="modal" aria-labelledby="how-h" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
-      <div className="modal-head">
-        <h2 id="how-h" className="modal-title">
-          How it works
-        </h2>
-        <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>
-          <Icon name="x" size={18} />
-        </button>
-      </div>
-      <ol className="how-steps">
-        {steps.map((s, i) => (
-          <li key={s.title}>
-            <span className="how-icon">
-              <Icon name={s.icon} size={18} />
-            </span>
-            <div>
-              <p className="how-title">
-                {i + 1}. {s.title}
-              </p>
-              <p className="muted">{s.text}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <div className="modal-foot">
-        <a className="btn btn-ghost" href="#/about" onClick={onClose}>
-          Learn more
-        </a>
-        <button type="button" className="btn btn-primary" onClick={onClose}>
-          Got it
-        </button>
-      </div>
-    </dialog>
   );
 }

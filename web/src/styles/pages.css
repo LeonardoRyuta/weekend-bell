@@ -308,3 +308,30 @@
     width: 100%;
   }
 }
+
+/* How it works (20 s): three cards, in the sheet and on the page. */
+.how-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.how-sheet .how-cards {
+  grid-template-columns: 1fr;
+  margin: var(--s-3) 0;
+}
+.how-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--s-4);
+}
+.how-card h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.mk-chip {
+  align-self: flex-start;
+}

@@ -20,6 +20,7 @@ import { pickHero } from './pick';
 import { Sparkline } from './Sparkline';
 import { ProofStrip } from './ProofStrip';
 import { BetweenWeekends } from './BetweenWeekends';
+import { HowSheet } from '../pages/About';
 import { QuickTicket, type Bought } from '../trade/QuickTicket';
 import { loadPick } from '../trade/quickPick';
 
@@ -77,6 +78,7 @@ export function HomePage() {
   const [flash, setFlash] = useState<{ id: number; dir: 'up' | 'down'; n: number } | null>(null);
   const [after, setAfter] = useState<Bought | null>(null);
   const onPick = (p: Pick) => setTicket(p);
+  const [how, setHow] = useState(false);
   const now = useNow(1000);
   const mode = siteMode(client);
   const kind: HeroKind = mode === 'practice' ? 'practice' : 'weekend';
@@ -115,7 +117,7 @@ export function HomePage() {
   return (
     <div className="page home">
       {hero ? (
-        <Hero snap={hero} kind={kind} now={now} onPick={onPick} flash={flash?.id === hero.market.id ? flash.dir : null} sticky={!ticket} />
+        <Hero snap={hero} kind={kind} now={now} onPick={onPick} flash={flash?.id === hero.market.id ? flash.dir : null} sticky={!ticket} onHow={() => setHow(true)} />
       ) : markets === null ? (
         error ? (
           <div className="notice notice-error" role="alert">
@@ -187,6 +189,7 @@ export function HomePage() {
 
       <ProofStrip />
 
+      <HowSheet open={how} onClose={() => setHow(false)} />
       {ticket && <QuickTicket key={`${ticket.snap.market.id}${ticket.side}`} snap={ticket.snap} side={ticket.side} resumed={ticket.resumed} onClose={() => setTicket(null)} onDone={done} />}
     </div>
   );
@@ -222,7 +225,7 @@ export function SideButtons({ snap, onPick, disabled, size = 'lg' }: { snap: Mar
   );
 }
 
-function Hero({ snap, kind, now, onPick, flash, sticky }: { snap: MarketSnapshot; kind: HeroKind; now: number; onPick: (p: Pick) => void; flash: 'up' | 'down' | null; sticky: boolean }) {
+function Hero({ snap, kind, now, onPick, flash, sticky, onHow }: { snap: MarketSnapshot; kind: HeroKind; now: number; onPick: (p: Pick) => void; flash: 'up' | 'down' | null; sticky: boolean; onHow: () => void }) {
   const { client } = useApp();
   const m = snap.market;
   const name = displayName(m.symbol);
@@ -326,9 +329,9 @@ function Hero({ snap, kind, now, onPick, flash, sticky }: { snap: MarketSnapshot
                 Live on Stellar: used by a lender ›
               </a>
             )}
-            <a className="btn-text small" href="#/about">
+            <button type="button" className="btn-text small" onClick={onHow}>
               How it works (20 s)
-            </a>
+            </button>
           </div>
         </div>
 

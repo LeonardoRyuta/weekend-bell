@@ -17,7 +17,6 @@ import { TradePanel, type Receipt } from '../trade/TradePanel';
 import { SellPanel } from '../trade/SellPanel';
 import { ResultPanel } from '../trade/ResultPanel';
 import { Activity, Details, Rules } from '../trade/MarketInfo';
-import { UsedBy } from '../marks/UsedBy';
 import { VerifiedBadge } from '../marks/Verified';
 import { PanelSheet, useNarrow } from '../trade/PanelSheet';
 import { planSpan, spanBetween } from '../trade/span';
@@ -454,7 +453,11 @@ export function MarketDetailPage({ id }: { id: number }) {
             )}
           </section>
 
-          <UsedBy symbol={m.symbol} />
+          {cmode === 'live' && (
+            <a className="hero-chip mk-chip" href="#/developers">
+              Live on Stellar: lending apps read this market&rsquo;s forecast ›
+            </a>
+          )}
           <Rules name={name} mode={cmode} when={rulesWhen} closes={closesText} feeBps={m.fee_bps} />
           <Activity snap={snap} />
           <Details snap={snap} phase={phase!} />

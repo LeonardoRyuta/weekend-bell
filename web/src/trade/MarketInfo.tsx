@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../state';
 import { useBots } from '../components/BotLabel';
-import { OracleView } from '../components/OracleView';
 import { OFFICIAL_PYTH_VERIFIER, oracleKind } from '../lib/oracle';
 import { TESTNET_LOG_URL, botKind } from '../lib/bots';
 import { accountUrl, bucketRanges, contractUrl, shortAddr, toUsdc, txUrl, usd } from '../lib/format';
@@ -228,10 +227,9 @@ export function Details({ snap, phase }: { snap: MarketSnapshot; phase: Phase })
             </div>
           ) : null}
         </dl>
-        <details className="mk-dev">
-          <summary>Read this price from another contract</summary>
-          <OracleView symbol={m.symbol} snap={snap} live={phase === 'Trading'} />
-        </details>
+        <p className="small">
+          <a href="#/developers">Read this price from another contract ›</a>
+        </p>
       </details>
     </section>
   );

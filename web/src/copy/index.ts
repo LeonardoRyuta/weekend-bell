@@ -86,8 +86,8 @@ export const COPY: Record<CopyMode, Copy> = {
     question: (name, when) => `Where will ${name} be at ${when}?`,
     questionPast: (name, when) => `Where did ${name} land at ${when}?`,
     ifInRange: 'If it ends in your range you get',
-    howSettled: (when) => `The price at ${when} comes from a test key, not a real feed. Same contract and maths as the real markets.`,
-    disclosure: 'Practice round: made-up prices and test money, nothing real at stake.',
+    howSettled: (when) => `Settles on Hyperliquid’s last one-minute price before ${when}, signed by our test key. Same contract and maths as the real markets.`,
+    disclosure: 'Practice round: prices from Hyperliquid (24/7), not the official exchange. Free test money.',
     rangeHead: 'Price when the round ends',
     markLabel: 'Crowd expects',
     markHint: 'Where the odds say the price will be: the odds-weighted middle of every range.',
@@ -111,7 +111,7 @@ export const COPY: Record<CopyMode, Copy> = {
     disclosure: 'Real stock prices from Pyth. Test money on Stellar testnet, with no value.',
     rangeHead: 'Monday open',
     markLabel: 'Crowd expects',
-    markHint: 'The crowd’s guess for Monday’s open: the odds-weighted middle of every range. Other contracts can read it as the weekend mark.',
+    markHint: 'The crowd’s guess for Monday’s open: the odds-weighted middle of every range. Lending apps on Stellar can read it.',
     priceTakenAt: (t) => `Bell rang ${t}`,
     wonHere: 'Opened here',
   },
@@ -202,8 +202,8 @@ export const hasFriendlyName = (symbol: string) => displayName(symbol) !== symbo
 /** The full-width mode line under the header, and where its switch goes. */
 export const MODE_LINE: Record<SiteMode, { line: string; short: string; other: 'main' | 'sandbox' | null; otherLabel: string | null }> = {
   practice: {
-    line: 'Practice mode: fake prices and free test money. New markets every 30 min.',
-    short: 'Practice mode: fake prices, test money.',
+    line: 'Practice: Hyperliquid prices (24/7) and free test money. A new round every 30 min.',
+    short: 'Practice: Hyperliquid prices, test money.',
     other: 'main',
     otherLabel: 'Switch to live',
   },
