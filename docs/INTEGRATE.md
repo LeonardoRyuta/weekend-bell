@@ -1,0 +1,220 @@
+# Integrate: read the weekend price from a Soroban contract
+
+For a lender, vault or perp protocol on Stellar (for example a Blend pool) that holds tokenized US stocks and needs a price while the stock market is closed. Everything below is on **Stellar testnet** and was checked against `contracts/weekend-bell/src/lib.rs` and `contracts/weekend-guard/src/lib.rs`.
+
+**Short version:** point your pool at **Weekend Guard**, not at Weekend Bell directly. The guard serves Pyth's verified price on weekdays and Weekend Bell's forecast at weekends, caps every weekend step at 3% and refuses anything more than 10% from Friday's close. Read Weekend Bell directly only if you want the raw forecast, its range or its cost to move.
+
+## Contracts (testnet)
+
+| Contract | Id | What it serves |
+|---|---|---|
+| Weekend Bell v3 (live weekend markets) | `CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D` | `TSLA`, `QQQ`, `VOO`: the forecast of Monday's open while a weekend market trades, the Pyth-verified open after it settles |
+| Weekend Guard | `CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT` | `wbTSLA`, `wbQQQ`, `wbVOO` by token address: Pyth on weekdays, the capped forecast at weekends, or `None` |
+| Practice sandbox | `CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q` | `TSLA`, `US100`, `US500`: 30-minute practice rounds on Hyperliquid perp prices **signed by our test key**. Same Wasm and the same calls, so it is good for trying the interface at any hour. Never use it as a real price source. |
+
+Ids also live in [`deployments/testnet.json`](../deployments/testnet.json), [`deployments/sandbox.json`](../deployments/sandbox.json) and [`contracts/weekend-guard/deployment.testnet.json`](../contracts/weekend-guard/deployment.testnet.json).
+
+Test stock tokens (valueless SACs, issuer `GBP6PEVC…QNMW`): wbTSLA `CBBOWUGDCU3QNFX65RONMVMMRFJXOPNORUVI7CHLQ5MSBN67CVYBOGYG`, wbQQQ `CBLHIELTISSFXXBH255DCUCJZELMU453ZGDF2XL4DES6AMLIRYYV35J5`, wbVOO `CB3SYRETVKHQPSNKDYKMVUTWPU3OWAYWNEA557YOIJVDOWCX3H2EFDA6`.
+
+## The SEP-40 surface
+
+Both contracts implement the `sep-40-oracle` 1.4.0 read surface with identical XDR types:
+
+```rust
+pub struct PriceData { pub price: i128, pub timestamp: u64 }   // timestamp: unix seconds
+pub enum Asset { Stellar(Address), Other(Symbol) }
+```
+
+| Call | Weekend Bell v3 | Weekend Guard |
+|---|---|---|
+| `base() -> Asset` | `Other("USD")` | `Other("USD")` |
+| `assets() -> Vec<Asset>` | every registered symbol as `Other(symbol)`, then every mapped token as `Stellar(token)` | `Stellar(token)` for each registered token |
+| `decimals() -> u32` | `7` | `7` |
+| `resolution() -> u32` | `1`: points are written per event (each trade, each settle), not on a tick | `300` (`Config::resolution`, the keeper's intended interval) |
+| `lastprice(asset: Asset) -> Option<PriceData>` | the newest point of the asset's symbol (see below) | the guarded price now, or `None` |
+| `price(asset: Asset, timestamp: u64) -> Option<PriceData>` | the newest point with `point.timestamp <= timestamp`; `None` if older than the oldest point kept | the same, over served records |
+| `prices(asset: Asset, records: u32) -> Option<Vec<PriceData>>` | the last `records` points, newest first; `None` for an unknown asset, an empty history or `records == 0` | the same |
+
+**History depth:** 32 points per symbol on Weekend Bell (`MARK_HISTORY`) and 32 served records per token on the guard (`HISTORY_LEN`). The oldest are dropped first.
+
+**Prices:** 7 decimals, US dollars: `1_234_500_000` means $123.45. (Practice rounds on US100 and US500 are in index points, not dollars.)
+
+### Asset mapping
+
+- `Asset::Other(Symbol)`: the symbol the market trades, `"TSLA"`, `"QQQ"` or `"VOO"` on v3.
+- `Asset::Stellar(Address)`: a token mapped to a symbol by the admin with `map_asset(token, symbol)`. On v3, wbTSLA → `TSLA`, wbQQQ → `QQQ` and wbVOO → `VOO` are mapped ([wbTSLA](https://stellar.expert/explorer/testnet/tx/933041c029f6f2f028bd24150e22234ab0ebd42615a10c77a5b78d769d14a2fb), [wbQQQ](https://stellar.expert/explorer/testnet/tx/4a3569e5e96f43a8ff401163bf31fe492ea92e8aa943ff8af6686e780029e55e), [wbVOO](https://stellar.expert/explorer/testnet/tx/0f81a6794facdd2e5b0123ba2cc2d376c0876bc19aee6627bf084a690840edd4)). This is the form Blend asks for.
+- The guard answers **only** `Stellar(token)` for registered tokens; anything else gives `None` (`UnknownAsset`).
+
+## What Weekend Bell's `lastprice` returns, and when
+
+Only the symbol's current live market writes the history: the newest market for that symbol that is not a replay and has `b >= 10` test USDC. Replays and tiny markets never write it.
+
+| Moment | Point written | `price` | `timestamp` |
+|---|---|---|---|
+| `create_market` (weekend 2: Thu 24 Dec 18:00 UTC) | yes | the forecast from the opening odds (`implied_open`) | ledger time of creation |
+| every `buy` and `sell` | yes | the new forecast (`implied_open` after the trade) | ledger time of the trade |
+| trading closed (`close_ts`, weekend 2: Sun 27 Dec 23:00 UTC) to settlement | no | the last forecast, frozen | the last trade |
+| `settle` | yes | the Pyth-verified open | the open instant, Monday 09:30:00 ET (`settle_ts_us / 1e6`) |
+| `settle_late` (the 09:30 message was provably stale) | yes | the verified 09:35:00.000 price | Monday 09:35:00 ET |
+| between weekends | no | the last verified open | that Monday 09:30 (or 09:35) |
+| after a void (nobody settled within 72 h) | no | the last traded forecast | that trade |
+| before the symbol's first live market | – | `None` | – |
+
+So `lastprice` has two **kinds** of answer, and SEP-40 has no field for which one you got:
+
+- **forecast**: the market's expected Monday open, while the market is open;
+- **verified open**: the real open, checked on chain against Pyth's signed message.
+
+To tell them apart, find the symbol's current market (below) and compare: if its `status` is `Settled` and `point.timestamp == settle_ts_us / 1_000_000`, the point is the verified open; if its `status` is `Open`, it is a forecast. [`web/src/lib/markInfo.ts`](../web/src/lib/markInfo.ts) does exactly this.
+
+**Finding the current market.** There is no `latest_market(symbol)` getter. Scan ids from `market_count() - 1` down to 0 with `get_market(id)` and take the first one with your `symbol`, `replay == false` and `b >= 100_000_000`. One market per symbol per weekend, so this is a short scan.
+
+On 22 Dec 2026, v3's `lastprice` for `TSLA` returns `null`: weekend 1 ran on the previous v2 contract, and v3's first live markets are scheduled to open on Thu 24 Dec at 13:00 ET (18:00 UTC). Until then, try the calls on the practice sandbox.
+
+## Staleness: what to check
+
+- **The forecast's timestamp is the last trade, not "now".** A quiet market can show a timestamp hours old while it is still the current forecast. Rejecting on age alone during a weekend would reject a valid price; rejecting nothing would accept a forecast whose market has closed or voided. Check the market's `status` and `close_ts`, or let the guard do it.
+- **The verified open is a single instant.** It is the right price at Monday 09:30 ET and goes stale as soon as the session moves. On weekdays use a live source (Pyth through the guard, which serves Pyth only while at most 5 minutes old).
+- **If your protocol rejects prices older than N hours** (many lenders do), the forecast during a quiet weekend and the Monday open on Tuesday will both trip it. That is one more reason to read the guard: its weekend snapshots carry the ledger time of the snapshot and are served only while at most 1 hour old.
+- **Treat Weekend Bell as a weekend source.** Outside the weekend window, use your weekday oracle. The guard implements that switch for you.
+
+## Weekend Guard: the recommended consumer
+
+Point the pool's oracle at the guard and ask for `lastprice(Asset::Stellar(token))`, the call Blend already makes. Its rules (`default_config()`, also the testnet config; read it with `config()`):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `max_age` | 300 s | a regular-session Pyth price is served while at most 5 min old (this always wins, weekend or not) |
+| weekend window | Fri 20:00 UTC → Mon 14:30 UTC (`fri_close` 72,000 s, `mon_open` 52,200 s after 00:00 UTC) | the only time the forecast can be served |
+| `ref_max_age` | 4 days | the Friday reference (the newest stored Pyth price) must be this fresh for the weekend path |
+| `mark_max_age` | 3,600 s | a weekend snapshot is served while at most 1 h old |
+| `max_move_bps` | 300 | each snapshot moves at most 3% from the previous one; the first of a weekend moves at most 3% from Friday's reference |
+| `min_interval` | 300 s | at most one snapshot per token every 5 min |
+| `band_bps`, `policy` | 1,000, `Refuse` | a snapshot more than ±10% from Friday's reference is refused (`Clamp` would cut it to the band edge instead) |
+| `min_publishers` | 3 | for Pyth prices |
+
+Both writes are permissionless: `refresh(update: Bytes) -> Result<u32, Error>` stores a verified Pyth price, and `refresh_mark(token: Address) -> Result<PriceData, Error>` snapshots Weekend Bell's `lastprice` (inside the window only). The live keeper calls `refresh_mark` about every 45 minutes per token through the weekend.
+
+`quote(asset: Asset) -> (Verdict, Option<PriceData>)` is `lastprice` plus the reason:
+
+| Verdict | Price | When |
+|---|---|---|
+| `Regular` | Pyth | a regular-session Pyth price at most `max_age` old |
+| `Weekend` | the capped forecast | in the window, Friday reference fresh, snapshot from this weekend and at most 1 h old, within ±10% |
+| `WeekendClamped` | the band edge | as above but outside the band, with policy `Clamp` |
+| `UnknownAsset` | `None` | not `Stellar(token)`, or the token is not registered |
+| `StalePrice` | `None` | no fresh Pyth price and not in the weekend window (overnight, a holiday like Fri 25 Dec before 20:00 UTC, or a stopped keeper) |
+| `NoReference` | `None` | in the window, but the Friday reference is missing or older than 4 days |
+| `StaleMark` | `None` | in the window, but no snapshot from this weekend, or it is over 1 h old |
+| `Diverged` | `None` | the snapshot is outside ±10% and the policy is `Refuse` |
+
+On `None`, the demo lender ([`contracts/weekend-guard/lender`](../contracts/weekend-guard/lender)) stops new borrows and withdrawals against debt but still accepts repayments. Its test `weekend_mark_keeps_the_pool_open_and_bounds_an_attack` pushes the forecast to 100× and shows the attacker can borrow at most what the +10% band allows. Snapshots carry the snapshot's ledger time as their `timestamp`.
+
+## What it costs to move the forecast
+
+```rust
+pub fn mark_cost(env: Env, market_id: u32, target_bps: i32) -> Result<MarkCost, Error>
+
+pub struct MarkCost {
+    pub bucket: u32,       // the top range for an upward move, range 0 for a downward one
+    pub shares: i128,      // shares of that range to buy, 7 decimals
+    pub cost: i128,        // total price including the fee, test USDC with 7 decimals
+    pub mark_before: i128, // implied_open now
+    pub mark_after: i128,  // implied_open after the trade
+}
+```
+
+`target_bps` is relative to the current forecast (`100` = +1%, `-100` = −1%). Buying only the outer range is the cheapest way to shift the market maker's mean, so `cost` is a lower bound on what any single trade needs to move the forecast that far. It scales linearly with the market's liquidity `b`. Errors: `BadParams` (#13) for 0 or `|target_bps| > 10000`, `Unreachable` (#22) if the move goes past the outer range's midpoint or needs more than the share cap.
+
+`cost` is capital spent, not an attacker's final loss: a pusher who sells back later recovers part of it, less the fee both ways and whatever other traders take by trading against the push. A lender's real protection is the guard's 3% step cap and ±10% band; `mark_cost` tells you how much the market charges before the guard is even involved.
+
+Other read-only helpers on Weekend Bell: `get_market(market_id) -> Market`, `market_count() -> u32`, `implied_open(market_id) -> i128` (the forecast, 7 decimals), `odds(market_id) -> Vec<i128>` (each range's probability, scaled by 1e7), `feed_of(symbol) -> Option<u32>`.
+
+## Try it from the CLI
+
+Stellar CLI 30 needs a `--source-account` even for a read; with `--send=no` any funded testnet address works (no key needed), for example the v3 admin's public address used below.
+
+```bash
+SRC=GBM42LKQIZN2TOWOM2C4FBU62GKDJAWIKMLOYQ6HVVMPUNUED6HYXFBU
+BELL=CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D
+GUARD=CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT
+SBX=CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q
+WBTSLA=CBBOWUGDCU3QNFX65RONMVMMRFJXOPNORUVI7CHLQ5MSBN67CVYBOGYG
+inv() { stellar contract invoke --network testnet --source-account $SRC --send=no --id "$@"; }
+
+inv $BELL -- base                                          # {"Other":"USD"}
+inv $BELL -- decimals                                      # 7
+inv $BELL -- assets                                        # [{"Other":"TSLA"},{"Other":"QQQ"},{"Other":"VOO"},{"Stellar":"CBBOW…"},…]
+inv $BELL -- lastprice --asset '{"Other":"TSLA"}'          # null until the first live v3 market (Thu 24 Dec)
+inv $BELL -- lastprice --asset "{\"Stellar\":\"$WBTSLA\"}" # the same point, by token address
+inv $GUARD -- quote --asset "{\"Stellar\":\"$WBTSLA\"}"    # ["StalePrice",null] on a weekday evening
+
+# Practice sandbox (Hyperliquid prices signed by our test key): works at any hour
+inv $SBX -- lastprice --asset '{"Other":"TSLA"}'           # {"price":"<7 decimals>","timestamp":<unix s>}
+inv $SBX -- prices --asset '{"Other":"TSLA"}' --records 3  # newest first
+N=$(( $(inv $SBX -- market_count) - 1 ))                   # newest round (one of TSLA, US100, US500)
+inv $SBX -- get_market --market_id $N                      # symbol, ref_price, edges_bps, close_ts, status…
+inv $SBX -- mark_cost --market_id $N --target_bps 100      # {"bucket":11,"cost":…,"mark_after":…,"mark_before":…,"shares":…}
+inv $SBX -- mark_cost --market_id $N --target_bps=-100     # a negative value needs the = form
+```
+
+The sandbox's `lastprice` belongs to its newest round; to read a specific practice round use `get_market` and `implied_open` (see [PRACTICE.md](PRACTICE.md)).
+
+## Rust: a consumer contract
+
+The types match the `sep-40-oracle` crate, so its `PriceFeedClient` works too. Without the dependency:
+
+```rust
+use soroban_sdk::{contractclient, contracttype, Address, Env, Symbol};
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PriceData { pub price: i128, pub timestamp: u64 }
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Asset { Stellar(Address), Other(Symbol) }
+
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum Verdict { Regular, Weekend, WeekendClamped, UnknownAsset, StalePrice, NoReference, StaleMark, Diverged }
+
+#[contractclient(name = "GuardClient")]
+pub trait Guard {
+    fn decimals(env: Env) -> u32;
+    fn lastprice(env: Env, asset: Asset) -> Option<PriceData>;
+    fn quote(env: Env, asset: Asset) -> (Verdict, Option<PriceData>);
+}
+
+/// Collateral value of `amount` stock tokens (7 decimals) in USD (7 decimals), or None to pause.
+pub fn collateral_value(env: &Env, guard: &Address, stock: &Address, amount: i128) -> Option<i128> {
+    let feed = GuardClient::new(env, guard);
+    let p = feed.lastprice(&Asset::Stellar(stock.clone()))?; // None: stale, diverged or unknown: stop borrowing
+    Some(amount * p.price / 10_000_000)                      // decimals() == 7
+}
+```
+
+To read the raw forecast instead, call `lastprice(Asset::Other(Symbol::new(&env, "TSLA")))` on Weekend Bell with the same client shape, and apply the staleness checks above yourself. The guard's own call into Weekend Bell is `read_mark` in [`contracts/weekend-guard/src/lib.rs`](../contracts/weekend-guard/src/lib.rs).
+
+## TypeScript: `markInfo`
+
+[`web/src/lib/markInfo.ts`](../web/src/lib/markInfo.ts) (tested in `markInfo.test.ts`) turns one market snapshot plus the `lastprice` answer into what a developer wants to see, and the app's **For developers** page shows it per stock:
+
+| Field | Meaning |
+|---|---|
+| `kind` | `forecast`, `verified-open` or `none` (voided, or no price yet) |
+| `price`, `ts` | what `lastprice` returns, in dollars, and its timestamp |
+| `p10`, `p90` | the likely range: the 10th and 90th percentile of the market's odds (forecasts only) |
+| `costUp`, `costDown` | test USDC to move the forecast ±1%, from `mark_cost(±100)` when read from the contract (`costSource: 'contract'`), else a local LMSR estimate (`'estimate'`) |
+| `ref` | the reference price (Friday's close for a live market) |
+| `closeAt`, `openAt` | when trading closes and when the result is taken (ms) |
+| `open` | the verified open, once settled |
+
+The same file exports `cliLine(contractId, symbol)` and `rustSnippet(contractId, symbol)`, the copy-ready lines on that page.
+
+## Limits
+
+- Testnet only. The money is self-issued test USDC; the live weekend traders are our labelled bots plus anyone who joins.
+- The admin is a single trusted key that can replace the verifier (`set_verifier`). It cannot choose a settlement price: `settle` accepts only the one signed message at the exact open timestamp.
+- Unaudited: an internal review only ([REVIEW_CONTRACT.md](REVIEW_CONTRACT.md)).
+- Pyth's 09:30:00.000 price is Pyth's aggregate, not the exchange's official opening-auction print.
