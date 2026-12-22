@@ -110,6 +110,8 @@ export class MockClient implements WeekendBellClient {
           const pos = m.shares.map((_, i) => (i === win ? 12n * UNIT : i === win + 1 ? 5n * UNIT : 0n));
           this.record(m, MOCK_USER, 'buy', pos, this.withFee(m, this.grossBuy(m, pos)), Number(m.close_ts) * 1000 - 5 * 3600_000);
           this.applySettle(m, wk.openPrice);
+          // One demo market shows the late-open path (settle_late: the 09:35 message, after a provably stale 09:30).
+          if (n === 2) m.settle_ts_us = m.open_ts_us + 300_000_000n;
           this.positions.set(`${m.id}:${MOCK_USER}`, pos);
         }
         if (phase === 'voided') {
@@ -210,6 +212,7 @@ export class MockClient implements WeekendBellClient {
     m.status = 'Settled';
     m.open_price = openPrice;
     m.winning = L.bucketForGap(gap, m.edges_bps);
+    m.settle_ts_us = m.open_ts_us;
     this.settleHashes.set(m.id, fakeHash(this.r));
   }
 
@@ -340,11 +343,18 @@ export class MockClient implements WeekendBellClient {
   }
 
   async oracle(symbol: string): Promise<OracleView> {
-    // Same rule as the contract (v2): the newest live (non-replay) market for the symbol, while still Open.
-    const newest = this.markets.filter((m) => m.symbol === symbol && !m.replay).sort((a, b) => b.id - a.id)[0];
-    if (!newest || newest.status !== 'Open') return { decimals: 7, price: null, timestamp: null };
-    const s = this.snapshot(newest);
-    return { decimals: 7, price: BigInt(Math.round(s.impliedOpen * 1e7)), timestamp: BigInt(Math.floor(Date.now() / 1000)) };
+    // Same rule as the contract (v3): the newest live market's implied open while it is Open; after it
+    // settles, the last settled open (stamped with the settling time). None before any live market.
+    const live = this.markets.filter((m) => m.symbol === symbol && !m.replay);
+    const open = live.filter((m) => m.status === 'Open').sort((a, b) => Number(b.open_ts_us - a.open_ts_us))[0];
+    if (open) {
+      const s = this.snapshot(open);
+      return { decimals: 7, price: BigInt(Math.round(s.impliedOpen * 1e7)), timestamp: open.last_trade_ts ?? BigInt(Math.floor(Date.now() / 1000)) };
+    }
+    const done = live.filter((m) => m.status === 'Settled').sort((a, b) => Number(b.open_ts_us - a.open_ts_us))[0];
+    if (!done) return { decimals: 7, price: null, timestamp: null };
+    const usd = Number(done.open_price) * 10 ** done.exponent;
+    return { decimals: 7, price: BigInt(Math.round(usd * 1e7)), timestamp: (done.settle_ts_us ?? done.open_ts_us) / 1_000_000n };
   }
 
   async settleTxHash(id: number) {

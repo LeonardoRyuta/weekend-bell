@@ -37,6 +37,8 @@ export interface Market {
   created_at?: bigint;
   /** v2: ledger time (unix s) of the last buy or sell. */
   last_trade_ts?: bigint;
+  /** v3: timestamp (µs) of the message that settled it: open_ts_us for settle, later for settle_late. */
+  settle_ts_us?: bigint;
 }
 
 export interface Deployments {

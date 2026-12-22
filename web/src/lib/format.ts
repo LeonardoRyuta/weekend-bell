@@ -102,3 +102,13 @@ export const accountUrl = (id: string) => `${EXPERT}/account/${id}`;
 
 /** "Fri 30 Jan 2026": the Friday whose close is the market's reference. */
 export const weekendLabel = (m: Market) => nyDate(refDate(m), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+
+/** "43m", "2h 10m", "3d 4h": compact, for pills. */
+export function shortIn(ms: number): string {
+  const min = Math.max(0, Math.floor(ms / 60_000));
+  if (min < 1) return '<1m';
+  if (min < 60) return `${min}m`;
+  const h = Math.floor(min / 60);
+  if (h < 48) return `${h}h${min % 60 ? ` ${min % 60}m` : ''}`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}

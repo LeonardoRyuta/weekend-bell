@@ -116,6 +116,7 @@ function decodeMarket(raw: Record<string, unknown>): Market {
     ...(raw.min_publishers !== undefined ? { min_publishers: Number(raw.min_publishers) } : {}),
     ...(raw.created_at !== undefined ? { created_at: big(raw.created_at) } : {}),
     ...(raw.last_trade_ts !== undefined ? { last_trade_ts: big(raw.last_trade_ts) } : {}),
+    ...(raw.settle_ts_us !== undefined ? { settle_ts_us: big(raw.settle_ts_us) } : {}),
   };
 }
 
