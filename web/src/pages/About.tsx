@@ -25,13 +25,12 @@ export function AboutPage() {
         <div className="about-cols">
           <p>
             US exchanges close from Friday 16:00 to Monday 09:30. Crypto venues keep trading stock perpetuals through the
-            weekend anyway, with no real stock price to anchor them. On Hyperliquid alone, stock and index perps traded{' '}
-            <strong>$108.6 billion</strong> in November 2026.
+            weekend anyway, on venues such as Hyperliquid, with no real stock price to anchor them.
           </p>
           <p>
-            Those weekend prices are thin and often wrong, and they come with leverage. On Sunday 22 November NVDA traded around{' '}
-            <strong>$135</strong>; on Monday it opened at <strong>$167</strong>. Wrong weekend prices liquidate
-            people, and one large seller can set off a cascade.
+            Those weekend prices are thin and often wrong, and they come with leverage. Over the weekend of 20 November the NVDA
+            perp was up about <strong>6%</strong> on Friday&rsquo;s close by Sunday; on Monday the stock opened about{' '}
+            <strong>33%</strong> higher. Wrong weekend prices liquidate people, and one large seller can set off a cascade.
           </p>
         </div>
         <p>
@@ -83,15 +82,15 @@ export function AboutPage() {
           </p>
         </div>
         <table className="about-table">
-          <caption>Backtest of the market maker with $1,000 of liquidity, against a skilled trader using Sunday perp prices</caption>
+          <caption>Backtest of the market maker with $1,000 of liquidity and the 1% fee, against a skilled trader using Sunday perp prices</caption>
           <tbody>
             <tr>
               <th scope="row">Average result per market</th>
-              <td className="fig">+$83</td>
+              <td className="fig">+$127</td>
             </tr>
             <tr>
-              <th scope="row">Worst single market</th>
-              <td className="fig">−$3,752</td>
+              <th scope="row">Markets where it lost</th>
+              <td className="fig">32%</td>
             </tr>
             <tr>
               <th scope="row">Hard cap on loss, never exceeded</th>
@@ -100,8 +99,9 @@ export function AboutPage() {
           </tbody>
         </table>
         <p className="muted small">
-          Backtest on Hyperliquid trade.xyz hourly perps and Yahoo daily opens, 29 weekends. Results are before fees and dominated
-          by November; treat them as a sanity check, not a forecast.
+          Backtest (318 market-weekends, b = $1,000, 1% fee): against a trader using the Sunday perp price, the market maker
+          averaged +$127 per market and lost in 32% of markets, never beyond its $4,605 cap. The data is Hyperliquid trade.xyz
+          hourly perps and Yahoo daily opens over 29 weekends, dominated by November; treat it as a sanity check, not a forecast.
         </p>
       </section>
 

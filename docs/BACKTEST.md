@@ -52,7 +52,7 @@ This is research done before the build (17 Dec 2026). It is not a forecast of pr
 - **Correlation:** the Sunday move's correlation with the gap was 0.64.
 - **Size:** Monday's open moved about **1.5×** the Sunday move (regression slope 1.52; 0.93–1.62 across leave-one-out fits).
 - **Big misses**
-  - NVDA, weekend of 20 Nov: the Sunday move was +6.2%, and the open was +28.6% (log).
+  - NVDA, weekend of 20 Nov: the Sunday move was +6.2%, and the open was +28.6% (log; about +6.4% and +33% as simple returns on Friday's close).
   - TSLA, weekend of 4 Dec: the Sunday move was +0.2%, and the open was −10.2%.
 
 **Contract as counterparty (b = $1,000 per market, 318 markets)**

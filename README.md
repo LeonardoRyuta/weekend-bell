@@ -90,7 +90,7 @@ Every link opens stellar.expert. The full list is in [docs/TESTNET_LOG.md](docs/
 |---|---|
 | `weekend_bell` v3 contract (real Pyth verifier) | [`CBY7KWF4…RK2SZ6D`](https://stellar.expert/explorer/testnet/contract/CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D), [deploy tx](https://stellar.expert/explorer/testnet/tx/eeefa268e474fb607299c2887aa9adb76ea576b27fde6d5062ad78ff3a6936bf) |
 | v3 `settle` with Pyth's real signed open (TSLA replay, 9 Mar 2026) | [`5e8b861d…`](https://stellar.expert/explorer/testnet/tx/5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60) |
-| v3 stale-open proof: `settle` refused (#19 StaleOpen), `settle_late` with the 09:35:00.000 message (VOO, 13 Apr 2026) | [`927d82f6…`](https://stellar.expert/explorer/testnet/tx/927d82f6f7b56381273c11433b7fa1113a5a69b587494bbc63584386bdd9ba37) |
+| v3 stale-open proof: `settle` was refused in simulation (#19 StaleOpen); the linked tx is `settle_late` with the 09:35:00.000 message (VOO, 13 Apr 2026) | [`927d82f6…`](https://stellar.expert/explorer/testnet/tx/927d82f6f7b56381273c11433b7fa1113a5a69b587494bbc63584386bdd9ba37) |
 | Live weekend 1 (18 to 21 Dec 2026, v2 markets #2–#4): settles on the Monday 09:30:00.000 price | [TSLA](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8), [QQQ](https://stellar.expert/explorer/testnet/tx/9425fe45e3cc8680d93b2182ac148ec89fc68c92d55b8e8e1175ecd1166cf23d), [VOO](https://stellar.expert/explorer/testnet/tx/adbfa757ce0cda84d7640842fbe93cfeecad84df43fd0df5d687420c66e8730f) |
 | Weekend Guard (SEP-40 router) | [`CBHKP3SA…VHRBT`](https://stellar.expert/explorer/testnet/contract/CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT), [deploy](https://stellar.expert/explorer/testnet/tx/3f95500281ca1b3b0a1666e5dfb2877332ad032affde8bc727527a8ce7b82a1b), [real Pyth refresh](https://stellar.expert/explorer/testnet/tx/e1ba05131fc8eeeb5339eb2f552c37610dfe9bcce36bf2914084a5c6ef8505cb), [lender borrow](https://stellar.expert/explorer/testnet/tx/dda81b52e4faac5f3e32e2fc6025840b7968ec33fd0450a56267a6bac3d5c1ca) |
 | Rolling practice sandbox (synthetic oracle, 60-minute rounds, a new one every 30 min) | [`CDJUCKGK…QZQ3Q`](https://stellar.expert/explorer/testnet/contract/CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q), [deploy](https://stellar.expert/explorer/testnet/tx/1ef6aaf745a9cd7f741f02ae94e4cb713be3bb06ff79738d2f2882e4fa4de768) |
@@ -115,7 +115,7 @@ npm test                        # keeper unit tests
 
 cd web && npm ci && npm run dev # web app on http://localhost:5173 (?deployment=sandbox for practice rounds, ?mock=1 offline)
 
-cd contracts && cargo test --lib   # all contract crates
+cd ../contracts && cargo test --lib   # all contract crates
 # Windows without MSVC: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test --lib
 ```
 
