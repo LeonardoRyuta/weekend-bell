@@ -1,6 +1,34 @@
-# Oracle: settling on one signed Pyth message
+# Oracle: the weekend mark out, Pyth's signed open in
 
-Weekend Bell settles each market on **Pyth Pro's signed price for the stock at exactly Monday 09:30:00.000 New York time, regular session**. Pyth's own verifier contract on Stellar checks the signature, and our contract checks the fields. This note shows the message format, the exact rule, and why exactly one message can settle a market.
+Weekend Bell is an oracle in both directions. **Out:** while a market trades, its implied Monday open (the *weekend mark*) is served as a SEP-40 price feed that other contracts read. **In:** each market settles on **Pyth Pro's signed price for the stock at exactly Monday 09:30:00.000 New York time, regular session**, checked on chain by Pyth's own verifier. This note covers the mark first, then the message format, the exact settlement rule, and why exactly one message can settle a market.
+
+## The weekend mark: market to SEP-40 to guard to lender
+
+```mermaid
+flowchart LR
+  T[Trader buy / sell] --> WB[weekend_bell<br/>LMSR odds]
+  WB -->|implied_open after every trade| H[(mark history<br/>32 points per symbol)]
+  S[settle: verified<br/>Pyth open] -->|replaces the mark| H
+  H -->|lastprice / price / prices<br/>SEP-40| G[Weekend Guard<br/>refresh_mark, weekend only]
+  G -->|3% step cap, ±10% band<br/>around Friday close| GP[guard lastprice]
+  PY[Pyth weekday price<br/>refresh, verified] --> GP
+  GP -->|lastprice Stellar token| L[demo lender<br/>borrow up to 50% LTV]
+```
+
+- **What the mark is.** `implied_open` = Friday's reference × (1 + the odds-weighted midpoint of the gap ranges), 7 decimals, never negative. The symbol's current live market (newest, non-replay, `b` ≥ 10 tokens) stores it at creation and after every `buy` and `sell`, stamped with the ledger time.
+- **What SEP-40 serves.** `lastprice(asset)` is the newest point; `price(asset, ts)` the newest at or before `ts`; `prices(asset, n)` the newest `n`. `asset` is `Other(symbol)` or `Stellar(token)` after `map_asset`, the form Blend calls. At settlement the verified open becomes the newest point, so between weekends `lastprice` is the last real Monday open. Exact semantics: [`INTERFACE.md`](../contracts/weekend-bell/INTERFACE.md).
+- **What moving it costs.** `mark_cost(id, bps)` returns the cheapest single trade that moves the mark by `bps` (a lower bound for any one trade). Default ranges, b = 100 test USDC, 1% fee: +1% costs about 15.6, −3% about 56.2, and the cost scales linearly with `b`.
+- **How a lender uses it.** [Weekend Guard](../contracts/weekend-guard/README.md) serves Pyth's verified price on weekdays and, inside the weekend window, a snapshot of the mark taken by the permissionless `refresh_mark`: at most every 5 minutes, at most 3% from the previous snapshot, refused (or clamped) beyond ±10% of Friday's close, never older than 1 hour. The demo lender calls the guard's `lastprice(Stellar(wbTSLA))` and fails closed on `None`.
+- **On testnet.** The guard's mark oracle is set to v3 ([`5de98e10…`](https://stellar.expert/explorer/testnet/tx/5de98e1041371b4bc5772069127aa5acd552cec60fab805810cba0c9f0ba6500)); a real Pyth refresh, a `lastprice` read and a lender borrow are in [`TESTNET_LOG.md`](TESTNET_LOG.md#weekend-guard-and-demo-lender-21-dec-2026). Those ran on a weekday (Pyth path). The weekend path runs from Fri 25 Dec 20:00 UTC; until then it is covered by the guard's 31 tests and the lender's 4, including a 100x push on the mark.
+
+Read it yourself against the practice rounds (synthetic prices):
+
+```bash
+stellar contract invoke --network testnet --source-account <any funded testnet key> --send=no \
+  --id CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q -- lastprice --asset '{"Other":"SYNTH_A"}'
+```
+
+## Settlement on one signed Pyth message
 
 > **About the bytes shown here.** Pyth's terms allow submitting Pyth's signed updates on chain through the Pyth contracts. They do not allow redistributing the data itself (Douro Labs data terms §1.4 and §2.7). This repo therefore contains **no real Pyth payloads or prices**. The byte example below is a **synthetic test vector**: an invented price, signed by a public test key in Pyth's exact format. It comes from [`contracts/mock-verifier/README.md`](../contracts/mock-verifier/README.md).
 

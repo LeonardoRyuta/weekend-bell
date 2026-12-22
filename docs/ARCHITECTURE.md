@@ -1,6 +1,6 @@
 # Architecture
 
-Weekend Bell has four parts.
+Weekend Bell is a weekend price feed for US stocks: a fully paid LMSR range market produces the price, the contract serves it over SEP-40, Weekend Guard makes it safe for a lender to read, and Pyth's signed Monday open settles it. It has four parts.
 
 - **On chain:** the market contract `weekend_bell` (v3), and **Weekend Guard**, a SEP-40 oracle router that a lending pool can read, with a demo lender.
 - **Off chain:** a keeper that carries Pyth's signed messages to the contract (run by hand for live weekends, and by a self-relaying GitHub Actions job for the practice sandbox), and a web app for traders, hosted on GitHub Pages.
@@ -45,6 +45,27 @@ flowchart TB
   G -->|refresh: verify_update| V
   L -->|lastprice| G
 ```
+
+## The weekend mark, end to end
+
+```mermaid
+sequenceDiagram
+  participant U as Trader
+  participant WB as weekend_bell (SEP-40)
+  participant G as Weekend Guard (SEP-40)
+  participant L as Lender
+  U->>WB: buy / sell
+  WB->>WB: implied_open -> newest mark point
+  Note over G: weekend window, at most every 5 min (anyone can call)
+  G->>WB: lastprice(Stellar(wbTSLA))
+  WB-->>G: PriceData { price, timestamp }
+  G->>G: step cap 3%, band ±10% of Friday close, age checks
+  L->>G: lastprice(Stellar(wbTSLA))
+  G-->>L: guarded price, or None (borrows pause)
+  Note over WB: Monday: settle on Pyth's signed open, which becomes the newest point
+```
+
+The mark is a by-product of trading, so no keeper is needed to produce it: every `buy` and `sell` writes it, and settlement overwrites it with the verified open. The guard pulls it with `refresh_mark`, which anyone can call (`contracts/weekend-guard/scripts/guard-keeper.mjs mark` does it), and the lender only ever sees the guard's output. Details and testnet status: [ORACLE.md](ORACLE.md#the-weekend-mark-market-to-sep-40-to-guard-to-lender).
 
 ## Contract: `contracts/weekend-bell` (v3)
 
@@ -158,6 +179,7 @@ sequenceDiagram
   WB->>WB: check ts, channel 3, feed, regular session; take deposit
   Note over U: Weekend
   U->>WB: buy / sell (LMSR, fully paid)
+  WB->>WB: store implied_open as the SEP-40 weekend mark
   Note over WB: Sunday 18:00 ET, trading closes
   Note over K: Monday 09:30:00.000 ET
   K->>P: price at Mon 09:30:00.000 ET

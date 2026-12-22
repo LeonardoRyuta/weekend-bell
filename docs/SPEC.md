@@ -2,7 +2,7 @@
 
 The original build spec (17 Dec 2026), updated for contract v3 (21 Dec 2026). The exact as-built interface, with every rule and error code, is [`contracts/weekend-bell/INTERFACE.md`](../contracts/weekend-bell/INTERFACE.md); where the two differ, INTERFACE.md wins.
 
-Weekend Bell lets people trade where a US stock or ETF will **open on Monday**, during the weekend. Each market is fully paid: there is no leverage and nothing can be liquidated. A contract-run LMSR market maker with a known maximum loss quotes every trade. Settlement uses the **Pyth Pro signed price at exactly Monday 09:30:00.000 New York time, regular session**, and Pyth's on-chain verifier on Stellar checks it.
+Weekend Bell produces a weekend price for US stocks and ETFs: during the weekend people trade where a stock will **open on Monday**, and the market's implied open is served as a SEP-40 feed (the weekend mark). Each market is fully paid: there is no leverage and nothing can be liquidated. A contract-run LMSR market maker with a known maximum loss quotes every trade. Settlement uses the **Pyth Pro signed price at exactly Monday 09:30:00.000 New York time, regular session**, and Pyth's on-chain verifier on Stellar checks it.
 
 - **Toolchain:** soroban-sdk 30.0.0, Stellar CLI 30.0.1 (path set via the `STELLAR_CLI` env var if it is not on `PATH`), JS `@stellar/stellar-sdk` 17.4.x, Node 22.12 or later.
 - **Network:** Stellar testnet only.
