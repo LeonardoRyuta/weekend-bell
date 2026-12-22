@@ -19,6 +19,7 @@ import type { MarketSnapshot } from '../lib/types';
 import { pickHero } from './pick';
 import { Sparkline } from './Sparkline';
 import { ProofStrip } from './ProofStrip';
+import { BetweenWeekends } from './BetweenWeekends';
 import { QuickTicket, type Bought } from '../trade/QuickTicket';
 import { loadPick } from '../trade/quickPick';
 
@@ -132,7 +133,7 @@ export function HomePage() {
           </div>
         )
       ) : (
-        <NothingOpen kind={kind} now={now} />
+        kind === 'weekend' && client.mode === 'testnet' ? <BetweenWeekends now={now} current={markets} /> : <NothingOpen kind={kind} now={now} />
       )}
 
       {after && (
@@ -382,7 +383,7 @@ function MiniCard({ snap, kind, now, onPick }: { snap: MarketSnapshot; kind: Her
   );
 }
 
-/** Shown when nothing is open on this deployment. Step 6 fills in the weekend history. */
+/** Practice (or the offline demo) with nothing open: rounds restart in a moment. */
 function NothingOpen({ kind, now }: { kind: HeroKind; now: number }) {
   const ww = weekendWindow(new Date(now));
   return (

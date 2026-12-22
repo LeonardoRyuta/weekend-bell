@@ -311,7 +311,7 @@ export function MarketDetailPage({ id }: { id: number }) {
           <h1 className="mk-title">{title}</h1>
           <p className="mk-sub muted">
             {name !== m.symbol ? `${name} · ` : ''}
-            {practice ? 'Practice' : cmode === 'replay' ? 'Replay' : cmode === 'mock' ? 'Offline demo' : 'Testnet'}
+            {practice ? 'Practice' : cmode === 'replay' ? `Replay of ${shortDate}: the open is already known` : cmode === 'mock' ? 'Offline demo' : 'Testnet'}
           </p>
         </div>
         {settled && <VerifiedBadge market={m} />}

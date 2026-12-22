@@ -5,7 +5,7 @@ import { useApp, useNow } from '../state';
 import { PythCredit } from '../components/PythCredit';
 import { LiveBotsNote } from '../components/BotLabel';
 import { oracleKind } from '../lib/oracle';
-import { shortIn, bucketRanges, closeDate, nyStamp, openDate, openUsd, phaseOf, signedPct, toUsdc, usd } from '../lib/format';
+import { isReplay, nyDate, shortIn, bucketRanges, closeDate, nyStamp, openDate, openUsd, phaseOf, signedPct, toUsdc, usd } from '../lib/format';
 import { weekendWindow } from '../lib/nytime';
 import { isNoticeablyStale } from '../lib/snapshots';
 import { displayName, isPracticeSymbol, siteMode, type SiteMode } from '../copy';
@@ -217,7 +217,12 @@ function MarketCard({ s, phase, now, mode, bet }: { s: MarketSnapshot; phase: Ph
   const name = displayName(m.symbol);
   const practice = isPracticeSymbol(m.symbol);
   const weekendish = mode !== 'practice';
-  const title = weekendish ? `${name} at Monday's open` : `${name} at ${localTime(openDate(m).getTime())}`;
+  const replay = mode === 'live' && isReplay(m);
+  const title = replay
+    ? `${name}: replay of ${nyDate(openDate(m), { day: 'numeric', month: 'short' })}`
+    : weekendish
+      ? `${name} at Monday's open`
+      : `${name} at ${localTime(openDate(m).getTime())}`;
   const href = `#/market/${m.id}`;
   const ranges = bucketRanges(m);
   const top = s.odds
@@ -304,7 +309,12 @@ function SettledCard({ s, phase, mode, bet }: { s: MarketSnapshot; phase: Phase;
   const m = s.market;
   const name = displayName(m.symbol);
   const weekendish = mode !== 'practice';
-  const title = weekendish ? `${name} at Monday's open` : `${name} at ${localTime(openDate(m).getTime())}`;
+  const replay = mode === 'live' && isReplay(m);
+  const title = replay
+    ? `${name}: replay of ${nyDate(openDate(m), { day: 'numeric', month: 'short' })}`
+    : weekendish
+      ? `${name} at Monday's open`
+      : `${name} at ${localTime(openDate(m).getTime())}`;
   const voided = phase === 'Voided';
   const range = voided ? null : bucketRanges(m)[m.winning]?.priceLabel;
   const tag =
