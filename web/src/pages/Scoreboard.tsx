@@ -46,6 +46,12 @@ async function fetchScoreboard(): Promise<unknown | null> {
   }
 }
 
+/** '2026-12-24' -> '24 Dec 2026' (the date as written, no time-zone shift). */
+const dayLabel = (iso: string) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+};
+
 const absPct = (bps: number) => `${(Math.abs(bps) / 100).toFixed(2)}%`;
 
 type Kind = 'live' | 'replay' | 'practice';
@@ -59,12 +65,15 @@ export function ScoreboardPage() {
   const bots = useBotsByContract();
 
   useEffect(() => {
+    // The offline demo always shows the invented sample: the published file holds real settlement results.
+    if (client.mode === 'mock') {
+      setLoad({ state: 'ok', result: parseScoreboard(SAMPLE_SCOREBOARD), sample: true });
+      return;
+    }
     let alive = true;
     void fetchScoreboard().then((raw) => {
       if (!alive) return;
-      if (raw !== null) setLoad({ state: 'ok', result: parseScoreboard(raw), sample: false });
-      else if (client.mode === 'mock') setLoad({ state: 'ok', result: parseScoreboard(SAMPLE_SCOREBOARD), sample: true });
-      else setLoad({ state: 'missing' });
+      setLoad(raw !== null ? { state: 'ok', result: parseScoreboard(raw), sample: false } : { state: 'missing' });
     });
     return () => {
       alive = false;
@@ -238,7 +247,7 @@ function ScoreSection({
                       {displayName(m.symbol)}
                     </span>
                   </th>
-                  <td className="muted">{m.weekend}</td>
+                  <td className="muted">{dayLabel(m.weekend)}</td>
                   <td className={`r ${!quiet && crowd < fri ? 'score-better' : ''}`}>{quiet ? <span className="muted">–</span> : absPct(crowd)}</td>
                   <td className="r">{absPct(fri)}</td>
                   <td className="r">{(m.winnerFinalOdds * 100).toFixed(1)}%</td>
