@@ -54,3 +54,10 @@ Body 14/20. `.small` 12/16. Card titles 15–16 600. Page titles `.page-title` 2
 - Utilities: `.muted` `.small` `.up` `.down` `.warn` `.sr-only` `.num`/`.fig` `.mono`.
 
 Focus: `:focus-visible` gets a 2px brand ring globally. Motion: 150ms hover/active only; reduced motion is honoured globally.
+
+## Files
+
+`tokens.css` `base.css` `components.css` (primitives) `shell.css` (header, banner, footer, tab bar) and `pages.css`
+(Markets, Learn, Leaderboard) are the design lead's. `market.css` and `portfolio.css` belong to the market/portfolio
+pages and are imported from those pages. Phones (≤860px) get a fixed 60px bottom tab bar; `body` already has the
+bottom padding and `.sheet` sits above it.
