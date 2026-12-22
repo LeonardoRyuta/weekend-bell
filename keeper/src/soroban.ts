@@ -50,6 +50,26 @@ function explain(raw: string): ContractCallError {
   return new ContractCallError(raw.split("\n").slice(0, 6).join("\n"), undefined, raw);
 }
 
+// ---------- retries (RPC rate limits, timeouts, flaky networks) ----------
+/** Transient RPC / network failures worth retrying (never contract errors). */
+export function isTransient(e: unknown): boolean {
+  if (e instanceof ContractCallError && e.code !== undefined) return false;
+  const m = errMsg(e);
+  return /TRY_AGAIN_LATER|try again later|timed? ?out|timeout|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|socket hang up|fetch failed|network error|status code (429|5\d\d)|\b(429|502|503|504)\b|Too Many Requests|Service Unavailable|Bad Gateway/i.test(m);
+}
+
+/** Runs `fn`, retrying transient failures with exponential backoff (1 s, 2 s, 4 s, ... capped at 20 s). */
+export async function withRetry<T>(fn: () => Promise<T>, label: string, tries = Number(process.env.WB_RPC_TRIES ?? 5)): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await fn(); } catch (e) {
+      if (i >= tries || !isTransient(e)) throw e;
+      const wait = Math.min(1000 * 2 ** (i - 1), 20_000);
+      console.log(`  (${label}: ${errMsg(e).split("\n")[0].slice(0, 120)}; retry ${i}/${tries - 1} in ${wait / 1000}s)`);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+}
+
 // ---------- read-only simulation ----------
 const DUMMY = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7"; // any valid account id works for sim
 
@@ -58,7 +78,7 @@ export async function simulateRaw(contractId: string, method: string, args: xdr.
   const tx = new TransactionBuilder(acct, { fee: BASE_FEE, networkPassphrase: NETWORK_PASSPHRASE })
     .addOperation(new Contract(contractId).call(method, ...args))
     .setTimeout(60).build();
-  const sim = await server.simulateTransaction(tx);
+  const sim = await withRetry(() => server.simulateTransaction(tx), `simulate ${method}`);
   if (rpc.Api.isSimulationError(sim)) throw explain(sim.error);
   return sim;
 }
@@ -72,12 +92,24 @@ export async function view<T = unknown>(contractId: string, method: string, ...a
 // ---------- signed transactions ----------
 export interface TxResult<T = unknown> { hash: string; value: T; ledger?: number; feeCharged?: string }
 
+/**
+ * Submits one signed tx and waits for it. TRY_AGAIN_LATER and network errors resend the *same* signed tx
+ * (same hash, so it can never apply twice); a poll that times out resends it once more and keeps polling.
+ */
 async function sendAndPoll(tx: Transaction | FeeBumpTransaction): Promise<rpc.Api.GetSuccessfulTransactionResponse & { hash: string }> {
-  const sent = await server.sendTransaction(tx);
-  if (sent.status === "ERROR" || sent.status === "DUPLICATE" || sent.status === "TRY_AGAIN_LATER") {
-    throw new ContractCallError(`sendTransaction ${sent.status}: ${sent.errorResult?.toXDR("base64") ?? ""}`);
+  const send = async () => {
+    const sent = await server.sendTransaction(tx);
+    if (sent.status === "TRY_AGAIN_LATER") throw new ContractCallError("sendTransaction TRY_AGAIN_LATER");
+    if (sent.status === "ERROR") throw new ContractCallError(`sendTransaction ERROR: ${sent.errorResult?.toXDR("base64") ?? ""}`);
+    return sent; // PENDING, or DUPLICATE (already in the queue: just poll it)
+  };
+  const sent = await withRetry(send, "send", 6);
+  let res = await withRetry(() => server.pollTransaction(sent.hash, { attempts: 60, sleepStrategy: () => 1000 }), "poll");
+  if (res.status === rpc.Api.GetTransactionStatus.NOT_FOUND) {
+    console.log(`  (tx ${sent.hash} not found after 60 s; resending the same signed tx)`);
+    await withRetry(send, "resend", 3).catch((e: unknown) => console.log(`  (resend: ${errMsg(e).slice(0, 120)})`));
+    res = await withRetry(() => server.pollTransaction(sent.hash, { attempts: 90, sleepStrategy: () => 1000 }), "poll");
   }
-  const res = await server.pollTransaction(sent.hash, { attempts: 60, sleepStrategy: () => 1000 });
   if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
     let detail = "";
     try {
@@ -92,6 +124,37 @@ async function sendAndPoll(tx: Transaction | FeeBumpTransaction): Promise<rpc.Ap
     throw explain(`tx ${sent.hash} ${res.status} ${detail}`);
   }
   return Object.assign(res as rpc.Api.GetSuccessfulTransactionResponse, { hash: sent.hash });
+}
+
+/**
+ * A transaction's own fee is a uint32 (max ~429.5 XLM). Testnet rent is priced by total network state and
+ * spiked on 22 Dec 2026 (create_market ~350 XLM and climbing), so when the resource fee gets close to that cap
+ * the tx is wrapped in a fee bump (int64 fee, same signer pays): the inner tx declares the real resource fee
+ * but a 100-stroop fee of its own, and the outer fee covers resource fee + inclusion. Verified on testnet
+ * (tx 9a6e29e969f695410c5a2f10519fdf9232f03e65070838dae381472d923e036f).
+ */
+export const FEE_BUMP_ABOVE = BigInt(process.env.WB_FEE_BUMP_ABOVE ?? 3_500_000_000);
+
+export function signAssembled(tx: Transaction, sim: rpc.Api.SimulateTransactionSuccessResponse, signer: Keypair): Transaction | FeeBumpTransaction {
+  const resourceFee = BigInt(sim.minResourceFee ?? 0);
+  if (resourceFee + BigInt(tx.fee) < FEE_BUMP_ABOVE) {
+    const prepared = rpc.assembleTransaction(tx, sim).build();
+    prepared.sign(signer);
+    return prepared;
+  }
+  // assemble with a zero resource fee (so the uint32 fee fits), then put the real resource fee back
+  const zeroSim = { ...sim, minResourceFee: "0", transactionData: sim.transactionData.setResourceFee(0) };
+  const assembled = rpc.assembleTransaction(tx, zeroSim as rpc.Api.SimulateTransactionSuccessResponse).build();
+  const env = assembled.toEnvelope() as unknown as { v1: { tx: { fee: number; ext: { sorobanData: { resourceFee: unknown } } } } };
+  const cur = env.v1.tx.ext.sorobanData.resourceFee;
+  env.v1.tx.ext.sorobanData.resourceFee = typeof cur === "bigint" ? resourceFee : typeof cur === "number" ? Number(resourceFee) : resourceFee.toString();
+  env.v1.tx.fee = 100;
+  const inner = new Transaction(env as unknown as ConstructorParameters<typeof Transaction>[0], NETWORK_PASSPHRASE);
+  inner.sign(signer);
+  const fb = TransactionBuilder.buildFeeBumpTransaction(signer, "10000", inner, NETWORK_PASSPHRASE);
+  fb.sign(signer);
+  console.log(`  (resource fee ${(Number(resourceFee) / 1e7).toFixed(2)} XLM is near the uint32 fee cap: sending as a fee bump, outer fee ${(Number(fb.fee) / 1e7).toFixed(2)} XLM)`);
+  return fb;
 }
 
 /** Every submitted tx (label + hash), for summaries. */
@@ -113,14 +176,14 @@ export async function submitOp<T = unknown>(opb: OpOrBuilder, signer: Keypair, l
     fee: (Number(BASE_FEE) * 100).toString(), networkPassphrase: NETWORK_PASSPHRASE,
   }).addOperation(o).setTimeout(120).build();
   let tx = await build(mk());
-  let sim = await server.simulateTransaction(tx);
+  let sim = await withRetry(() => server.simulateTransaction(tx), `simulate ${label}`);
   if (rpc.Api.isSimulationError(sim)) throw explain(sim.error);
   // other parties' require_auth (e.g. admin co-signing create_market): sign their auth entries, re-simulate
   const others = cosigners.filter((k) => k.publicKey() !== signer.publicKey());
   if (others.length) {
     if (typeof opb !== "function") throw new Error("cosigners need an op builder");
     const auth = (sim as rpc.Api.SimulateTransactionSuccessResponse).result?.auth ?? [];
-    const until = (await server.getLatestLedger()).sequence + 120;
+    const until = (await withRetry(() => server.getLatestLedger(), "latest ledger")).sequence + 120;
     const signed = await Promise.all(auth.map(async (e: xdr.SorobanAuthorizationEntry) => {
       const c = e.credentials;
       if (c.type === "sorobanCredentialsSourceAccount") return e;
@@ -132,12 +195,10 @@ export async function submitOp<T = unknown>(opb: OpOrBuilder, signer: Keypair, l
       return authorizeEntry(e, kp, until, NETWORK_PASSPHRASE);
     }));
     tx = await build(opb(signed));
-    sim = await server.simulateTransaction(tx);
+    sim = await withRetry(() => server.simulateTransaction(tx), `simulate ${label}`);
     if (rpc.Api.isSimulationError(sim)) throw explain(sim.error);
   }
-  const prepared = rpc.assembleTransaction(tx, sim).build();
-  prepared.sign(signer);
-  const res = await sendAndPoll(prepared);
+  const res = await sendAndPoll(signAssembled(tx, sim as rpc.Api.SimulateTransactionSuccessResponse, signer));
   txLog.push({ label, hash: res.hash });
   return {
     hash: res.hash,
