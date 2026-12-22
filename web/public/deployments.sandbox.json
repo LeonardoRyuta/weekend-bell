@@ -18,43 +18,53 @@
   "funder": "GCWD4BONSTPJFD7KKRMQCD2YZH2LSLJTLCKHWQFGQQ7FCVASBF6452NQ",
   "deployedAt": "2026-12-21T19:12:23.788Z",
   "oracle": "synthetic",
-  "oracleNote": "SYNTHETIC ORACLE: not Pyth data. Rolling practice sandbox: a new market every 30 minutes on made-up prices, signed by a sandbox test key and checked by a mock verifier.",
+  "oracleNote": "PRACTICE: Hyperliquid prices signed by a sandbox test key (not Pyth). Rolling practice sandbox: one 30-minute round per symbol, back to back, priced by Hyperliquid's 24/7 equity perps (trade.xyz) and settled on the 1-minute candle close at the round's end. The keeper signs that price with a sandbox test key, checked by a mock verifier.",
   "rolling": true,
   "schedule": {
-    "cron": "0,30 * * * *",
+    "cron": "0,25,30,55 * * * *",
     "driver": "GitHub Actions: .github/workflows/sandbox-runner.yml (self-relaying, no PC)",
     "cycleSecs": 1800,
-    "roundSecs": 3600,
+    "roundSecs": 1800,
     "closeBeforeOpenSecs": 300,
-    "minTradingSecs": 900,
+    "minTradingSecs": 600,
     "runDelaySecs": 20,
-    "note": "A new round per symbol starts every 30 minutes (at :00 and :30 UTC) and lasts 60 minutes: trading closes 5 minutes before its open, and it opens and settles at the slot 60 minutes after it started (the keeper settles within about a minute of the slot). Two rounds per symbol overlap, so one is always open for trading."
+    "tradingSecs": 1800,
+    "refBeforeOpenSecs": 2100,
+    "note": "One 30-minute round per symbol, back to back. Each round ends at :00 or :30 UTC; trading closes 5 minutes before the end, and the next round opens at that moment with the reference price taken then. The result is the Hyperliquid 1-minute candle close at the round's end (the last trade before it)."
   },
-  "edgesBps": [
-    -600,
-    -400,
-    -250,
-    -150,
-    -50,
-    0,
-    50,
-    150,
-    250,
-    400,
-    600
-  ],
   "symbols": [
     {
-      "symbol": "SYNTH_A",
-      "feedId": 990101
+      "symbol": "TSLA",
+      "feedId": 990201,
+      "name": "Tesla",
+      "label": "Tesla perp (xyz:TSLA)",
+      "tracks": "Tesla stock (TSLA)",
+      "source": "Hyperliquid",
+      "sourceUrl": "https://app.hyperliquid.xyz/trade/xyz:TSLA",
+      "hlCoin": "xyz:TSLA",
+      "hlDex": "xyz"
     },
     {
-      "symbol": "SYNTH_B",
-      "feedId": 990102
+      "symbol": "US100",
+      "feedId": 990202,
+      "name": "US100",
+      "label": "US100 perp (xyz:XYZ100), tracks the Nasdaq-100",
+      "tracks": "Nasdaq-100 index",
+      "source": "Hyperliquid",
+      "sourceUrl": "https://app.hyperliquid.xyz/trade/xyz:XYZ100",
+      "hlCoin": "xyz:XYZ100",
+      "hlDex": "xyz"
     },
     {
-      "symbol": "SYNTH_C",
-      "feedId": 990103
+      "symbol": "US500",
+      "feedId": 990203,
+      "name": "US500",
+      "label": "US500 perp (xyz:SP500), tracks the S&P 500",
+      "tracks": "S&P 500 index",
+      "source": "Hyperliquid",
+      "sourceUrl": "https://app.hyperliquid.xyz/trade/xyz:SP500",
+      "hlCoin": "xyz:SP500",
+      "hlDex": "xyz"
     }
   ],
   "bots": [
@@ -68,5 +78,39 @@
       "label": "Sandbox bot (bot-2)",
       "strategy": "noise trader: small random trades on new sandbox markets, max $5"
     }
-  ]
+  ],
+  "priceSource": "hyperliquid",
+  "practice": {
+    "source": "Hyperliquid",
+    "sourceDetail": "Hyperliquid HIP-3 equity perps on the xyz dex (trade.xyz), public info API, 24/7",
+    "infoUrl": "https://api.hyperliquid.xyz/info",
+    "wsUrl": "wss://api.hyperliquid.xyz/ws",
+    "priceRule": "close of the 1-minute candle ending at the instant (last trade before it); markPx if nothing traded in the 15 minutes before or the last trade is more than 0.5% from markPx (flagged)",
+    "sourceCodes": {
+      "0": "last trade (1-minute candle close)",
+      "1": "Hyperliquid mark price (quiet market or trade far from mark)",
+      "2": "last trade; quiet market, settled late so no mark from that moment"
+    },
+    "roundSecs": 1800,
+    "closeBeforeSecs": 300,
+    "refBeforeEndSecs": 2100,
+    "settleAfterSecs": 10,
+    "voidAfterSecs": 259200,
+    "sessions": {
+      "regular": "US market open (Mon–Fri 09:30–16:00 ET)",
+      "closed": "US market closed, weekday (pre-market, after hours, overnight)",
+      "weekend": "Weekend or US holiday (Fri 20:00 → Sun 20:00 ET; no US venue trades)"
+    },
+    "edgesFittedAt": "2026-12-22T14:32:25.840Z",
+    "edgesSample": {
+      "from": "2026-09-09T11:00:00.000Z",
+      "to": "2026-12-22T14:30:00.000Z",
+      "candles": "xyz:TSLA 4999, xyz:XYZ100 4999, xyz:SP500 4999"
+    },
+    "retiredSymbols": [
+      "SYNTH_A",
+      "SYNTH_B",
+      "SYNTH_C"
+    ]
+  }
 }
