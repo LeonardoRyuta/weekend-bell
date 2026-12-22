@@ -15,57 +15,77 @@ import { BellMark } from './components/BellMark';
 import { TxStatusProvider } from './status/TxStatus';
 import { BetsProvider, useBets } from './bets/BetsProvider';
 import { MODE_LINE, siteMode } from './copy';
-import { ThemeSlot } from './components/ThemeSlot';
+import { ThemeToggle } from './components/ui/ThemeToggle';
+import { Icon, type IconName } from './components/ui/Icon';
 
 const PrivyBridge = lazy(() => import('./wallet/PrivyBridge'));
 
-/** "Collect $18.11" in the header whenever winnings or refunds are waiting on this deployment. */
+const NAV: { href: string; label: string; icon: IconName; match: (page: string) => boolean }[] = [
+  { href: '#/', label: 'Markets', icon: 'grid', match: (p) => p === '' || p === 'main' || p === 'market' },
+  { href: '#/bets', label: 'Portfolio', icon: 'wallet', match: (p) => p === 'bets' },
+  { href: '#/scoreboard', label: 'Leaderboard', icon: 'trophy', match: (p) => p === 'scoreboard' },
+  { href: '#/about', label: 'Learn', icon: 'book', match: (p) => p === 'about' },
+];
+
+/** Green "Collect $18.11" in the header whenever winnings or refunds are waiting. */
 function CollectBadge() {
   const { toCollect } = useBets();
   if (!(toCollect > 0)) return null;
   return (
-    <a className="collect-badge fig" href="#/bets">
+    <a className="pill pill-live collect-badge num" href="#/bets">
       Collect {usd(toCollect)}
     </a>
   );
 }
 
-/** On phones the header has no room for the badge, so My bets carries the amount instead. */
-function NavCollect() {
+/** Small dot on Portfolio when there is something to collect. */
+function NavDot() {
   const { toCollect } = useBets();
   if (!(toCollect > 0)) return null;
-  return <span className="nav-collect fig"> {usd(toCollect)}</span>;
+  return (
+    <span className="nav-dot" aria-label={`${usd(toCollect)} to collect`}>
+      <span aria-hidden="true" />
+    </span>
+  );
 }
 
-/** The one quiet line that says which kind of market you're looking at, with the switch. */
-function ModeLine() {
+/** Practice | Live switch. Only on the hosted testnet site, where both deployments exist. */
+function ModeToggle() {
   const { client, available, deployment } = useApp();
   const mode = siteMode(client);
-  const line = MODE_LINE[mode];
-  const canSwitch = client.mode === 'testnet' && available.includes('sandbox') && deployment !== 'demo';
+  if (mode === 'mock') return <span className="pill pill-practice">Demo</span>;
+  const canSwitch = client.mode === 'testnet' && available.includes('sandbox') && available.includes('main') && deployment !== 'demo';
+  if (!canSwitch) return <span className={`pill ${mode === 'live' ? 'pill-live' : 'pill-practice'}`}>{mode === 'live' ? 'Live' : 'Practice'}</span>;
   return (
-    <div className="mode-line" data-mode={mode}>
-      {deployment === 'demo' && mode === 'practice' ? (
+    <nav className="segmented mode-toggle" aria-label="Market mode">
+      <a className="seg" href={deploymentHref('sandbox')} aria-current={deployment === 'sandbox' ? 'page' : undefined}>
+        Practice
+      </a>
+      <a className="seg" href={deploymentHref('main')} aria-current={deployment === 'main' ? 'page' : undefined}>
+        <span className="live-dot" aria-hidden="true" />
+        Live
+      </a>
+    </nav>
+  );
+}
+
+/** One thin line under the header in practice and demo modes. */
+function ModeBanner() {
+  const { client, available, deployment } = useApp();
+  const mode = siteMode(client);
+  if (mode === 'live') return null;
+  const line = MODE_LINE[mode];
+  const canSwitch = client.mode === 'testnet' && available.includes('main') && deployment !== 'demo';
+  return (
+    <div className="mode-banner" data-mode={mode}>
+      <div className="container mode-banner-in">
         <p>
-          <span className="mode-long">Your own demo deployment, with made-up prices.</span>
-          <span className="mode-short">Your demo deployment.</span>
-        </p>
-      ) : (
-        <p>
-          <span className="mode-long">{line.line}</span>
+          <span className="mode-long">{deployment === 'demo' && mode === 'practice' ? 'Your own demo deployment: fake prices and free test money.' : line.line}</span>
           <span className="mode-short">{line.short}</span>
         </p>
-      )}
-      {canSwitch && (
-        <nav className="mode-switch" aria-label="Which markets">
-          <a href={deploymentHref('sandbox')} aria-current={deployment === 'sandbox' ? 'page' : undefined}>
-            Practice rounds
-          </a>
-          <a href={deploymentHref('main')} aria-current={deployment === 'main' ? 'page' : undefined}>
-            Real prices
-          </a>
-        </nav>
-      )}
+        {canSwitch && <a href={deploymentHref('main')}>Switch to live</a>}
+        {client.mode === 'mock' && <a href={deploymentHref(defaultDeployment())}>Use testnet</a>}
+      </div>
     </div>
   );
 }
@@ -73,17 +93,58 @@ function ModeLine() {
 function NotFound() {
   return (
     <div className="page">
-      <h1 className="page-title">There is no page here</h1>
-      <p>
-        The link may be old or mistyped. <a href="#/">See all markets</a>.
-      </p>
+      <div className="empty">
+        <p className="empty-title">Page not found</p>
+        <a className="btn btn-primary" href="#/">
+          Go to markets
+        </a>
+      </div>
     </div>
   );
 }
 
+function Footer() {
+  const { client, mockReason, deployment, available } = useApp();
+  const live = siteMode(client) === 'live';
+  return (
+    <footer className="site-foot">
+      <div className="container site-foot-in">
+        <div className="site-foot-brand">
+          <BellMark size={20} />
+          <span>Weekend Bell</span>
+          <span className="muted">Stellar testnet. Test money only.</span>
+        </div>
+        <nav className="site-foot-links" aria-label="Footer">
+          {live && (
+            <a href="https://pyth.network" target="_blank" rel="noreferrer">
+              Prices by Pyth
+            </a>
+          )}
+          {client.mode === 'testnet' && (
+            <a href={contractUrl(client.contractId)} target="_blank" rel="noreferrer">
+              Contract
+            </a>
+          )}
+          {available.includes('demo') && deployment !== 'demo' && <a href={deploymentHref('demo')}>Your demo deployment</a>}
+          {client.mode === 'testnet' ? (
+            <a href={mockHref()}>Offline demo</a>
+          ) : mockReason?.includes('mock=1') ? (
+            <a href={deploymentHref(defaultDeployment())}>Use testnet</a>
+          ) : null}
+          <a href="https://github.com/LeonardoRyuta/weekend-bell" target="_blank" rel="noreferrer">
+            GitHub
+          </a>
+          <ThemeToggle />
+        </nav>
+      </div>
+    </footer>
+  );
+}
+
 function Shell() {
-  const route = useRoute();
-  const { client, mockReason, deployment, available, privyMounted } = useApp();
+  // '#/market/7?pick=up': the query belongs to the page (MarketDetail reads it), not the route.
+  const route = useRoute().map((part) => part.split('?')[0]);
+  const { privyMounted } = useApp();
   const page = route[0] ?? '';
 
   return (
@@ -91,32 +152,28 @@ function Shell() {
       <a className="skip" href="#main">
         Skip to content
       </a>
-      <header className="topbar">
-        <a className="brand" href="#/" aria-label="Weekend Bell, all markets">
-          <BellMark />
-          <span>Weekend Bell</span>
-        </a>
-        <nav className="nav" aria-label="Main">
-          <a href="#/" aria-current={page === '' || page === 'market' ? 'page' : undefined}>
-            Markets
+      <header className="site-head">
+        <div className="container site-head-in">
+          <a className="brand" href="#/" aria-label="Weekend Bell, markets">
+            <BellMark size={28} />
+            <span className="brand-name">Weekend Bell</span>
           </a>
-          <a href="#/bets" aria-current={page === 'bets' ? 'page' : undefined}>
-            My bets
-            <NavCollect />
-          </a>
-          <a href="#/scoreboard" aria-current={page === 'scoreboard' ? 'page' : undefined}>
-            Scoreboard
-          </a>
-          <a href="#/about" aria-current={page === 'about' ? 'page' : undefined}>
-            How it works
-          </a>
-        </nav>
-        <div className="topbar-end">
-          <CollectBadge />
-          <WalletButton />
+          <nav className="site-nav" aria-label="Main">
+            {NAV.map((n) => (
+              <a key={n.href} className="site-nav-link" href={n.href} aria-current={n.match(page) ? 'page' : undefined}>
+                {n.label}
+                {n.href === '#/bets' && <NavDot />}
+              </a>
+            ))}
+          </nav>
+          <div className="site-head-end">
+            <ModeToggle />
+            <CollectBadge />
+            <WalletButton />
+          </div>
         </div>
       </header>
-      <ModeLine />
+      <ModeBanner />
       <main id="main" tabIndex={-1}>
         {page === 'market' && route[1] !== undefined ? (
           <MarketDetailPage id={Number(route[1])} />
@@ -133,26 +190,16 @@ function Shell() {
           <NotFound />
         )}
       </main>
-      <footer className="foot">
-        <p>Stellar testnet only. Test USDC has no value.</p>
-        <p className="foot-links">
-          {available.includes('demo') && deployment !== 'demo' && <a href={deploymentHref('demo')}>Your own demo deployment</a>}
-          {client.mode === 'testnet' ? (
-            <a href={mockHref()}>Offline demo</a>
-          ) : mockReason?.includes('mock=1') ? (
-            <a href={deploymentHref(defaultDeployment())}>Use the testnet contract</a>
-          ) : null}
-          {client.mode === 'testnet' && (
-            <a href={contractUrl(client.contractId)} target="_blank" rel="noreferrer">
-              The contract on stellar.expert
-            </a>
-          )}
-          <a href="https://github.com/LeonardoRyuta/weekend-bell" target="_blank" rel="noreferrer">
-            Source on GitHub
+      <Footer />
+      <nav className="tabbar" aria-label="Main">
+        {NAV.map((n) => (
+          <a key={n.href} href={n.href} aria-current={n.match(page) ? 'page' : undefined}>
+            <Icon name={n.icon} />
+            <span>{n.label}</span>
+            {n.href === '#/bets' && <NavDot />}
           </a>
-        </p>
-        <ThemeSlot />
-      </footer>
+        ))}
+      </nav>
       <Toasts />
       <WalletChooser />
       <OnboardingDialog />

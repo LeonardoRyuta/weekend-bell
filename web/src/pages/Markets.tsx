@@ -1,39 +1,41 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ROLLING_SETTLED_SHOWN, isRolling, localTime } from '../lib/rolling';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isRolling, localTime } from '../lib/rolling';
 import { useApp, useNow } from '../state';
-import { MarketCurve } from '../components/MarketCurve';
 import { PythCredit } from '../components/PythCredit';
 import { LiveBotsNote } from '../components/BotLabel';
 import { oracleKind } from '../lib/oracle';
-import { closeDate, countdown, nyStamp, openDate, openUsd, phaseOf, refUsd, usd, weekendLabel } from '../lib/format';
+import { bucketRanges, closeDate, nyStamp, openDate, openUsd, phaseOf, toUsdc, usd } from '../lib/format';
 import { weekendWindow } from '../lib/nytime';
 import { isNoticeablyStale } from '../lib/snapshots';
-import { copyFor, displayName, marketMode, siteMode, type SiteMode } from '../copy';
+import { displayName, isPracticeSymbol, siteMode, type SiteMode } from '../copy';
 import { useBets } from '../bets/BetsProvider';
-import { cadence, nextRoundAt, roundTimes, type Schedule } from '../trade/schedule';
+import { nextRoundAt, type Schedule } from '../trade/schedule';
+import { presetBuckets } from '../trade/presets';
 import { deploymentHref } from '../onboarding/site';
-import { Change } from '../components/Change';
+import { Avatar } from '../components/ui/Avatar';
+import { Icon } from '../components/ui/Icon';
 import type { MarketSnapshot, Phase } from '../lib/types';
 import type { Bet } from '../bets/aggregate';
 
-const GROUPS: { phase: Phase; title: Record<'practice' | 'weekend', string> }[] = [
-  { phase: 'Trading', title: { practice: 'Open now', weekend: 'Open now' } },
-  { phase: 'Closed', title: { practice: 'Waiting for the price', weekend: 'Waiting for the Monday bell' } },
-  { phase: 'Settled', title: { practice: 'Settled', weekend: 'Settled' } },
-  { phase: 'Voided', title: { practice: 'Called off and refunded', weekend: 'Called off and refunded' } },
+type Filter = 'all' | 'open' | 'soon' | 'settled';
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'open', label: 'Open' },
+  { id: 'soon', label: 'Closing soon' },
+  { id: 'settled', label: 'Settled' },
 ];
+const SOON_MS = 60 * 60_000;
+const SETTLED_SHOWN = 8;
 
-/** "in 4 min", "in 2 h 10 min", "in 3 days". */
-export function inWords(ms: number): string {
-  const min = Math.max(0, Math.round(ms / 60_000));
-  if (min < 1) return 'in under a minute';
-  if (min < 60) return `in ${min} min`;
+/** "43m", "2h 10m", "3d 4h": compact, for pills. */
+export function shortIn(ms: number): string {
+  const min = Math.max(0, Math.floor(ms / 60_000));
+  if (min < 1) return '<1m';
+  if (min < 60) return `${min}m`;
   const h = Math.floor(min / 60);
-  if (h < 48) return `in ${h} h${min % 60 ? ` ${min % 60} min` : ''}`;
-  return `in ${Math.round(h / 24)} days`;
+  if (h < 48) return `${h}h${min % 60 ? ` ${min % 60}m` : ''}`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function useMarkets() {
   const { client, version } = useApp();
@@ -57,263 +59,335 @@ function useMarkets() {
   return { markets, error, retry: useCallback(() => setTries((n) => n + 1), []) };
 }
 
-/** The busiest round that is trading: most money in the pool, then the soonest to close. */
-function busiest(list: MarketSnapshot[]): MarketSnapshot | null {
-  return [...list].sort((a, b) => Number(b.market.collateral - a.market.collateral) || Number(a.market.close_ts - b.market.close_ts))[0] ?? null;
-}
+const PHASE_ORDER: Record<Phase, number> = { Trading: 0, Closed: 1, Settled: 2, Voided: 3 };
 
 export function MarketsPage() {
-  const { client, address, connect, connecting } = useApp();
+  const { client } = useApp();
   const now = useNow(1000);
   const mode = siteMode(client);
   const rolling = isRolling(client.deployments);
   const schedule = client.deployments?.schedule as Schedule | undefined;
   const { markets, error, retry } = useMarkets();
+  const [filter, setFilter] = useState<Filter>('all');
   const [showAll, setShowAll] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
   const { here: bets } = useBets();
   const byId = new Map<number, Bet>(bets.map((b) => [b.marketId, b]));
 
-  const trading = (markets ?? []).filter((m) => phaseOf(m.market, now) === 'Trading').sort((a, b) => Number(a.market.close_ts - b.market.close_ts));
-  const hero = busiest(trading);
-  const w = weekendWindow(new Date(now));
+  const list = (markets ?? [])
+    .map((s) => ({ s, phase: phaseOf(s.market, now) }))
+    .sort(
+      (a, b) =>
+        PHASE_ORDER[a.phase] - PHASE_ORDER[b.phase] ||
+        (a.phase === 'Trading' || a.phase === 'Closed'
+          ? Number(a.s.market.close_ts - b.s.market.close_ts)
+          : Number(b.s.market.open_ts_us - a.s.market.open_ts_us)),
+    );
+  const done = (p: Phase) => p === 'Settled' || p === 'Voided';
+  const counts: Record<Filter, number> = {
+    all: list.length,
+    open: list.filter((x) => x.phase === 'Trading').length,
+    soon: list.filter((x) => x.phase === 'Trading' && closeDate(x.s.market).getTime() - now < SOON_MS).length,
+    settled: list.filter((x) => done(x.phase)).length,
+  };
+  const filtered = list.filter((x) =>
+    filter === 'all'
+      ? true
+      : filter === 'open'
+        ? x.phase === 'Trading'
+        : filter === 'soon'
+          ? x.phase === 'Trading' && closeDate(x.s.market).getTime() - now < SOON_MS
+          : done(x.phase),
+  );
+  // Settled history can run long (practice rounds every 30 min): cap it unless asked.
+  let settledSeen = 0;
+  const shown = showAll ? filtered : filtered.filter((x) => !done(x.phase) || ++settledSeen <= SETTLED_SHOWN);
+  const hidden = filtered.length - shown.length;
+  const nothingOpen = markets !== null && counts.open === 0;
 
   return (
-    <div className="page home">
-      <header className="page-head home-head">
-        <div className="home-pitch">
-          <h1 className="question">Stocks stop trading on Friday. The news doesn&rsquo;t.</h1>
-          <p className="page-dek">
-            {mode === 'live'
-              ? 'Bet on where a stock opens on Monday. You pay up front, you can’t lose more than that, and Pyth’s signed 09:30 price decides.'
-              : mode === 'practice'
-                ? 'Bet on where a stock opens on Monday. You pay up front and can’t lose more than that. Here you practise on made-up prices, and a test key sets each round’s final price.'
-                : 'Bet on where a stock opens on Monday. You pay up front and can’t lose more than that. This demo runs in your browser on invented prices.'}
-          </p>
-          {mode === 'practice' && rolling && (
-            <p className="home-try">
-              Try it now on a practice round. Each one lasts {cadence(schedule).roundMin} minutes, with made-up prices and test money.
-            </p>
-          )}
-          <p className="home-actions">
-            {hero ? (
-              <a className="btn btn-act" href={`#/market/${hero.market.id}`}>
-                Trade {displayName(hero.market.symbol)}
-              </a>
-            ) : !address && client.mode === 'testnet' ? (
-              <button className="btn btn-act" onClick={() => void connect()} disabled={connecting}>
-                Get a test account
-              </button>
-            ) : null}
-            <a className="btn-text" href="#/about">
-              How it works
-            </a>
-          </p>
+    <div className="page markets">
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">Markets</h1>
+          <p className="page-sub">Bet on where a stock opens next. Pay up front, can&rsquo;t lose more.</p>
         </div>
-        {hero ? (
-          <HeroCurve snap={hero} now={now} mode={mode} />
-        ) : markets && trading.length === 0 ? (
-          <NothingTrading mode={mode} rolling={rolling} schedule={schedule} now={now} weekendOpens={w.fridayClose.getTime()} />
-        ) : null}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setHowOpen(true)}>
+          <Icon name="info" size={16} />
+          How it works
+        </button>
       </header>
+
+      {nothingOpen && <NextOpen mode={mode} rolling={rolling} schedule={schedule} now={now} />}
+
+      <div className="tabs" role="tablist" aria-label="Filter markets">
+        {FILTERS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            role="tab"
+            className="tab"
+            aria-selected={filter === f.id}
+            onClick={() => {
+              setFilter(f.id);
+              setShowAll(false);
+            }}
+          >
+            {f.label}
+            {markets && <span className="tab-count">{counts[f.id]}</span>}
+          </button>
+        ))}
+      </div>
 
       {error && !markets && (
         <div className="notice notice-error" role="alert">
-          <p>
-            <b>Couldn&rsquo;t load markets.</b> Check your connection and try again.
-          </p>
-          <button className="btn btn-calm btn-sm" onClick={retry}>
+          <p className="grow">Couldn&rsquo;t load markets. Check your connection.</p>
+          <button className="btn btn-secondary btn-sm" onClick={retry}>
             Try again
           </button>
-          <details className="details">
-            <summary>What the network said</summary>
-            <p className="muted small">{error}</p>
-          </details>
         </div>
       )}
       {markets && isNoticeablyStale(markets, now) && (
         <p className="muted small" role="status">
-          Some of these figures are over a minute old. The network is slow to answer, so the page keeps trying.
+          Some figures are over a minute old. Retrying.
         </p>
       )}
+
       {!markets && !error && (
-        <p className="muted loading" role="status">
-          Loading markets…
-        </p>
+        <div className="market-grid" aria-busy="true" aria-label="Loading markets">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="card market-card">
+              <div className="row">
+                <span className="skeleton" style={{ width: 36, height: 36, borderRadius: '50%' }} />
+                <span className="skeleton grow" style={{ height: 16 }} />
+              </div>
+              <span className="skeleton" style={{ height: 14, width: '70%' }} />
+              <span className="skeleton" style={{ height: 14, width: '55%' }} />
+              <span className="skeleton" style={{ height: 40 }} />
+            </div>
+          ))}
+        </div>
       )}
 
-
-      {markets && rolling && hero && <RoundTimeline snap={hero} schedule={schedule} now={now} />}
-
-      {markets && markets.length === 0 && new URLSearchParams(window.location.search).has('debug') && (
-        <p className="notice small">No markets on this contract. The keeper opens them with npm run open-weekend or npm run replay.</p>
+      {markets && shown.length > 0 && (
+        <div className="market-grid">
+          {shown.map(({ s, phase }) => (
+            <MarketCard key={s.market.id} s={s} phase={phase} now={now} mode={mode} bet={byId.get(s.market.id)} />
+          ))}
+        </div>
+      )}
+      {markets && shown.length === 0 && !nothingOpen && (
+        <div className="empty">
+          <p className="empty-title">Nothing here</p>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFilter('all')}>
+            Show all markets
+          </button>
+        </div>
+      )}
+      {hidden > 0 && (
+        <button type="button" className="btn btn-secondary market-more" onClick={() => setShowAll(true)}>
+          Show {hidden} more settled
+        </button>
       )}
 
-      {markets &&
-        GROUPS.map((g) => {
-          const list = markets
-            .filter((m) => phaseOf(m.market, now) === g.phase)
-            .sort((a, b) => (g.phase === 'Trading' ? Number(a.market.close_ts - b.market.close_ts) : Number(b.market.open_ts_us - a.market.open_ts_us)));
-          if (!list.length) return null;
-          const capped = g.phase === 'Settled' && !showAll && list.length > (rolling ? ROLLING_SETTLED_SHOWN : 6);
-          const shown = capped ? list.slice(0, rolling ? ROLLING_SETTLED_SHOWN : 6) : list;
-          const noun = rolling ? 'round' : 'market';
-          return (
-            <section key={g.phase} className="section" aria-labelledby={`g-${g.phase}`}>
-              <header className="section-head">
-                <h2 id={`g-${g.phase}`}>{g.title[rolling ? 'practice' : 'weekend']}</h2>
-                <span className="section-count">{plural(list.length, noun)}</span>
-              </header>
-              <ul className="market-list">
-                {shown.map((s) => (
-                  <MarketRow key={s.market.id} s={s} now={now} schedule={rolling ? schedule : undefined} bet={byId.get(s.market.id)} />
-                ))}
-              </ul>
-              {capped && (
-                <button className="btn-text" onClick={() => setShowAll(true)}>
-                  Show all {list.length} settled {noun}s
-                </button>
-              )}
-            </section>
-          );
-        })}
+      <div className="markets-foot">
+        {client.mode === 'testnet' && oracleKind(client) === 'pyth' && <LiveBotsNote />}
+        {markets && markets.length > 0 && <PythCredit what="Prices" />}
+      </div>
 
-      {markets && markets.some((x) => x.market.status === 'Settled') && (
-        <p className="score-link">
-          <a href="#/scoreboard">How close has the crowd been to the real open? See the scoreboard.</a>
-        </p>
-      )}
-      {client.mode === 'testnet' && oracleKind(client) === 'pyth' && <LiveBotsNote />}
-      {markets && markets.length > 0 && <PythCredit what="Friday closes and Monday opens" />}
+      <HowItWorks open={howOpen} onClose={() => setHowOpen(false)} mode={mode} />
     </div>
   );
 }
 
-function HeroCurve({ snap, now, mode }: { snap: MarketSnapshot; now: number; mode: SiteMode }) {
-  const m = snap.market;
+/** Percent of the market's odds on the Up (or Down) side. */
+function sideChance(s: MarketSnapshot, side: 'higher' | 'lower'): number {
+  const p = presetBuckets(s.market.edges_bps, side);
+  return p.buckets.reduce((a, k) => a + (s.odds[k] ?? 0), 0);
+}
+
+const pct0 = (p: number) => `${Math.round(p * 100)}%`;
+
+function MarketCard({ s, phase, now, mode, bet }: { s: MarketSnapshot; phase: Phase; now: number; mode: SiteMode; bet?: Bet }) {
+  const m = s.market;
   const name = displayName(m.symbol);
+  const practice = isPracticeSymbol(m.symbol);
+  const weekendish = mode !== 'practice';
+  const title = weekendish ? `${name} at Monday's open` : `${name} at ${localTime(openDate(m).getTime())}`;
+  const href = `#/market/${m.id}`;
+  const ranges = bucketRanges(m);
+  const top = s.odds
+    .map((p, k) => ({ p, k }))
+    .sort((a, b) => b.p - a.p)
+    .slice(0, 2);
   const left = closeDate(m).getTime() - now;
+  const settled = phase === 'Settled' || phase === 'Voided';
+  const up = sideChance(s, 'higher');
+  const down = sideChance(s, 'lower');
+  const inBets = Math.max(0, toUsdc(m.collateral - m.deposit));
+
+  const pill =
+    phase === 'Trading' ? (
+      <span className={`pill ${left < SOON_MS ? 'pill-brand' : 'pill-muted'}`}>
+        <Icon name="clock" size={12} />
+        Closes in {shortIn(left)}
+      </span>
+    ) : phase === 'Closed' ? (
+      <span className="pill pill-muted">Awaiting price</span>
+    ) : phase === 'Settled' ? (
+      <span className="pill pill-muted">Settled</span>
+    ) : (
+      <span className="pill pill-muted">Refunded</span>
+    );
+
+  const result = bet?.state === 'won' ? 'won' : bet?.state === 'lost' ? 'lost' : null;
+
   return (
-    <figure className="home-hero">
-      <a href={`#/market/${m.id}`} className="home-hero-link" aria-label={`Open ${name}`}>
-        <MarketCurve snap={snap} variant="full" label={`The crowd's odds for ${name}`} refLabel={mode === 'practice' ? 'Start price' : 'Friday close'} />
-      </a>
-      <figcaption>
-        {name} closes {inWords(left)}. The crowd expects <span className="fig">{usd(snap.impliedOpen)}</span>
-        {mode === 'practice' ? `, from a start of ${usd(refUsd(m))}.` : `, against Friday’s close of ${usd(refUsd(m))}.`}
-      </figcaption>
-    </figure>
+    <article className="card market-card" data-phase={phase.toLowerCase()}>
+      <header className="market-card-head">
+        <Avatar symbol={m.symbol} />
+        <div className="grow">
+          <h2 className="market-card-title">
+            <a className="stretched" href={href}>
+              {title}
+            </a>
+          </h2>
+          <div className="market-card-meta">
+            {pill}
+            {practice && <span className="pill pill-practice">{mode === 'mock' ? 'Demo' : 'Practice'}</span>}
+          </div>
+        </div>
+      </header>
+
+      {settled ? (
+        <div className="market-card-result">
+          {phase === 'Settled' ? (
+            <p>
+              <span className="muted">{weekendish ? 'Opened at' : 'Ended at'}</span> <span className="num market-card-big">{usd(openUsd(m))}</span>
+            </p>
+          ) : (
+            <p className="muted">Called off. Everyone refunded.</p>
+          )}
+          {result === 'won' && <span className="tag-won">Won</span>}
+          {result === 'lost' && <span className="tag-lost">Lost</span>}
+          {bet?.state === 'refund' && <span className="tag-won">Refund</span>}
+        </div>
+      ) : (
+        <>
+          <ul className="market-card-odds" aria-label="Most likely ranges">
+            {top.map(({ p, k }) => (
+              <li key={k}>
+                <span className="num">{ranges[k]?.priceLabel}</span>
+                <span className="num market-card-pct">{pct0(p)}</span>
+              </li>
+            ))}
+          </ul>
+          {phase === 'Trading' ? (
+            <div className="market-card-actions">
+              <a className="btn btn-up-outline" href={`${href}?pick=up`} aria-label={`Up on ${name}, ${pct0(up)} chance`}>
+                Up <span className="num">{pct0(up)}</span>
+              </a>
+              <a className="btn btn-down-outline" href={`${href}?pick=down`} aria-label={`Down on ${name}, ${pct0(down)} chance`}>
+                Down <span className="num">{pct0(down)}</span>
+              </a>
+            </div>
+          ) : (
+            <div className="market-card-actions">
+              <a className="btn btn-secondary btn-block" href={href}>
+                View market
+              </a>
+            </div>
+          )}
+        </>
+      )}
+
+      <footer className="market-card-foot">
+        <span className="num">{usd(inBets, 0)} in bets</span>
+        {bet && !result && bet.state !== 'refund' && (
+          <span className="market-card-mine">
+            <span aria-hidden="true" className="dot" />
+            You have a bet
+          </span>
+        )}
+      </footer>
+    </article>
   );
 }
 
-/** A strong card when nothing can be bought: when the next round opens, and what to do meanwhile. */
-function NothingTrading({ mode, rolling, schedule, now, weekendOpens }: { mode: SiteMode; rolling: boolean; schedule: Schedule | undefined; now: number; weekendOpens: number }) {
-  const { client, address, available } = useApp();
-  const at = rolling ? nextRoundAt(now, schedule) : weekendOpens;
-  const when = rolling ? `${localTime(at)} your time` : `${nyStamp(new Date(at), false)} (${localTime(at)} your time)`;
+/** Shown above the grid when nothing can be bought: when the next market opens, and a way to try practice. */
+function NextOpen({ mode, rolling, schedule, now }: { mode: SiteMode; rolling: boolean; schedule: Schedule | undefined; now: number }) {
+  const { client, available } = useApp();
+  const at = rolling ? nextRoundAt(now, schedule) : weekendWindow(new Date(now)).fridayClose.getTime();
+  const when = rolling ? `${localTime(at)}` : nyStamp(new Date(at), false);
   return (
-    <section className="next-round" aria-labelledby="next-h">
-      <h2 id="next-h">
-        {rolling ? `Nothing’s trading right now. The next round opens at ${when}` : `No real-price market is open. The next weekend opens ${when}`}, in{' '}
-        <span className="fig">{countdown(at - now)}</span>.
-      </h2>
-      {!address && client.mode === 'testnet' && <p>Get your test account now, so you&rsquo;re ready when it opens.</p>}
-      {mode === 'live' && available.includes('sandbox') && (
-        <>
-          <p>Meanwhile, practice rounds run all week on made-up prices, and one is always open.</p>
-          <p>
-            <a className={`btn ${!address && client.mode === 'testnet' ? 'btn-calm' : 'btn-act'}`} href={deploymentHref('sandbox')}>
-              Try a practice round
-            </a>
-          </p>
-        </>
+    <section className="card card-lg next-open" aria-labelledby="next-h">
+      <div className="next-open-icon">
+        <Icon name="clock" size={22} />
+      </div>
+      <div className="grow">
+        <h2 id="next-h" className="section-title">
+          {rolling ? `Next market opens at ${when}` : `Next live markets open ${when}`}
+        </h2>
+        <p className="muted">
+          In <span className="num">{shortIn(at - now)}</span>
+          {mode === 'live' ? '. Practice markets run all week with fake prices.' : '.'}
+        </p>
+      </div>
+      {mode === 'live' && client.mode === 'testnet' && available.includes('sandbox') && (
+        <a className="btn btn-primary" href={deploymentHref('sandbox')}>
+          Try practice
+        </a>
       )}
     </section>
   );
 }
 
-/** The only numbered sequence in the app: buy, wait, collect, at the hero round's real times (the round the chart above shows). */
-function RoundTimeline({ snap, schedule, now }: { snap: MarketSnapshot; schedule: Schedule | undefined; now: number }) {
-  const t = roundTimes(snap, schedule);
-  const step = now < t.closesAt ? 0 : now < t.priceAt ? 1 : 2;
+function HowItWorks({ open, onClose, mode }: { open: boolean; onClose: () => void; mode: SiteMode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  const steps: { icon: 'target' | 'shield' | 'coins'; title: string; text: string }[] = [
+    { icon: 'target', title: 'Pick a price range', text: mode === 'practice' ? 'Where will the stock be when the market ends?' : 'Where will the stock open on Monday?' },
+    { icon: 'shield', title: 'Pay up front', text: 'What you pay is the most you can lose.' },
+    { icon: 'coins', title: 'Collect if you’re right', text: 'Each winning share pays $1.' },
+  ];
   return (
-    <ol className="timeline" aria-label="How a practice round goes">
-      <li aria-current={step === 0 ? 'step' : undefined}>
-        <span className="fig">{localTime(Number(snap.market.ref_ts_us / 1000n))}</span> Buy a range while the round is open.
-      </li>
-      <li aria-current={step === 1 ? 'step' : undefined}>
-        <span className="fig">{localTime(t.closesAt)}</span> Trading stops. Wait for the price.
-      </li>
-      <li aria-current={step === 2 ? 'step' : undefined}>
-        <span className="fig">{localTime(t.priceAt)}</span> The price is taken. If it lands in your range, collect.
-      </li>
-    </ol>
-  );
-}
-
-function rowWhen(s: MarketSnapshot, now: number, schedule: Schedule | undefined): string {
-  const m = s.market;
-  const phase = phaseOf(m, now);
-  const practice = !!schedule;
-  if (phase === 'Trading') return `closes ${inWords(closeDate(m).getTime() - now)}`;
-  if (phase === 'Closed') {
-    if (practice) {
-      const t = roundTimes(s, schedule);
-      return now < t.priceAt ? `price taken at ${localTime(t.priceAt)}` : `price taken at ${localTime(t.priceAt)}, paying out shortly`;
-    }
-    return openDate(m).getTime() > now ? `bell ${inWords(openDate(m).getTime() - now)}` : 'bell rang, waiting for the price';
-  }
-  if (phase === 'Settled') return `${practice ? 'settled' : 'opened'} at ${usd(openUsd(m))}`;
-  return 'called off, refunds open';
-}
-
-function MarketRow({ s, now, schedule, bet }: { s: MarketSnapshot; now: number; schedule: Schedule | undefined; bet?: Bet }) {
-  const { client } = useApp();
-  const m = s.market;
-  const mode = marketMode(client, m);
-  const c = copyFor(mode);
-  const phase = phaseOf(m, now);
-  const name = displayName(m.symbol);
-  const shown = phase === 'Settled' ? openUsd(m) : s.impliedOpen;
-  const ref = refUsd(m);
-  const sub =
-    mode === 'practice'
-      ? `Round ${m.id}`
-      : mode === 'mock'
-        ? 'Simulated weekend'
-        : mode === 'replay'
-          ? `Replay of ${weekendLabel(m)}`
-          : `Weekend after ${weekendLabel(m)}`;
-  const when = rowWhen(s, now, schedule);
-  const mine =
-    bet?.state === 'won'
-      ? `You won ${usd(bet.collect)}`
-      : bet?.state === 'refund'
-        ? `Refund of ${usd(bet.collect)} waiting`
-        : bet?.state === 'lost'
-          ? 'Your range missed'
-          : bet
-            ? 'You have a bet here'
-            : null;
-  const figLabel = phase === 'Settled' ? c.settledLabel.toLowerCase() : 'expected';
-  return (
-    <li className="market-item" data-phase={phase.toLowerCase()}>
-      <a
-        className="market-link"
-        href={`#/market/${m.id}`}
-        aria-label={`${name}, ${sub}. ${figLabel} ${usd(shown)}. ${when}.${mine ? ` ${mine}.` : ''}`}
-      >
-        <span className="market-name">
-          {name} <span className="market-sub">{sub}</span>
-        </span>
-        <span className="market-figure fig">
-          {usd(shown)} <Change from={ref} to={shown} />
-        </span>
-        <MarketCurve snap={s} variant="mini" label="" />
-        <span className="market-when">
-          {when}
-          {mine && <span className={bet?.state === 'won' || bet?.state === 'refund' ? 'won' : 'market-mine'}>{mine}</span>}
-        </span>
-      </a>
-    </li>
+    <dialog ref={ref} className="modal" aria-labelledby="how-h" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
+      <div className="modal-head">
+        <h2 id="how-h" className="modal-title">
+          How it works
+        </h2>
+        <button type="button" className="modal-close" aria-label="Close" onClick={onClose}>
+          <Icon name="x" size={18} />
+        </button>
+      </div>
+      <ol className="how-steps">
+        {steps.map((s, i) => (
+          <li key={s.title}>
+            <span className="how-icon">
+              <Icon name={s.icon} size={18} />
+            </span>
+            <div>
+              <p className="how-title">
+                {i + 1}. {s.title}
+              </p>
+              <p className="muted">{s.text}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="modal-foot">
+        <a className="btn btn-ghost" href="#/about" onClick={onClose}>
+          Learn more
+        </a>
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          Got it
+        </button>
+      </div>
+    </dialog>
   );
 }

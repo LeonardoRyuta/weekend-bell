@@ -3,26 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Weekend Bell: where will it open on Monday?</title>
-    <meta name="description" content="Stocks stop trading on Friday. The news doesn't. Bet on where a stock opens on Monday: pay up front, never lose more than that, and Pyth's signed 09:30 price decides. Stellar testnet." />
-    <meta name="theme-color" content="#1C2B45" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#DDE5EE" media="(prefers-color-scheme: light)" />
+    <title>Weekend Bell: bet on where stocks open on Monday</title>
+    <meta name="description" content="Bet on where a stock opens on Monday. Pay up front, that's your max loss. Settled by Pyth's 09:30 price on Stellar testnet." />
+    <meta name="theme-color" content="#0B0D10" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)" />
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" href="/bell.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Weekend Bell" />
-    <meta property="og:title" content="Weekend Bell: where will it open on Monday?" />
-    <meta property="og:description" content="A market on where a stock opens Monday at 09:30, traded while the exchange is shut. Fully paid, no liquidations, settled by Pyth's signed price. Stellar testnet." />
+    <meta property="og:title" content="Weekend Bell: bet on where stocks open on Monday" />
+    <meta property="og:description" content="Pick a price range for Monday's open. Pay up front, that's your max loss. Settled by Pyth. Stellar testnet." />
     <meta property="og:url" content="https://leonardoryuta.github.io/weekend-bell/" />
     <meta property="og:image" content="https://leonardoryuta.github.io/weekend-bell/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="A bell curve of the crowd's odds for Monday's open, with Friday's close marked and one range picked in bronze. The odds are made up for the picture." />
+    <meta property="og:image:alt" content="Weekend Bell logo, a white bell on a blue tile, with the line: Bet on where stocks open on Monday." />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Weekend Bell: where will it open on Monday?" />
-    <meta name="twitter:description" content="Bet on where a stock opens on Monday. Pay up front, never lose more than that, and Pyth's signed 09:30 price decides." />
+    <meta name="twitter:title" content="Weekend Bell: bet on where stocks open on Monday" />
+    <meta name="twitter:description" content="Pick a price range for Monday's open. Pay up front, that's your max loss. Settled by Pyth." />
     <meta name="twitter:image" content="https://leonardoryuta.github.io/weekend-bell/og.png" />
 
     <script>
@@ -39,9 +39,9 @@
     </script>
     <style>
       /* First paint only, before the app's CSS loads. Colours match styles/tokens.css. */
-      html { background: #1c2b45; color: #f0e6cf; }
-      html[data-theme='light'] { background: #dde5ee; color: #1a2638; }
-      .boot { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font: 17px/1.5 system-ui, sans-serif; }
+      html { background: #0b0d10; color: #f2f4f7; }
+      html[data-theme='light'] { background: #f6f7f9; color: #0b0d10; }
+      .boot { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font: 14px/20px system-ui, sans-serif; }
       .boot p { margin: 0; opacity: 0.75; }
     </style>
   </head>
@@ -50,8 +50,8 @@
       <!-- Shown until the app renders (React replaces it). -->
       <div class="boot" role="status">
         <svg width="40" height="40" viewBox="0 0 32 32" aria-hidden="true">
-          <path d="M1.5 24.2C7.4 24.2 9.7 22.1 11.4 15.6 12.8 10.1 14.1 5.1 16.7 5.1 19.4 5.1 20.5 10.3 21.8 15.8 23.3 22.2 25.4 24.2 30.5 24.2Z" fill="currentColor" />
-          <circle cx="17.4" cy="27.9" r="2.2" fill="currentColor" />
+          <rect width="32" height="32" rx="8" fill="#3a6af5" />
+          <g transform="translate(5 4.6) scale(.917)" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15.5V11a6 6 0 0 1 12 0v4.5l1.6 2.2a.5.5 0 0 1-.4.8H4.8a.5.5 0 0 1-.4-.8Z" /><path d="M10 21a2.2 2.2 0 0 0 4 0" /></g>
         </svg>
         <p>Loading markets</p>
       </div>

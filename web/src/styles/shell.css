@@ -1,1 +1,254 @@
-/* App shell: header, practice banner, footer, phone tab bar. */
+/* App shell: header, mode banner, footer, phone tab bar. */
+
+.site-head {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: var(--header-h);
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+}
+.site-head-in {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.brand:hover {
+  text-decoration: none;
+}
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.site-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 var(--s-3);
+  border-radius: 8px;
+  color: var(--muted);
+  font-weight: 500;
+  transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+.site-nav-link:hover {
+  color: var(--text);
+  background: var(--surface-2);
+  text-decoration: none;
+}
+.site-nav-link[aria-current='page'] {
+  color: var(--text);
+}
+.site-nav-link[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  left: var(--s-3);
+  right: var(--s-3);
+  bottom: -14px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--brand);
+}
+.nav-dot {
+  display: inline-flex;
+  margin-left: 6px;
+}
+.nav-dot > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--up);
+}
+.site-head-end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.mode-toggle .seg {
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--up);
+}
+.collect-badge:hover {
+  text-decoration: none;
+  filter: brightness(1.1);
+}
+
+/* Practice / demo banner */
+.mode-banner {
+  border-bottom: 1px solid var(--border);
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 18px;
+}
+.mode-banner-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 36px;
+}
+.mode-banner p::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+  vertical-align: middle;
+}
+.mode-banner a {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.mode-short {
+  display: none;
+}
+
+/* Footer */
+.site-foot {
+  margin-top: var(--s-6);
+  border-top: 1px solid var(--border);
+}
+.site-foot-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+  min-height: 64px;
+  padding-top: var(--s-3);
+  padding-bottom: var(--s-3);
+}
+.site-foot-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-weight: 600;
+}
+.site-foot-brand .muted {
+  font-weight: 400;
+  margin-left: var(--s-2);
+}
+.site-foot-links {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+.site-foot-links a {
+  color: var(--muted);
+}
+.site-foot-links a:hover {
+  color: var(--text);
+}
+
+/* Phone tab bar */
+.tabbar {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .site-head-in {
+    gap: var(--s-4);
+  }
+  .site-nav-link {
+    padding: 0 var(--s-2);
+  }
+}
+
+@media (max-width: 860px) {
+  .site-nav {
+    display: none;
+  }
+  .tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    height: calc(60px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .tabbar a {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 500;
+  }
+  .tabbar a:hover {
+    text-decoration: none;
+    color: var(--text);
+  }
+  .tabbar a[aria-current='page'] {
+    color: var(--brand);
+  }
+  .tabbar .nav-dot {
+    position: absolute;
+    top: 8px;
+    left: calc(50% + 8px);
+  }
+  body {
+    padding-bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+  /* The market page's ticket sheet sits above the tab bar. */
+  .sheet {
+    bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 640px) {
+  .brand-name {
+    display: none;
+  }
+  .site-head-end {
+    gap: var(--s-2);
+  }
+  .collect-badge {
+    display: none;
+  }
+  .mode-long {
+    display: none;
+  }
+  .mode-short {
+    display: inline;
+  }
+  .site-foot-brand .muted {
+    display: none;
+  }
+}

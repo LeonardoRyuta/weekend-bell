@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Icon } from './Icon';
 import { resolveTheme, THEME_COLOR, THEME_KEY, type Theme } from './theme';
 
 const read = (): Theme => {
@@ -18,7 +19,7 @@ function apply(t: Theme) {
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', THEME_COLOR[t]));
 }
 
-/** A text button that switches between the dark "Blue hour" and light "Morning" themes. */
+/** Icon button that switches between the dark and light themes. */
 export function ThemeToggle({ className = '' }: { className?: string }) {
   const [theme, setTheme] = useState<Theme>(read);
   useEffect(() => apply(theme), [theme]);
@@ -26,7 +27,9 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
   return (
     <button
       type="button"
-      className={`btn-text theme-toggle ${className}`}
+      className={`btn btn-ghost btn-sm btn-icon theme-toggle ${className}`}
+      aria-label={next === 'light' ? 'Switch to light theme' : 'Switch to dark theme'}
+      title={next === 'light' ? 'Light theme' : 'Dark theme'}
       onClick={() => {
         try {
           localStorage.setItem(THEME_KEY, next);
@@ -36,7 +39,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
         setTheme(next);
       }}
     >
-      {next === 'light' ? 'Light theme' : 'Dark theme'}
+      <Icon name={next === 'light' ? 'sun' : 'moon'} size={18} />
     </button>
   );
 }

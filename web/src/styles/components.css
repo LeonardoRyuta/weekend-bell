@@ -16,6 +16,10 @@
   flex-direction: column;
   gap: var(--s-5);
 }
+.page > *,
+.section > * {
+  min-width: 0;
+}
 .page-head {
   display: flex;
   align-items: flex-end;

@@ -1,1 +1,284 @@
 /* Pages owned by the shell/design lead: Markets, Learn, Leaderboard. */
+
+/* ---------- Markets ---------- */
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--s-4);
+}
+.market-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  transition: border-color var(--fast) var(--ease);
+}
+.market-card:hover {
+  border-color: var(--border-strong);
+}
+.market-card:focus-within {
+  border-color: var(--brand);
+}
+.market-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+.market-card-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.market-card-title a {
+  color: var(--text);
+}
+.market-card-title a:hover {
+  text-decoration: none;
+}
+.market-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.market-card-meta .pill {
+  height: 22px;
+  padding: 0 8px;
+}
+.market-card-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The title link covers the card; buttons and other links sit above it. */
+.stretched::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.stretched:focus-visible {
+  outline: none;
+}
+.market-card .btn,
+.market-card .pill {
+  position: relative;
+  z-index: 1;
+}
+.market-card-odds {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.market-card-odds li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  color: var(--muted);
+}
+.market-card-pct {
+  color: var(--text);
+  font-weight: 600;
+}
+.market-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-2);
+  margin-top: auto;
+}
+.market-card-actions .btn-block {
+  grid-column: 1 / -1;
+}
+.market-card-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.market-card-mine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--brand);
+  font-weight: 500;
+}
+.market-card-mine .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.market-card-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-top: auto;
+  min-height: 40px;
+}
+.market-card-big {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+.market-card[data-phase='settled'],
+.market-card[data-phase='voided'] {
+  background: color-mix(in srgb, var(--surface) 55%, var(--bg));
+}
+.market-card[data-phase='settled'] .market-card-title a,
+.market-card[data-phase='voided'] .market-card-title a {
+  color: var(--muted);
+}
+.market-card[data-phase='settled'] .avatar,
+.market-card[data-phase='voided'] .avatar {
+  filter: grayscale(0.7);
+  opacity: 0.7;
+}
+.market-more {
+  align-self: center;
+}
+.markets-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+.bots-note {
+  color: var(--muted);
+}
+
+.next-open {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+.next-open-icon,
+.how-icon,
+.step-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.how-steps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.how-steps li {
+  display: flex;
+  gap: var(--s-3);
+  align-items: flex-start;
+}
+.how-title {
+  font-weight: 600;
+}
+
+/* ---------- Learn ---------- */
+.step-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s-4);
+}
+.step-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.step-num {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.step-card h3 {
+  font-size: 16px;
+  line-height: 22px;
+}
+.backtest {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.backtest .stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.proof-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  align-items: center;
+}
+.proof-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ---------- Leaderboard ---------- */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--s-4);
+}
+.stat-card .stat-value {
+  margin-top: var(--s-1);
+}
+.score-cell-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  white-space: nowrap;
+}
+.score-better {
+  color: var(--up);
+}
+.score-worse {
+  color: var(--muted);
+}
+.leader .table td,
+.leader .table th {
+  white-space: nowrap;
+}
+.bot-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+@media (max-width: 860px) {
+  .step-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .page-title {
+    font-size: 24px;
+    line-height: 30px;
+  }
+  .market-grid {
+    grid-template-columns: 1fr;
+  }
+  .backtest .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .next-open .btn {
+    width: 100%;
+  }
+}
