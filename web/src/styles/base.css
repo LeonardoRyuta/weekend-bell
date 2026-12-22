@@ -1,6 +1,8 @@
 /* Base: page, type, links, focus, utilities. Tokens come from tokens.css. */
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 html {
@@ -13,14 +15,12 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-size: var(--t-0);
-  font-weight: var(--w-body);
-  font-stretch: var(--norm);
-  line-height: 1.5;
-  font-variant-numeric: tabular-nums lining-nums;
-  font-kerning: normal;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  font-feature-settings: 'cv11' 1;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  -moz-osx-font-smoothing: grayscale;
 }
 #root {
   min-height: 100vh;
@@ -29,10 +29,10 @@ body {
 }
 main {
   flex: 1;
+  outline: none;
 }
 ::selection {
-  background: var(--bronze);
-  color: var(--on-bronze);
+  background: var(--brand-soft);
 }
 
 h1,
@@ -40,111 +40,109 @@ h2,
 h3,
 h4 {
   margin: 0;
-  font-stretch: var(--wide);
-  font-weight: var(--w-head);
-  line-height: 1.1;
-  letter-spacing: -0.005em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   text-wrap: balance;
 }
 h1 {
-  font-size: clamp(var(--t-3), 6.2vw, var(--t-6));
-  letter-spacing: -0.015em;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 h2 {
-  font-size: var(--t-2);
-  font-weight: var(--w-strong);
+  font-size: 18px;
+  line-height: 24px;
 }
 h3 {
-  font-size: var(--t-1);
-  font-weight: var(--w-strong);
+  font-size: 15px;
+  line-height: 20px;
 }
 p {
-  margin: 0 0 0.9em;
-  text-wrap: pretty;
+  margin: 0;
 }
-b,
-strong {
-  font-weight: var(--w-strong);
+ul,
+ol {
+  margin: 0;
+  padding: 0;
 }
-small,
-.small {
-  font-size: var(--t--1);
-}
-.muted {
-  color: var(--text-2);
-}
-
 a {
-  color: var(--bronze-text);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
+  color: var(--brand);
+  text-decoration: none;
 }
 a:hover {
-  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-:focus-visible {
-  outline: 2px solid var(--bronze-text);
-  outline-offset: 2px;
-}
-button {
+button,
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
+  letter-spacing: inherit;
 }
-
-code {
-  font-family: var(--font-mono);
-  font-size: 0.86em;
-  background: var(--well);
-  border-radius: var(--r-tip);
-  padding: 0.08em 0.36em;
+button {
+  cursor: pointer;
 }
-
-/* Figures: narrow and tabular, so countdowns and prices never wobble. */
-.fig,
-.narrow {
-  font-stretch: var(--narrow);
-  font-weight: var(--w-fig);
-  font-variant-numeric: tabular-nums lining-nums;
-  font-feature-settings: 'tnum' 1, 'lnum' 1;
+img,
+svg {
+  display: block;
+  max-width: 100%;
 }
-.fig b,
-b.fig {
-  font-weight: 680;
+table {
+  border-collapse: collapse;
 }
-.wide {
-  font-stretch: var(--wide);
-}
+code,
 .mono {
   font-family: var(--font-mono);
-  font-size: 0.86em;
-  overflow-wrap: anywhere;
+  font-size: 0.92em;
 }
-.unit {
-  font-size: 0.66em;
-  font-weight: var(--w-body);
-  margin-left: 0.12em;
+hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: var(--s-4) 0;
 }
 
-/* Up/down: colour, glyph and sign together. Markup carries "▲ +1.2%" / "▼ −0.8%". */
-.rise,
+/* Every figure: tabular, so columns and ticking numbers don't jump. */
+.num,
+.fig,
+input[inputmode='decimal'],
+input[type='number'],
+td,
+.stat-value {
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Utilities */
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 12px;
+  line-height: 16px;
+}
 .up {
-  color: var(--rise);
+  color: var(--up);
 }
-.fall,
 .down {
-  color: var(--fall);
+  color: var(--down);
 }
-.chg {
-  font-stretch: var(--narrow);
-  font-weight: var(--w-fig);
-  white-space: nowrap;
+.warn {
+  color: var(--warn);
 }
-.won {
-  color: var(--bronze-text);
-}
-
 .sr-only {
-  position: absolute;
+  position: absolute !important;
   width: 1px;
   height: 1px;
   padding: 0;
@@ -156,54 +154,26 @@ b.fig {
 }
 .skip {
   position: absolute;
-  left: -999px;
+  left: 12px;
+  top: -48px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: var(--radius-btn);
+  background: var(--brand-fill);
+  color: var(--on-brand);
+  font-weight: 600;
 }
 .skip:focus {
-  left: var(--sp-3);
-  top: var(--sp-3);
-  z-index: 60;
-  background: var(--lift);
-  color: var(--text);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-input);
-}
-
-/* Layout */
-.page {
-  width: 100%;
-  max-width: calc(var(--content) + 2 * var(--gutter));
-  margin: 0 auto;
-  padding: var(--sp-6) var(--gutter) 0;
-}
-.prose {
-  max-width: 68ch;
-}
-.prose h2 {
-  font-size: var(--t-3);
-  margin: var(--sp-7) 0 var(--sp-3);
-}
-.prose h3 {
-  margin: var(--sp-5) 0 var(--sp-2);
-}
-.prose ul,
-.prose ol {
-  padding-left: 1.2em;
-}
-.prose li {
-  margin-bottom: 0.4em;
-}
-.lede {
-  font-size: var(--t-1);
-  line-height: 1.45;
-  max-width: 60ch;
+  top: 12px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation: none !important;
-    transition: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }

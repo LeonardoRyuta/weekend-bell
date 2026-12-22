@@ -43,8 +43,8 @@ describe('copy tables', () => {
   });
 
   it('friendly names for practice symbols, real tickers unchanged', () => {
-    expect(displayName('SYNTH_A')).toBe('Practice stock A');
-    expect(displayName('DEMO-B')).toBe('Demo stock B');
+    expect(displayName('SYNTH_A')).toBe('Stock A');
+    expect(displayName('DEMO-B')).toBe('Stock B');
     expect(displayName('TSLA')).toBe('TSLA');
   });
 });

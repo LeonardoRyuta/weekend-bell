@@ -1,10 +1,9 @@
-/* Weekend Bell, "Blue Hour". Entry stylesheet: order matters (tokens, base, components,
-   the curve, flows-added classes, then old names kept working). The contract is
-   research/uiux-design-spec.md in the hackathon research folder. */
-@import './fonts.css';
+/* Weekend Bell styles (plan v3). Entry stylesheet, imported once from main.tsx.
+   tokens → base → primitives → app shell → pages. Names for other owners: styles/README.md. */
+@import '@fontsource-variable/inter';
 @import './tokens.css';
 @import './base.css';
 @import './components.css';
+@import './shell.css';
+@import './pages.css';
 @import './curve.css';
-@import './flows-support.css';
-@import './legacy.css';

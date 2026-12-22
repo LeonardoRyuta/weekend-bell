@@ -175,14 +175,21 @@ export function marketMode(client: ClientLike, m?: Market | null): CopyMode {
 
 export const copyFor = (mode: CopyMode): Copy => COPY[mode];
 
-/** Practice symbols read as names: SYNTH_A becomes "Practice stock A", DEMO-B "Demo stock B". */
+/** Practice symbols read as names: SYNTH_A becomes "Stock A", DEMO-B "Stock B". Real tickers are unchanged. */
 export function displayName(symbol: string): string {
-  const synth = /^SYNTH[_-]?([A-Z0-9]+)$/i.exec(symbol);
-  if (synth) return `Practice stock ${synth[1].toUpperCase()}`;
-  const demo = /^DEMO[_-]?([A-Z0-9]+)$/i.exec(symbol);
-  if (demo) return `Demo stock ${demo[1].toUpperCase()}`;
+  const synth = /^(?:SYNTH|DEMO)[_-]?([A-Z0-9]+)$/i.exec(symbol);
+  if (synth) return `Stock ${synth[1].toUpperCase()}`;
   return symbol;
 }
+
+/** What goes in the avatar circle: "TSLA", or "A" for practice stock A. */
+export function tickerOf(symbol: string): string {
+  const synth = /^(?:SYNTH|DEMO)[_-]?([A-Z0-9]+)$/i.exec(symbol);
+  return (synth ? synth[1] : symbol).toUpperCase();
+}
+
+/** True for made-up practice/demo symbols (show a "Practice" pill beside them). */
+export const isPracticeSymbol = (symbol: string) => /^(?:SYNTH|DEMO)[_-]?[A-Z0-9]+$/i.test(symbol);
 
 /** True when displayName renamed the symbol, so the raw symbol should be shown small beside it. */
 export const hasFriendlyName = (symbol: string) => displayName(symbol) !== symbol;
@@ -190,20 +197,20 @@ export const hasFriendlyName = (symbol: string) => displayName(symbol) !== symbo
 /** The full-width mode line under the header, and where its switch goes. */
 export const MODE_LINE: Record<SiteMode, { line: string; short: string; other: 'main' | 'sandbox' | null; otherLabel: string | null }> = {
   practice: {
-    line: 'Practice rounds with made-up prices. A new round starts every 30 minutes.',
-    short: 'Made-up prices, test money.',
+    line: 'Practice mode: fake prices and free test money. New markets every 30 min.',
+    short: 'Practice mode: fake prices, test money.',
     other: 'main',
-    otherLabel: 'Switch to real prices',
+    otherLabel: 'Switch to live',
   },
   live: {
-    line: 'Real prices. Weekend markets on Pyth’s stock prices, traded with test money.',
-    short: 'Pyth prices, test money.',
+    line: 'Live mode: real stock prices from Pyth, traded with test money.',
+    short: 'Live prices, test money.',
     other: 'sandbox',
-    otherLabel: 'Switch to practice rounds',
+    otherLabel: 'Switch to practice',
   },
   mock: {
-    line: 'Offline demo. Invented stocks, simulated in this browser.',
-    short: 'Offline demo, invented stocks.',
+    line: 'Offline demo: made-up prices, simulated in this browser.',
+    short: 'Offline demo, made-up prices.',
     other: null,
     otherLabel: null,
   },
