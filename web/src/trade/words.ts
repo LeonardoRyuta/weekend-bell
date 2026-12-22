@@ -72,12 +72,6 @@ export function pickFromHash(hash: string): PresetId | null {
   return QUICK_PICKS.find((p) => p.hash === v)?.id ?? null;
 }
 
-/** The market id in "#/market/3?pick=up" (the router may hand over "3?pick=up"). */
-export function marketIdFromHash(hash: string): number | null {
-  const m = /#\/?market\/(\d+)/.exec(hash);
-  return m ? Number(m[1]) : null;
-}
-
 /** "Monday", "Tuesday": the weekday of the open, in New York. */
 export const openDay = (d: Date) => nyDate(d, { weekday: 'long' });
 

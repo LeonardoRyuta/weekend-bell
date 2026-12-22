@@ -15,7 +15,7 @@ export interface ClientChoice {
   mockReason: string | null;
   /** Which deployments file the testnet client uses. */
   deployment: DeploymentName;
-  /** Extra deployment files present in public/ (demo: the keeper's `npm run demo`; sandbox: the keeper's sandbox). */
+  /** Deployment files present in public/ (main: live markets; sandbox: the keeper's practice markets; demo: the keeper's `npm run demo`). */
   available: DeploymentName[];
 }
 
@@ -45,7 +45,7 @@ export async function chooseClient(): Promise<ClientChoice> {
   const names = Object.keys(DEPLOYMENT_FILES) as DeploymentName[];
   const loaded = await Promise.all(names.map((n) => loadDeployments(DEPLOYMENT_FILES[n])));
   const files = Object.fromEntries(names.map((n, i) => [n, loaded[i]])) as Record<DeploymentName, Deployments | null>;
-  const available = names.filter((n) => n !== 'main' && files[n] !== null);
+  const available = names.filter((n) => files[n] !== null);
   if (params.get('mock') === '1') {
     return { client: new MockClient(), mockReason: 'You opened the app with ?mock=1.', deployment: 'main', available };
   }

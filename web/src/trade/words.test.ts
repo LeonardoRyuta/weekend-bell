@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { bucketRanges } from '../lib/format';
 import { market } from './fixtures';
-import { centsLabel, chanceLabel, marketIdFromHash, moveLabel, pickFromHash, profitLabel, rangeLabel, selectionLabel } from './words';
+import { centsLabel, chanceLabel, moveLabel, pickFromHash, profitLabel, rangeLabel, selectionLabel } from './words';
 import { refPosition } from './ChanceBars';
+import { routeOf } from '../lib/route';
 import { EDGES_11, EDGES_12 } from './fixtures';
 
 // Synthetic market: ref $100.00, default 11-range edges.
@@ -39,8 +40,9 @@ describe('market page words', () => {
     expect(pickFromHash('#/market/3?pick=big')).toBe('big');
     expect(pickFromHash('#/market/3?pick=nope')).toBeNull();
     expect(pickFromHash('#/market/3')).toBeNull();
-    expect(marketIdFromHash('#/market/12?pick=down')).toBe(12);
-    expect(marketIdFromHash('#/bets')).toBeNull();
+    expect(routeOf('#/market/12?pick=down')).toEqual(['market', '12']);
+    expect(routeOf('#/bets')).toEqual(['bets']);
+    expect(routeOf('')).toEqual([]);
   });
 
   it('the reference marker sits on the 0% edge, or inside the range holding it', () => {

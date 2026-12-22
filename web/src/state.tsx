@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { routeOf } from './lib/route';
 import type { TxResult, WeekendBellClient } from './lib/types';
 import type { DeploymentName } from './lib/client';
 import { appSigner, WalletsKitSigner, type NamedSigner, type WalletKind } from './lib/signer';
@@ -457,7 +458,7 @@ export function useNow(ms = 1000): number {
 
 /** Minimal hash router: #/, #/market/<id>, #/about. */
 export function useRoute(): string[] {
-  const read = () => window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const read = () => routeOf(window.location.hash);
   const [route, setRoute] = useState(read);
   useEffect(() => {
     const on = () => {

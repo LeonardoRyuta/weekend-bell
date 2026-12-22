@@ -103,7 +103,7 @@ export function BetsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (client.mode !== 'testnet') return setOthers([]);
     let alive = true;
-    const names = (['main', 'sandbox'] as DeploymentName[]).filter((n) => n !== deployment && (n === 'main' || available.includes(n)));
+    const names = (['main', 'sandbox'] as DeploymentName[]).filter((n) => n !== deployment && available.includes(n));
     void (async () => {
       const { StellarClient } = await import('../lib/contract');
       const out: Source[] = [];

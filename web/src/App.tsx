@@ -142,8 +142,7 @@ function Footer() {
 }
 
 function Shell() {
-  // '#/market/7?pick=up': the query belongs to the page (MarketDetail reads it), not the route.
-  const route = useRoute().map((part) => part.split('?')[0]);
+  const route = useRoute();
   const { privyMounted } = useApp();
   const page = route[0] ?? '';
 
@@ -176,7 +175,7 @@ function Shell() {
       <ModeBanner />
       <main id="main" tabIndex={-1}>
         {page === 'market' && route[1] !== undefined ? (
-          <MarketDetailPage id={Number(route[1])} />
+          <MarketDetailPage key={route[1]} id={Number(route[1])} />
         ) : page === 'about' ? (
           <AboutPage />
         ) : page === 'scoreboard' ? (
