@@ -316,7 +316,7 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow }: { snap: MarketS
           <div ref={btnRef} className="hero-btns">
             <SideButtons snap={snap} onPick={onPick} disabled={!trading} />
           </div>
-          {!trading && <p className="muted small hero-closed">{practice ? 'Bets on this round are closed. The next round starts now.' : 'Trading has closed. The result comes at the 09:30 ET open.'}</p>}
+          {!trading && <p className="muted small hero-closed">{practice ? 'Bets on this round are closed. The next round opens in a moment.' : 'Trading has closed. The result comes at the 09:30 ET open.'}</p>}
 
           <div className="hero-foot">
             {live ? (

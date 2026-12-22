@@ -292,9 +292,9 @@
   gap: 8px;
   font-weight: 600;
 }
-@media (max-width: 767px) {
+@media (max-width: 860px) {
   .sticky-sides {
-    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
     padding: 8px 16px;
   }
 }

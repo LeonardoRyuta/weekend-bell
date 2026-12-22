@@ -21,12 +21,12 @@ import { Icon, type IconName } from './components/ui/Icon';
 
 const PrivyBridge = lazy(() => import('./wallet/PrivyBridge'));
 
-const NAV: { href: string; label: string; icon: IconName; match: (page: string) => boolean }[] = [
+const NAV: { href: string; label: string; short?: string; icon: IconName; match: (page: string) => boolean }[] = [
   { href: '#/', label: 'Home', icon: 'home', match: (p) => p === '' || p === 'main' },
   { href: '#/markets', label: 'Markets', icon: 'grid', match: (p) => p === 'markets' || p === 'market' },
   { href: '#/bets', label: 'Portfolio', icon: 'wallet', match: (p) => p === 'bets' },
-  { href: '#/developers', label: 'For developers', icon: 'code', match: (p) => p === 'developers' || p === 'scoreboard' },
-  { href: '#/about', label: 'How it works', icon: 'book', match: (p) => p === 'about' },
+  { href: '#/developers', label: 'For developers', short: 'Developers', icon: 'code', match: (p) => p === 'developers' || p === 'scoreboard' },
+  { href: '#/about', label: 'How it works', short: 'Help', icon: 'book', match: (p) => p === 'about' },
 ];
 
 /** Green "Collect $18.11" in the header whenever winnings or refunds are waiting. */
@@ -168,7 +168,7 @@ function Shell() {
         {NAV.map((n) => (
           <a key={n.href} href={n.href} aria-current={n.match(page) ? 'page' : undefined}>
             <Icon name={n.icon} />
-            <span>{n.label}</span>
+            <span>{n.short ?? n.label}</span>
             {n.href === '#/bets' && <NavDot />}
           </a>
         ))}
