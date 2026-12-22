@@ -1,6 +1,6 @@
 # AGENTS.md: run and verify Weekend Bell
 
-Machine-oriented instructions. Human overview: [README.md](README.md). Everything targets **Stellar testnet**; no command spends real money.
+Machine-oriented instructions. Human overview: [README.md](README.md). Weekend Bell is a weekend price feed for US stocks: a fully paid LMSR range market whose implied Monday open is served as a SEP-40 feed (`lastprice`), read by Weekend Guard, and settled on Pyth's signed Monday open. Everything targets **Stellar testnet**; no command spends real money.
 
 ## Requirements
 - Node 22.12+ and npm. Internet access to `soroban-testnet.stellar.org`, `horizon-testnet.stellar.org`, `friendbot.stellar.org` (and `channels.openzeppelin.com` for the web app's fee sponsorship).
@@ -20,15 +20,16 @@ Machine-oriented instructions. Human overview: [README.md](README.md). Everythin
 | Install | `npm ci` | exit 0 |
 | Keeper tests | `npm test` | `# tests 19`, `# pass 18`, `# skipped 1` (archived-Pyth test skipped on a fresh clone), `# fail 0` |
 | Keeper lint/types | `npm run lint -w keeper && npm run typecheck -w keeper` | exit 0, no output from eslint/tsc |
-| Web tests | `cd web && npm ci && npm test` | `Test Files 23 passed`, `Tests 142 passed` (count as of 22 Dec; grows as tests are added) |
+| Web tests | `cd web && npm ci && npm test` | `Test Files 27 passed`, `Tests 162 passed` (count as of 22 Dec; grows as tests are added) |
 | Web build | `cd web && npm run build` | `dist/` written, exit 0 |
-| Web dev | `cd web && npm run dev` | `http://localhost:5173/`; add `?deployment=sandbox` for practice rounds, `?mock=1` for the offline mock (header button **Use demo wallet**, starts with 1,000 test dollars), `?aa=0` to turn smart accounts off |
+| Web dev | `cd web && npm run dev` | `http://localhost:5173/`; add `?deployment=sandbox` for practice rounds, `?mock=1` for the offline mock (header button **Sign in** uses a demo wallet that starts with 1,000 test dollars), `?aa=0` to turn smart accounts off |
 | Contract tests | `cd contracts && cargo test --lib` | `weekend_bell` 58, `wb_weekend_guard` 31, lender 4, faucet 5, mock verifier 3 passed (cold build ~5 min) |
 | Contract tests, Windows without MSVC | `cd contracts && RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test --lib` | same counts |
 | Wasm hashes | `for f in contracts/*/dist/*.wasm; do sha256sum "$f"; cat "$f.sha256"; done` | each pair matches |
 | End-to-end demo (synthetic) | `npm run demo:synthetic` | ~2.5 min (153 s measured); prints `SYNTHETIC ORACLE: not Pyth data`, three rejected settle attempts (#5 WrongTimestamp, #7 WrongSession, #4 BadPayload), then `market 0 SYNTH: Settled, open price $102.30, winning bucket 7 (+1.5%..+2.5%)` and 22 stellar.expert tx links |
 | End-to-end demo (real Pyth) | `PYTH_API_KEY=... npm run demo` | same, oracle line says `Pyth Pro signed messages, verified on chain by the Pyth Lazer verifier` |
 | Read live state | `npm run status` | every market on the v3 deployment with odds and weekend mark |
+| Read the weekend mark (SEP-40) | `stellar contract invoke --network testnet --source-account <funded key> --send=no --id <weekend_bell id> -- lastprice --asset '{"Other":"SYNTH_A"}'` (sandbox id in `deployments/sandbox.json`) | `{"price":"<7 decimals>","timestamp":<unix s>}`, or `null` before the symbol's first live market |
 
 The demo creates throwaway keys with friendbot, writes `.demo/` and `web/public/deployments.demo.json` (both gitignored); open the web app with `?deployment=demo` to see that deployment.
 
