@@ -148,12 +148,14 @@ export function formatTicket(t: TicketInput): Ticket {
 export interface ButtonState {
   label: string;
   disabled: boolean;
+  /** The button gets test dollars instead of buying. */
+  fund?: boolean;
 }
 
 /** "$10" for whole dollars, "$10.25" otherwise. */
 const usdShort = (v: number) => (Math.abs(v - Math.round(v)) < 0.005 ? `$${Math.round(v).toLocaleString('en-US')}` : usd(v));
 
-/** The buy button names the action, or what is missing. The range is in the ticket sentence, so the label stays short and never wraps. */
+/** The buy button names the action, or what is missing, in two or three words. */
 export function buyButton(s: {
   busy: boolean;
   budget: number;
@@ -172,11 +174,11 @@ export function buyButton(s: {
   if (s.busy) return { label: 'Buying…', disabled: true };
   if (s.justBought) return { label: 'Bought ✓', disabled: true };
   if (!(s.budget > 0)) return { label: 'Enter an amount', disabled: true };
-  if (s.allPicked) return { label: 'Drop at least one range', disabled: true };
+  if (s.allPicked) return { label: 'Pick fewer ranges', disabled: true };
   if (!s.hasTrade) return { label: s.draw ? 'Draw above the crowd’s odds' : 'Pick a range', disabled: true };
-  if (s.quote === null) return { label: 'Getting a price…', disabled: true };
+  if (s.quote === null) return { label: 'Getting price…', disabled: true };
   if (!s.signedIn) return { label: 'Sign in to buy', disabled: false };
-  if (s.balance !== null && s.balance < 0.01 && s.quote > 0) return { label: 'Get test dollars first', disabled: true };
-  if (s.balance !== null && s.balance >= 0 && s.balance + 1e-9 < s.quote) return { label: `You have ${usd(s.balance)}: lower the amount`, disabled: true };
+  if (s.balance !== null && s.balance < 0.01 && s.quote > 0) return { label: 'Get test dollars', disabled: false, fund: true };
+  if (s.balance !== null && s.balance >= 0 && s.balance + 1e-9 < s.quote) return { label: 'Not enough balance', disabled: true };
   return { label: `Buy ${usdShort(s.quote)}`, disabled: false };
 }

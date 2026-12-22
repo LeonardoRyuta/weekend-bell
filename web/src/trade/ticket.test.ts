@@ -70,11 +70,11 @@ describe('buy button', () => {
   it('names what is missing', () => {
     expect(buyButton({ ...base, hasTrade: false }).label).toBe('Pick a range');
     expect(buyButton({ ...base, budget: 0 }).label).toBe('Enter an amount');
-    expect(buyButton({ ...base, allPicked: true }).label).toBe('Drop at least one range');
-    expect(buyButton({ ...base, quote: null }).label).toBe('Getting a price…');
+    expect(buyButton({ ...base, allPicked: true }).label).toBe('Pick fewer ranges');
+    expect(buyButton({ ...base, quote: null }).label).toBe('Getting price…');
     expect(buyButton({ ...base, signedIn: false })).toEqual({ label: 'Sign in to buy', disabled: false });
-    expect(buyButton({ ...base, balance: 4.2 })).toEqual({ label: 'You have $4.20: lower the amount', disabled: true });
-    expect(buyButton({ ...base, balance: 0 })).toEqual({ label: 'Get test dollars first', disabled: true });
+    expect(buyButton({ ...base, balance: 4.2 })).toEqual({ label: 'Not enough balance', disabled: true });
+    expect(buyButton({ ...base, balance: 0 })).toEqual({ label: 'Get test dollars', disabled: false, fund: true });
   });
   it('blocks double submits', () => {
     expect(buyButton({ ...base, busy: true })).toEqual({ label: 'Buying…', disabled: true });

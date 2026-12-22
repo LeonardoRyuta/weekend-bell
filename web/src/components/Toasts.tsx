@@ -6,10 +6,10 @@ function Receipt({ hash }: { hash: string }) {
   const { client } = useApp();
   return client.mode === 'testnet' ? (
     <a className="status-link" href={txUrl(hash)} target="_blank" rel="noreferrer">
-      View receipt
+      View transaction
     </a>
   ) : (
-    <span className="status-link">Simulated, nothing sent</span>
+    <span className="status-link">Simulated</span>
   );
 }
 
@@ -40,9 +40,7 @@ function TxToast({ t }: { t: TxItem }) {
         )}
       </div>
       {settled && (
-        <button type="button" className="status-x" onClick={() => dismissTx(t.id)} aria-label="Dismiss">
-          ×
-        </button>
+        <button type="button" className="status-x" onClick={() => dismissTx(t.id)} aria-label="Dismiss" />
       )}
     </div>
   );
@@ -68,9 +66,7 @@ export function Toasts() {
               </div>
             )}
           </div>
-          <button type="button" className="status-x" onClick={() => dismiss(t.id)} aria-label="Dismiss">
-            ×
-          </button>
+          <button type="button" className="status-x" onClick={() => dismiss(t.id)} aria-label="Dismiss" />
         </div>
       ))}
     </div>

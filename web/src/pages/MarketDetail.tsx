@@ -1,63 +1,59 @@
-import { RollingNumber } from '../components/ui/RollingNumber';
+import '../styles/market.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp, useNow } from '../state';
-import { BeliefSliders, DrawCanvas } from '../components/DrawCanvas';
-import { Ladder } from '../components/Ladder';
-import { PositionPanel } from '../components/PositionPanel';
-import { OracleView } from '../components/OracleView';
 import { PythCredit } from '../components/PythCredit';
-import { SettlementPanel } from '../components/SettlementPanel';
-import { RecentTrades } from '../components/RecentTrades';
-import { LiveBotsNote } from '../components/BotLabel';
-import { MarketCurve, BellCurve } from '../components/MarketCurve';
-import { Change } from '../components/Change';
-import { oracleKind } from '../lib/oracle';
-import { isRolling, localTime } from '../lib/rolling';
-import { planDrawTrade, maxCostFor } from '../lib/draw';
+import { Avatar } from '../components/ui/Avatar';
+import { localTime } from '../lib/rolling';
+import { maxCostFor } from '../lib/draw';
 import { bucketForGap } from '../lib/lmsr';
-import { RangePicker, rangeWords } from '../trade/RangePicker';
-import { TradeTicket, type Receipt } from '../trade/TradeTicket';
-import { planSpan } from '../trade/span';
-import { buyButton, describeBuckets, shortRange, openWhen, whereNoun } from '../trade/ticket';
-import { roundTimes, type Schedule } from '../trade/schedule';
-import type { PresetId } from '../trade/presets';
-import { closeDate, contractUrl, countdown, nyStamp, num, openDate, openUsd, phaseOf, bucketRanges, refUsd, toUsdc, usd } from '../lib/format';
-import { copyFor, displayName, hasFriendlyName, marketMode } from '../copy';
+import { bucketRanges, closeDate, countdown, nyDate, nyStamp, openDate, openUsd, phaseOf, refUsd, toUsdc, usd } from '../lib/format';
+import { copyFor, displayName, marketMode } from '../copy';
 import { useTx } from '../status/TxStatus';
 import { recordTrade } from '../bets/ledger';
 import type { MarketSnapshot } from '../lib/types';
+import { ChanceBars } from '../trade/ChanceBars';
+import { OutcomeTable } from '../trade/OutcomeTable';
+import { TradePanel, type Receipt } from '../trade/TradePanel';
+import { SellPanel } from '../trade/SellPanel';
+import { ResultPanel } from '../trade/ResultPanel';
+import { Activity, Details, Rules } from '../trade/MarketInfo';
+import { PanelSheet, useNarrow } from '../trade/PanelSheet';
+import { planSpan, spanBetween } from '../trade/span';
+import { buyButton, describeBuckets } from '../trade/ticket';
+import { roundTimes, type Schedule } from '../trade/schedule';
+import { presetBuckets, type PresetId } from '../trade/presets';
+import { applyPick, type PickHow, type Selection } from '../trade/selection';
+import { QUICK_PICKS, chanceLabel, marketIdFromHash, openDay, pickFromHash, selectionLabel, settlesLabel } from '../trade/words';
 
-type Mode = 'range' | 'draw';
-
-interface Plan {
-  shares: bigint[];
-  estCost: number;
-  oddsAfter: number[];
-  /** The crowd's chance (before the trade) of the ranges this trade pays in. */
-  chance: number;
-  scale?: number;
-  fullCost?: number;
+/** "+0.21%" in the up colour, "−0.40%" in the down colour. */
+function Move({ from, to }: { from: number; to: number }) {
+  if (!(from > 0)) return null;
+  const p = ((to - from) / from) * 100;
+  if (Math.abs(p) < 0.005) return <span className="mk-move muted">0.00%</span>;
+  return <span className={`mk-move ${p > 0 ? 'up' : 'down'}`}>{`${p > 0 ? '+' : '−'}${Math.abs(p).toFixed(2)}%`}</span>;
 }
 
-export function MarketDetailPage({ id }: { id: number }) {
-  const { client, version, address, balance, connect, notify } = useApp();
+export function MarketDetailPage({ id: routeId }: { id: number }) {
+  // The router hands over "3?pick=up" as NaN; read the id from the hash instead.
+  const id = Number.isFinite(routeId) ? routeId : (marketIdFromHash(window.location.hash) ?? routeId);
+  const { client, version, address, balance, connect, notify, feesCovered, run, refreshWallet, setupAccount } = useApp();
   const { runTx, busy: txBusy } = useTx();
   const now = useNow(1000);
+  const narrow = useNarrow();
   const [snap, setSnap] = useState<MarketSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [position, setPosition] = useState<bigint[] | null>(null);
-  const [belief, setBelief] = useState<number[] | null>(null);
-  const [mode, setMode] = useState<Mode>('range');
-  /** null = nothing touched yet (default to the expected range); [] = cleared after a buy. */
-  const [selected, setSelected] = useState<number[] | null>(null);
-  const [preset, setPreset] = useState<PresetId | null>(null);
+  /** null = nothing touched yet (the quick pick from the link, else the expected range). */
+  const [sel, setSel] = useState<Selection | null>(null);
+  const [preset, setPreset] = useState<PresetId | null>(() => pickFromHash(window.location.hash));
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [justBought, setJustBought] = useState(false);
-  const [ghost, setGhost] = useState<number[] | null>(null);
   const [budget, setBudget] = useState('10');
   const [quoted, setQuoted] = useState<{ key: string; amount: bigint } | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const amountRef = useRef<HTMLInputElement>(null);
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((t) => clearTimeout(t)), []);
 
@@ -85,19 +81,14 @@ export function MarketDetailPage({ id }: { id: number }) {
   const budgetNum = Math.max(0, Number(budget) || 0);
   const ref = snap ? refUsd(snap.market) : 0;
   const markBucket = snap ? bucketForGap(((snap.impliedOpen - ref) / ref) * 10_000, snap.market.edges_bps) : 0;
-  const picked = selected ?? [markBucket];
+  const fromLink = snap && preset ? presetBuckets(snap.market.edges_bps, preset).buckets : [];
+  const picked = sel?.selected ?? (fromLink.length ? fromLink : [markBucket]);
 
-  const plan: Plan | null = useMemo(() => {
-    if (!snap || phase !== 'Trading') return null;
-    if (mode === 'draw') {
-      const d = planDrawTrade(snap.market, belief ?? snap.odds, budgetNum);
-      return { ...d, chance: snap.odds.reduce((a, p, i) => (d.shares[i] > 0n ? a + p : a), 0) };
-    }
-    if (!picked.length) return null;
-    const s = planSpan(snap.market, picked, budgetNum);
-    return { shares: s.shares, estCost: s.estCost, oddsAfter: s.oddsAfter, chance: s.chance };
+  const plan = useMemo(() => {
+    if (!snap || phase !== 'Trading' || !picked.length) return null;
+    return planSpan(snap.market, picked, budgetNum);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snap, belief, mode, budgetNum, phase, picked.join(',')]);
+  }, [snap, budgetNum, phase, picked.join(',')]);
 
   const hasTrade = !!plan && plan.shares.some((s) => s > 0n);
   const sharesKey = plan ? plan.shares.join(',') : '';
@@ -113,7 +104,7 @@ export function MarketDetailPage({ id }: { id: number }) {
         .quoteBuy(id, shares)
         .then((amount) => setQuoted({ key, amount }), () => setQuoted(null))
         .finally(() => setQuoting(false));
-    }, 400);
+    }, 300);
     return () => {
       clearTimeout(t);
       setQuoting(false);
@@ -124,23 +115,32 @@ export function MarketDetailPage({ id }: { id: number }) {
 
   if (error && !snap) {
     return (
-      <div className="page">
-        <div className="notice notice-error" role="alert">
+      <div className="container mk">
+        <div className="card mk-error" role="alert">
           <p>
-            <b>Couldn&rsquo;t load this market.</b> It may not exist, or the network is slow.
+            <strong>Couldn&rsquo;t load this market.</strong>
           </p>
-          <button className="btn btn-calm btn-sm" onClick={() => void load()}>
-            Try again
-          </button>{' '}
-          <a href="#/">See all markets</a>
+          <p className="muted">It may not exist, or the network is slow.</p>
+          <p>
+            <button className="btn btn-secondary btn-sm" onClick={() => void load()}>
+              Try again
+            </button>{' '}
+            <a className="btn btn-ghost btn-sm" href="#/">
+              All markets
+            </a>
+          </p>
         </div>
       </div>
     );
   }
   if (!snap) {
     return (
-      <div className="page muted loading" role="status">
-        Loading market…
+      <div className="container mk" role="status" aria-label="Loading market">
+        <div className="skeleton mk-skel-title" />
+        <div className="mk-grid">
+          <div className="skeleton mk-skel-main" />
+          <div className="skeleton mk-skel-panel" />
+        </div>
       </div>
     );
   }
@@ -150,33 +150,87 @@ export function MarketDetailPage({ id }: { id: number }) {
   const copy = copyFor(cmode);
   const practice = cmode === 'practice';
   const name = displayName(m.symbol);
-  const drawing = belief ?? snap.odds;
-  const rolling = isRolling(client.deployments);
   const schedule = client.deployments?.schedule as Schedule | undefined;
   const times = roundTimes(snap, schedule);
-  const when = practice ? `${localTime(times.priceAt)} your time` : cmode === 'mock' ? '' : openWhen(openDate(m));
-  const toClose = closeDate(m).getTime() - now;
-  const toOpen = times.priceAt - now;
   const ranges = bucketRanges(m);
+  const nb = ranges.length;
+  const trading = phase === 'Trading';
+  const settled = phase === 'Settled';
   const buyKey = `buy:${m.id}`;
   const busy = txBusy(buyKey) || checking;
   const tradeBuckets = plan ? plan.shares.map((s, i) => (s > 0n ? i : -1)).filter((i) => i >= 0) : [];
-  const rangeShort = tradeBuckets.length ? shortRange(ranges, tradeBuckets) : '';
+  const selText = selectionLabel(ranges, picked);
+  const heldAny = !!position && position.some((x) => x > 0n);
+  const quoteUsd = quote !== null ? toUsdc(quote) : null;
+  const balanceUsd = balance === null ? null : balance < 0n ? 0 : toUsdc(balance);
+  const button = buyButton({
+    busy,
+    justBought,
+    budget: budgetNum,
+    hasTrade,
+    draw: false,
+    allPicked: picked.length >= nb,
+    quote: quoteUsd,
+    signedIn: !!address,
+    balance: address ? balanceUsd : null,
+  });
+  const chance = plan?.chance ?? picked.reduce((a, i) => a + (snap.odds[i] ?? 0), 0);
+  const payout = plan && hasTrade ? toUsdc(plan.shares[tradeBuckets[0]]) : 0;
+  const cost = quoteUsd ?? plan?.estCost ?? 0;
 
-  const onSelect = (b: number[], p: PresetId | null) => {
+  // Titles: the question, short. Practice rounds name a time of day in the viewer's zone.
+  const at = localTime(times.priceAt);
+  const day = cmode === 'mock' ? 'Monday' : openDay(openDate(m));
+  const shortDate = nyDate(openDate(m), { weekday: 'short', day: 'numeric', month: 'short' });
+  const title = practice
+    ? settled
+      ? `Where did ${name} end at ${at}?`
+      : `Where will ${name} be at ${at}?`
+    : cmode === 'replay'
+      ? `Where did ${name} open on ${shortDate}?`
+      : settled
+        ? `Where did ${name} open on ${day}?`
+        : `Where will ${name} open on ${day}?`;
+  const settlesText = practice ? `${at} your time` : cmode === 'mock' ? 'Simulated' : settlesLabel(openDate(m));
+  const closesText = practice ? localTime(closeDate(m).getTime()) : nyStamp(closeDate(m), false);
+  const rulesWhen = practice ? at : cmode === 'mock' ? 'the simulated open' : `09:30 ET on ${shortDate}`;
+
+  const resetAfterPick = () => {
     setReceipt(null);
-    setSelected(b);
+    setPreset(null);
+  };
+  const onPick = (i: number, how: PickHow) => {
+    resetAfterPick();
+    setSel((s) => applyPick(s ?? { selected: picked, anchor: picked.length === 1 ? picked[0] : null }, i, how, nb));
+  };
+  const onPreset = (p: PresetId) => {
+    const b = presetBuckets(m.edges_bps, p).buckets;
+    setReceipt(null);
     setPreset(p);
+    setSel({ selected: b, anchor: null });
+  };
+  const onRowBuy = (i: number) => {
+    onPick(i, 'single');
+    if (narrow) setSheet(true);
+    else amountRef.current?.focus();
+  };
+
+  const fund = () => {
+    if (!address) return;
+    if (client.mode === 'mock') {
+      if (client.faucet) void run('Get 1,000 test dollars', () => client.faucet!(address)).then(refreshWallet);
+    } else void setupAccount();
   };
 
   const buy = async () => {
+    if (button.fund) return fund();
     if (!plan || !hasTrade || quote === null || busy) return;
     const user = address ?? (await connect({ continuing: true }));
     if (!user) return;
     const shares = plan.shares;
     const key = sharesKey;
     const where = describeBuckets(ranges, tradeBuckets);
-    const before = snap.odds;
+    const label = selectionLabel(ranges, tradeBuckets);
     setChecking(true);
     let fresh: bigint;
     try {
@@ -185,273 +239,246 @@ export function MarketDetailPage({ id }: { id: number }) {
       fresh = await client.quoteBuy(id, shares);
     } catch {
       setChecking(false);
-      notify({ kind: 'error', text: 'Couldn’t get a fresh price. Nothing was charged. Try again in a moment.' });
+      notify({ kind: 'error', text: 'Couldn’t get a fresh price. Nothing was charged.' });
       return;
     }
     setChecking(false);
     if (fresh > maxCostFor(quote)) {
       setQuoted({ key, amount: fresh });
-      notify({ kind: 'info', text: `The price moved from ${usd(toUsdc(quote))} to ${usd(toUsdc(fresh))}. Nothing was bought. Check the new price and buy again.` });
+      notify({ kind: 'info', text: `Price moved to ${usd(toUsdc(fresh))}. Nothing was bought. Check it and buy again.` });
       return;
     }
     const cap = maxCostFor(quote);
     const paidOf = (r: { value?: bigint | number }) => toUsdc(typeof r.value === 'bigint' ? r.value : BigInt(r.value ?? quote));
     await runTx({
       verb: 'Buy',
-      what: `${usd(toUsdc(quote))} of ${rangeShort} on ${name}`,
+      what: `${usd(toUsdc(quote))} of ${label}`,
       key: buyKey,
       run: () => client.buy(user, id, shares, cap),
-      done: (r) => `Bought ${usd(paidOf(r))} of ${rangeShort} on ${name}.`,
+      done: (r) => `Bought ${usd(paidOf(r))} of ${label} on ${name}.`,
       onDone: (r) => {
         const paid = paidOf(r);
         recordTrade(client.contractId, user, id, paid, { symbol: m.symbol, where });
-        const after = practice ? `The price is taken at ${localTime(times.priceAt)}. Your bet is under My bets.` : `It settles at the Monday bell. Your bet is under My bets.`;
-        setReceipt({ text: `You're in: ${usd(paid)} on ${whereNoun(where)}. ${after}`, hash: r.hash, testnet: client.mode === 'testnet' });
-        // Disarm: nothing selected, the button rests on "Bought" for a moment, the old odds ghost.
-        setSelected([]);
+        setReceipt({ text: `Bought ${usd(paid)} of ${label}`, hash: r.hash, testnet: client.mode === 'testnet' });
+        setSel({ selected: [], anchor: null });
         setPreset(null);
-        setBelief(null);
-        setGhost(before);
         setJustBought(true);
-        timers.current.push(window.setTimeout(() => setJustBought(false), 3000), window.setTimeout(() => setGhost(null), 1200));
+        timers.current.push(window.setTimeout(() => setJustBought(false), 2500));
       },
     });
   };
 
-  const nb = m.edges_bps.length + 1;
-  const payout = (position && position.length === nb ? position : Array(nb).fill(0n)).map(toUsdc);
-  const tradePay = plan && hasTrade ? plan.shares.map(toUsdc) : Array(nb).fill(0);
-  const payoutAfter = payout.map((x, i) => x + tradePay[i]);
-  const quoteUsd = quote !== null ? toUsdc(quote) : null;
-  const balanceUsd = balance === null ? null : balance < 0n ? 0 : toUsdc(balance);
-  const button = buyButton({
-    busy,
-    justBought,
-    budget: budgetNum,
-    hasTrade,
-    draw: mode === 'draw',
-    allPicked: mode === 'range' && picked.length >= nb,
-    quote: quoteUsd,
-    signedIn: !!address,
-    balance: balanceUsd,
-    range: rangeShort,
-  });
-  const chanceAfter = plan && hasTrade ? plan.oddsAfter.reduce((a, p, i) => (plan.shares[i] > 0n ? a + p : a), 0) : undefined;
-  const settled = phase === 'Settled';
-  const question = settled ? copy.questionPast(name, when) : copy.question(name, when);
+  const contiguous = picked.length > 0 && picked.every((x, k) => k === 0 || x === picked[k - 1] + 1);
+  const panel = trading ? (
+    <TradePanel
+      selection={selText}
+      chance={chance}
+      budget={budget}
+      setBudget={(v) => {
+        setReceipt(null);
+        setBudget(v);
+      }}
+      balance={address ? balanceUsd : null}
+      quote={quoting ? null : quoteUsd}
+      estCost={plan?.estCost ?? 0}
+      payout={payout}
+      feeBps={m.fee_bps}
+      button={button}
+      onBuy={() => void buy()}
+      receipt={receipt}
+      onAnother={() => {
+        setReceipt(null);
+        setSel(null);
+      }}
+      warn={picked.length >= nb ? 'Every range is picked, so you can only lose the fee.' : hasTrade && payout <= cost + 0.005 ? 'Payout is not more than you pay.' : null}
+      feesCovered={feesCovered}
+      sell={heldAny && position ? <SellPanel market={m} position={position} /> : undefined}
+      amountRef={amountRef}
+    />
+  ) : (
+    <ResultPanel snap={snap} phase={phase!} position={position} priceAt={times.priceAt} />
+  );
 
   return (
-    <div className="page detail">
-      <a className="back btn-text" href="#/">
-        All markets
+    <div className="container mk">
+      <a className="mk-back" href="#/">
+        <span aria-hidden="true">←</span> Markets
       </a>
 
-      <header className="page-head detail-head">
-        <div>
-          <h1 className="question">{question}</h1>
-          <p className="page-dek">
-            {hasFriendlyName(m.symbol) && <span className="muted">{m.symbol}. </span>}
-            {copy.refLabel === 'Start price' ? 'Started at' : 'Friday closed at'} <span className="fig">{usd(ref)}</span>.{' '}
-            {settled ? (
-              <>
-                It {copy.verbPast} at <span className="fig">{usd(openUsd(m))}</span> <Change from={ref} to={openUsd(m)} />.
-              </>
-            ) : (
-              <>
-                The crowd expects <RollingNumber value={usd(snap.impliedOpen)} /> <Change from={ref} to={snap.impliedOpen} />.
-              </>
-            )}
+      <header className="mk-head">
+        <Avatar symbol={m.symbol} size="lg" />
+        <div className="mk-head-text">
+          <h1 className="mk-title">{title}</h1>
+          <p className="mk-sub muted">
+            {name !== m.symbol ? `${name} · ` : ''}
+            {practice ? 'Practice' : cmode === 'replay' ? 'Replay' : cmode === 'mock' ? 'Offline demo' : 'Testnet'}
           </p>
         </div>
-        <p className="page-head-aside fig">
-          {phase === 'Trading'
-            ? `closes in ${countdown(toClose)}`
+        <span className={`pill ${trading ? 'pill-live' : 'pill-muted'} mk-pill`}>
+          {trading
+            ? `Closes in ${countdown(closeDate(m).getTime() - now)}`
             : phase === 'Closed'
-              ? toOpen > 0
-                ? `${practice ? 'price taken' : 'bell'} in ${countdown(toOpen)}`
-                : copy.priceTakenAt(practice ? localTime(times.priceAt) : nyStamp(openDate(m), false))
-              : phase === 'Settled'
-                ? `${copy.verbPast} ${practice ? `at ${localTime(times.priceAt)}` : nyStamp(openDate(m), false)}`
-                : 'called off'}
-        </p>
+              ? 'Closed'
+              : settled
+                ? 'Settled'
+                : 'Called off'}
+        </span>
       </header>
-      {cmode !== 'practice' && cmode !== 'mock' && <p className="disclosure">{copy.disclosure}</p>}
 
-      {phase === 'Trading' ? (
-        <div className="trade-grid">
-          <section className="trade-main" aria-labelledby="pick-h">
-            <h2 id="pick-h" className="sr-only">
-              {copy.pickQuestion(name)}
-            </h2>
-            <div className="switcher" role="group" aria-label="How to pick">
-              <button type="button" aria-pressed={mode === 'range'} onClick={() => setMode('range')}>
-                Pick ranges
-              </button>
-              <button type="button" aria-pressed={mode === 'draw'} onClick={() => setMode('draw')}>
-                Draw your own odds
-              </button>
+      <div className="mk-grid">
+        <div className="mk-main">
+          <section className="card mk-chart" aria-label="Prices and chances">
+            <div className="stats mk-stats">
+              <div className="stat">
+                <span className="stat-label">{copy.refLabel === 'Start price' ? 'Start' : copy.refLabel}</span>
+                <span className="stat-value">{usd(ref)}</span>
+              </div>
+              {settled ? (
+                <div className="stat">
+                  <span className="stat-label">{practice ? 'Ended at' : 'Opened at'}</span>
+                  <span className="stat-value">
+                    {usd(openUsd(m))} <Move from={ref} to={openUsd(m)} />
+                  </span>
+                </div>
+              ) : (
+                <div className="stat">
+                  <span className="stat-label">{practice ? 'Expected' : 'Expected open'}</span>
+                  <span className="stat-value">
+                    {usd(snap.impliedOpen)} <Move from={ref} to={snap.impliedOpen} />
+                  </span>
+                </div>
+              )}
+              <div className="stat">
+                <span className="stat-label">{settled ? 'Settled' : 'Settles'}</span>
+                <span className="stat-value mk-stat-sm">{settlesText}</span>
+              </div>
             </div>
-            {mode === 'range' ? (
+            <ChanceBars
+              market={m}
+              odds={snap.odds}
+              selected={trading ? picked : []}
+              winning={settled ? m.winning : null}
+              refLabel={copy.refLabel === 'Start price' ? 'Start' : 'Fri close'}
+              onPick={trading ? (i, extend) => onPick(i, extend ? 'extend' : 'single') : undefined}
+            />
+            <PythCredit what="Prices" />
+          </section>
+
+          <section className="card mk-outcomes" aria-labelledby="oc-h">
+            <div className="mk-outcomes-head">
+              <h2 id="oc-h" className="mk-sec-title">
+                {trading ? 'Pick a range' : 'Ranges'}
+              </h2>
+              {trading && (
+                <div className="segmented" role="group" aria-label="Quick picks">
+                  {QUICK_PICKS.map((q) => {
+                    const p = presetBuckets(m.edges_bps, q.id);
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        className="seg"
+                        aria-pressed={preset === q.id}
+                        disabled={!p.buckets.length}
+                        title={p.definition}
+                        onClick={() => onPreset(q.id)}
+                      >
+                        {q.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <OutcomeTable
+              market={m}
+              odds={snap.odds}
+              selected={trading ? picked : []}
+              onPick={onPick}
+              onBuy={onRowBuy}
+              position={position}
+              winning={settled ? m.winning : null}
+              trading={trading}
+            />
+            {trading && (
               <>
-                {BellCurve && (
-                  <MarketCurve
-                    snap={snap}
-                    variant="full"
-                    label={`The crowd's odds for ${name}. Use the list below to pick ranges with a keyboard.`}
-                    selected={picked}
-                    ghostOdds={ghost}
-                    refLabel={copy.refLabel}
-                    onSelect={(next) => onSelect(next, null)}
-                    rangeName={(i) => rangeWords(ranges[i])}
-                    expectedLabel="expected"
-                  />
-                )}
-                <RangePicker
-                  snap={snap}
-                  copy={copy}
-                  selected={picked}
-                  preset={preset}
-                  onSelect={onSelect}
-                  position={position}
-                  pending={plan && hasTrade ? plan.shares : null}
-                  ghost={ghost}
-                />
-              </>
-            ) : (
-              <>
-                <p className="field-hint">
-                  Drag each column to how likely you think that range is. The outlines are the crowd&rsquo;s odds. You buy where you
-                  draw above them.
+                <p className="mk-hint muted">
+                  <span className="mk-hint-mouse">Shift-click or drag to pick several ranges. Each pays the same.</span>
+                  <span className="mk-hint-touch">Tap ○ to add ranges. Each pays the same.</span>
                 </p>
-                <DrawCanvas
-                  odds={snap.odds}
-                  belief={drawing}
-                  onChange={(b) => {
-                    setReceipt(null);
-                    setBelief(b);
-                  }}
-                  oddsAfter={plan && hasTrade ? plan.oddsAfter : null}
-                  edgesBps={m.edges_bps}
-                  refPrice={ref}
-                />
-                <p>
-                  <button type="button" className="btn-text" onClick={() => setBelief(null)}>
-                    Start again from the crowd&rsquo;s odds
-                  </button>
-                </p>
-                <BeliefSliders belief={drawing} onChange={(b) => setBelief(b)} edgesBps={m.edges_bps} />
-                <PayoffStrip now={payout} after={payoutAfter} cost={quoteUsd ?? plan?.estCost ?? 0} />
+                <details className="mk-adv">
+                  <summary>Pick by price</summary>
+                  <div className="mk-adv-row">
+                    <label>
+                      <span className="tp-label">From</span>
+                      <select
+                        className="input"
+                        value={contiguous ? picked[0] : ''}
+                        onChange={(e) => {
+                          const lo = Number(e.target.value);
+                          resetAfterPick();
+                          setSel({ selected: spanBetween(lo, contiguous ? Math.max(lo, picked[picked.length - 1]) : lo), anchor: lo });
+                        }}
+                      >
+                        {!contiguous && <option value="">Pick…</option>}
+                        {ranges.map((r) => (
+                          <option key={r.index} value={r.index}>
+                            {r.loUsd === null ? 'Lowest' : usd(r.loUsd)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      <span className="tp-label">To</span>
+                      <select
+                        className="input"
+                        value={contiguous ? picked[picked.length - 1] : ''}
+                        onChange={(e) => {
+                          const hi = Number(e.target.value);
+                          resetAfterPick();
+                          setSel({ selected: spanBetween(contiguous ? Math.min(hi, picked[0]) : hi, hi), anchor: hi });
+                        }}
+                      >
+                        {!contiguous && <option value="">Pick…</option>}
+                        {ranges.map((r) => (
+                          <option key={r.index} value={r.index}>
+                            {r.hiUsd === null ? 'Highest' : usd(r.hiUsd)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </details>
               </>
             )}
           </section>
 
-          <TradeTicket
-            name={name}
-            ranges={ranges}
-            rangeShort={rangeShort}
-            payouts={tradePay}
-            quote={quoteUsd}
-            estCost={plan?.estCost ?? 0}
-            quoting={quoting}
-            chance={plan?.chance ?? 0}
-            chanceAfter={chanceAfter}
-            openDate={new Date(times.priceAt)}
-            practice={practice}
-            past={cmode === 'replay'}
-            feeBps={m.fee_bps}
-            howSettled={copy.howSettled(when)}
-            budget={budget}
-            setBudget={(v) => {
-              setReceipt(null);
-              setBudget(v);
-            }}
-            button={button}
-            onBuy={() => void buy()}
-            receipt={receipt}
-            blocked={
-              mode === 'range' && picked.length >= nb
-                ? 'Every range is picked, so you would only get back what you paid, minus the fee.'
-                : undefined
-            }
-            onAnother={() => {
-              setReceipt(null);
-              setSelected(null);
-            }}
-            notes={
-              mode === 'draw' && plan ? (
-                hasTrade && (plan.scale ?? 0) >= 1 && (plan.fullCost ?? 0) < budgetNum - 0.01 ? (
-                  <p className="field-hint">Your whole drawing costs {usd(plan.fullCost!)}, so the rest stays in your account.</p>
-                ) : hasTrade && (plan.scale ?? 1) < 1 ? (
-                  <p className="field-hint">
-                    This amount buys {num((plan.scale ?? 0) * 100, 0)}% of your drawing ({usd(plan.fullCost!)} for all of it).
-                  </p>
-                ) : !hasTrade ? (
-                  <p className="field-hint">Your drawing matches the crowd. Drag a column above its outline to bet on it.</p>
-                ) : null
-              ) : null
-            }
-          />
+          <Rules name={name} mode={cmode} when={rulesWhen} closes={closesText} feeBps={m.fee_bps} />
+          <Activity snap={snap} />
+          <Details snap={snap} phase={phase!} />
         </div>
-      ) : (
-        <div className="trade-grid">
-          <div className="trade-main">
-            <MarketCurve
-              snap={snap}
-              variant="full"
-              label={`Final odds for ${name}`}
-              refLabel={copy.refLabel}
-              settledLabel={copy.verbPast}
-              rangeName={(i) => rangeWords(ranges[i])}
-            />
-            <SettlementPanel snap={snap} phase={phase!} position={position} />
-          </div>
-          <Ladder snap={snap} position={position} pending={null} copy={copy} />
-        </div>
-      )}
 
-      <div className="lower-grid">
-        <PositionPanel snap={snap} position={position} phase={phase!} copy={copy} />
-        <RecentTrades snap={snap} />
-      </div>
-
-      {client.mode === 'testnet' && oracleKind(client) === 'pyth' && <LiveBotsNote />}
-      <PythCredit what="Friday close and the verified Monday open" />
-
-      <details className="details dev-details">
-        <summary>For developers: read this price on-chain, and the proof</summary>
-        <OracleView symbol={m.symbol} snap={snap} live={phase === 'Trading'} />
-        <p className="muted small">
-          Market {m.id} on{' '}
-          {client.mode === 'testnet' ? (
-            <a href={contractUrl(client.contractId)} target="_blank" rel="noreferrer">
-              the contract on stellar.expert
-            </a>
-          ) : (
-            'the in-browser mock'
-          )}
-          . Feed {m.feed_id}
-          {m.min_publishers ? `, settles only on a price from at least ${m.min_publishers} publishers` : ''}. Liquidity {usd(toUsdc(m.b), 0)}, pool{' '}
-          {usd(toUsdc(m.collateral))}, the pool&rsquo;s most it can lose {usd(toUsdc(m.deposit), 0)}.
-          {rolling ? '' : ` Created ${m.created_at ? nyStamp(new Date(Number(m.created_at) * 1000), false) : 'earlier'}.`}
-          {m.last_trade_ts && m.last_trade_ts > 0n ? ` Last trade at ${localTime(Number(m.last_trade_ts) * 1000)} your time.` : ''}
-        </p>
-      </details>
-    </div>
-  );
-}
-
-function PayoffStrip({ now, after, cost }: { now: number[]; after: number[]; cost: number }) {
-  const changed = after.some((x, i) => Math.abs(x - now[i]) > 1e-9);
-  if (!changed && now.every((x) => x === 0)) return null;
-  return (
-    <div className="payoff" aria-label="What you get in each range">
-      <p className="field-hint">{changed ? `What you get in each range after this buy (you pay ${usd(cost)})` : 'What you get in each range'}</p>
-      <div className="payoff-row fig">
-        {after.map((x, i) => (
-          <span key={i} className={x > 0 ? (changed && x > now[i] ? 'payoff-new' : 'payoff-has') : ''}>
-            {x > 0 ? usd(x, x >= 100 ? 0 : 2) : '·'}
-          </span>
-        ))}
+        <PanelSheet
+          open={sheet}
+          setOpen={setSheet}
+          title={trading ? 'Trade' : 'Your result'}
+          action={trading ? 'Buy' : 'View'}
+          peek={
+            trading ? (
+              selText ? (
+                <>
+                  <strong>{selText}</strong> <span className="muted">{chanceLabel(chance)}</span>
+                </>
+              ) : (
+                <span className="muted">Pick a range</span>
+              )
+            ) : (
+              <strong>{settled ? 'Settled' : phase === 'Closed' ? 'Trading closed' : 'Called off'}</strong>
+            )
+          }
+        >
+          {panel}
+        </PanelSheet>
       </div>
     </div>
   );
