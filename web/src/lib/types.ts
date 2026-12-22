@@ -65,6 +65,8 @@ export interface Deployments {
   weekendGuard?: string | { contractId?: string };
   version?: string;
   previous?: { contractId?: string; version?: string };
+  /** Symbols the deployment trades; practice entries may name their price source (see lib/symbols.ts). */
+  symbols?: { symbol: string; feedId?: number; [k: string]: unknown }[];
 }
 
 export interface RollingSchedule {

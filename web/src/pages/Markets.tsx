@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useMarkets } from '../lib/useMarkets';
 import { isRolling, localTime } from '../lib/rolling';
 import { useApp, useNow } from '../state';
 import { PythCredit } from '../components/PythCredit';
@@ -27,28 +28,6 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 const SOON_MS = 60 * 60_000;
 const SETTLED_SHOWN = 8;
-
-function useMarkets() {
-  const { client, version } = useApp();
-  const [markets, setMarkets] = useState<MarketSnapshot[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    let live = true;
-    const load = () =>
-      client
-        .listMarkets()
-        .then((m) => live && (setMarkets(m), setError(null)))
-        .catch((e: Error) => live && setError(e.message));
-    void load();
-    const t = setInterval(load, 15_000);
-    return () => {
-      live = false;
-      clearInterval(t);
-    };
-  }, [client, version, tries]);
-  return { markets, error, retry: useCallback(() => setTries((n) => n + 1), []) };
-}
 
 const PHASE_ORDER: Record<Phase, number> = { Trading: 0, Closed: 1, Settled: 2, Voided: 3 };
 

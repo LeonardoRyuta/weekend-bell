@@ -14,6 +14,7 @@ import type { Market, WeekendBellClient } from '../lib/types';
 import { oracleKind } from '../lib/oracle';
 import { isRolling } from '../lib/rolling';
 import { isReplay } from '../lib/format';
+import { knownName } from '../lib/symbols';
 
 export type CopyMode = 'practice' | 'live' | 'replay' | 'mock';
 /** Page-level mode (replay is a per-market variant of live). */
@@ -175,17 +176,21 @@ export function marketMode(client: ClientLike, m?: Market | null): CopyMode {
 
 export const copyFor = (mode: CopyMode): Copy => COPY[mode];
 
-/** Practice symbols read as names: SYNTH_A becomes "Stock A", DEMO-B "Stock B". Real tickers are unchanged. */
+/**
+ * Symbols read as names: TSLA is "Tesla", US100 "Nasdaq 100", US500 "S&P 500"; made-up symbols
+ * SYNTH_A / DEMO-B read "Stock A" / "Stock B". Other tickers (QQQ, VOO) are unchanged.
+ */
 export function displayName(symbol: string): string {
   const synth = /^(?:SYNTH|DEMO)[_-]?([A-Z0-9]+)$/i.exec(symbol);
   if (synth) return `Stock ${synth[1].toUpperCase()}`;
-  return symbol;
+  return knownName(symbol) ?? symbol;
 }
 
-/** What goes in the avatar circle: "TSLA", or "A" for practice stock A. */
+/** What goes in the avatar circle: "TSLA", "100" for US100, or "A" for practice stock A. */
 export function tickerOf(symbol: string): string {
   const synth = /^(?:SYNTH|DEMO)[_-]?([A-Z0-9]+)$/i.exec(symbol);
-  return (synth ? synth[1] : symbol).toUpperCase();
+  const t = (synth ? synth[1] : symbol).toUpperCase();
+  return /^US\d{3}$/.test(t) ? t.slice(2) : t;
 }
 
 /** True for made-up practice/demo symbols (show a "Practice" pill beside them). */

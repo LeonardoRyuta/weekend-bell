@@ -6,6 +6,7 @@ import { PRIVY_APP_ID, privyEnabled } from './wallet/privyStore';
 import { defaultDeployment, deploymentHref, mockHref } from './onboarding/site';
 import { Toasts } from './components/Toasts';
 import { MarketsPage } from './pages/Markets';
+import { HomePage } from './home/Home';
 import { MarketDetailPage } from './pages/MarketDetail';
 import { AboutPage } from './pages/About';
 import { ScoreboardPage } from './pages/Scoreboard';
@@ -21,7 +22,8 @@ import { Icon, type IconName } from './components/ui/Icon';
 const PrivyBridge = lazy(() => import('./wallet/PrivyBridge'));
 
 const NAV: { href: string; label: string; icon: IconName; match: (page: string) => boolean }[] = [
-  { href: '#/markets', label: 'Markets', icon: 'grid', match: (p) => p === '' || p === 'main' || p === 'markets' || p === 'market' },
+  { href: '#/', label: 'Home', icon: 'home', match: (p) => p === '' || p === 'main' },
+  { href: '#/markets', label: 'Markets', icon: 'grid', match: (p) => p === 'markets' || p === 'market' },
   { href: '#/bets', label: 'Portfolio', icon: 'wallet', match: (p) => p === 'bets' },
   { href: '#/scoreboard', label: 'Leaderboard', icon: 'trophy', match: (p) => p === 'scoreboard' },
   { href: '#/about', label: 'Learn', icon: 'book', match: (p) => p === 'about' },
@@ -152,9 +154,11 @@ function Shell() {
           <ScoreboardPage />
         ) : page === 'bets' ? (
           <BetsPage />
-        ) : page === '' || page === 'main' || page === 'markets' ? (
-          // '#main' is the skip link's target, not a route.
+        ) : page === 'markets' ? (
           <MarketsPage />
+        ) : page === '' || page === 'main' ? (
+          // '#main' is the skip link's target, not a route.
+          <HomePage onPick={(p) => (window.location.hash = `#/market/${p.snap.market.id}?pick=${p.side === 'higher' ? 'up' : 'down'}`)} />
         ) : (
           <NotFound />
         )}

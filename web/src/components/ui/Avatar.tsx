@@ -6,6 +6,8 @@ const KNOWN: Record<string, string> = {
   QQQ: '#2D6CDF',
   VOO: '#96151D',
   NVDA: '#76B900',
+  '100': '#2D6CDF',
+  '500': '#1F7A4D',
   AAPL: '#555B66',
   SPY: '#1F7A4D',
   A: '#7C5CFF',

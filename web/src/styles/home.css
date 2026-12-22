@@ -1,0 +1,433 @@
+/* Home: one hero market (question, one big number, a sparkline, Higher / Lower), the other stocks,
+   and last weekend's proof. Fits a 390×664 phone fold; two columns from 960px. */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.hero {
+  display: grid;
+  gap: var(--s-5);
+  padding: var(--s-5);
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 960px) {
+  .hero {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    align-items: center;
+    padding: var(--s-6);
+    gap: var(--s-6);
+  }
+}
+.hero-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.hero-skel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.hero-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.hero-status strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.hero-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--up);
+  font-weight: 600;
+}
+.hero-title {
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+@media (min-width: 960px) {
+  .hero-title {
+    font-size: 36px;
+    line-height: 42px;
+  }
+}
+.hero-sub {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 22px;
+}
+.hero-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: var(--s-1);
+}
+.hero-label {
+  font-size: 13px;
+}
+.hero-num {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  font-size: 40px;
+  line-height: 46px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.hero-num .num {
+  border-radius: 8px;
+  transition: background-color 600ms var(--ease);
+}
+.hero-num .num.flash-up {
+  background: var(--up-soft);
+}
+.hero-num .num.flash-down {
+  background: var(--down-soft);
+}
+.hero-change {
+  font-size: 16px;
+  font-weight: 600;
+}
+.hero-change.up,
+.proof .up {
+  color: var(--up);
+}
+.hero-change.down {
+  color: var(--down);
+}
+.hero-ref {
+  font-size: 14px;
+}
+.hero-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+}
+.hero-honest {
+  max-width: 44ch;
+}
+.hero-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+}
+.hero-chip:hover {
+  text-decoration: none;
+  filter: brightness(1.1);
+}
+.hero-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.hero-chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend-line,
+.legend-dash {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  border-top: 2px solid var(--brand);
+}
+.legend-dash {
+  margin-left: var(--s-3);
+  border-top: 2px dashed var(--muted);
+}
+.hero-calm .hero-title {
+  font-size: 24px;
+}
+
+/* Sparkline */
+.spark {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 96px;
+  color: var(--brand);
+  overflow: visible;
+}
+@media (min-width: 960px) {
+  .spark {
+    max-height: 220px;
+  }
+}
+.spark-up {
+  color: var(--up);
+}
+.spark-down {
+  color: var(--down);
+}
+.spark-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.spark-ref {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+.spark-dot {
+  fill: currentColor;
+}
+
+/* Higher / Lower */
+.side-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-3);
+}
+.side-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-btn);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter var(--fast) var(--ease), transform var(--fast) var(--ease);
+}
+.side-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.side-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.side-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.side-up {
+  background: var(--up-fill);
+  color: var(--on-up);
+}
+.side-down {
+  background: var(--down-fill);
+  color: var(--on-down);
+}
+.side-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+}
+.side-pct {
+  opacity: 0.85;
+  font-weight: 500;
+}
+.side-sub {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+.side-sm {
+  min-height: 40px;
+  padding: 4px 10px;
+}
+.side-sm .side-main {
+  font-size: 14px;
+}
+.side-sm .side-sub {
+  font-size: 11px;
+}
+
+/* Sticky bar once the hero scrolls away (above the phone tab bar). */
+.sticky-sides {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 10px var(--gutter);
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.sticky-sides .side-btns {
+  flex: 1;
+  max-width: 420px;
+  margin-left: auto;
+}
+.sticky-sides-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+@media (max-width: 767px) {
+  .sticky-sides {
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 16px;
+  }
+}
+
+/* More stocks */
+.home-more-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--s-3);
+}
+.home-more-grid {
+  display: grid;
+  gap: var(--s-4);
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.mini {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4);
+}
+.mini-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+.mini-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.mini-title a {
+  color: var(--text);
+}
+
+/* Last weekend */
+.proof {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-5);
+}
+.proof-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.proof-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+.proof-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.2fr) 1fr 1fr minmax(0, 1.4fr);
+  align-items: center;
+  gap: var(--s-3);
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.proof-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.proof-cell {
+  display: flex;
+  flex-direction: column;
+}
+.proof-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+@media (max-width: 640px) {
+  .proof-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .proof-name,
+  .proof-note {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Phone fold (390×664): keep status, question, number, chart and buttons above the tab bar. */
+@media (max-width: 520px) {
+  .hero {
+    padding: var(--s-4);
+    gap: var(--s-3);
+  }
+  .hero-main {
+    gap: 10px;
+  }
+  .hero-title {
+    font-size: 24px;
+    line-height: 30px;
+  }
+  .hero-sub {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .hero-num {
+    font-size: 34px;
+    line-height: 40px;
+  }
+  .spark {
+    max-height: 64px;
+  }
+  .hero-chart-legend {
+    display: none;
+  }
+}
+
+/* One column: the chart sits between the number and the buttons. */
+@media (max-width: 959px) {
+  .hero {
+    gap: 10px;
+  }
+  .hero-main {
+    display: contents;
+  }
+  .hero-status { order: 1; }
+  .hero-title { order: 2; }
+  .hero-sub { order: 3; }
+  .hero-figure { order: 4; }
+  .hero-chart { order: 5; }
+  .hero-down { order: 6; }
+  .hero-btns { order: 7; }
+  .hero-closed { order: 8; }
+  .hero-foot { order: 9; }
+}
