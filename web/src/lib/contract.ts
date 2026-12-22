@@ -30,6 +30,7 @@ import { friendbotAndWait } from './aa/friendbot';
 import { Buffer } from 'buffer';
 import * as L from './lmsr';
 import { pythToUsd } from './format';
+import { SnapshotLoader } from './snapshots';
 import {
   ContractError,
   ERROR_TEXT,
@@ -168,7 +169,7 @@ export class StellarClient implements WeekendBellClient {
           return await this.invoke(user, 'drip', [addr(user)], faucet);
         } catch (e) {
           if (e instanceof ContractError) {
-            throw new Error('The faucet sends 1,000 test USDC once every 24 hours per wallet. Try again later.');
+            throw new Error('The faucet sends 1,000 test USDC once every 24 hours per wallet. Try again later.', { cause: e });
           }
           throw e;
         }
@@ -200,6 +201,8 @@ export class StellarClient implements WeekendBellClient {
     return scValToNative(sim.result.retval) as T;
   }
 
+  private snapshots = new SnapshotLoader((id) => this.snapshot(id));
+
   private async snapshot(id: number): Promise<MarketSnapshot> {
     const idv = u32(id);
     const [raw, oddsRaw, implied] = await Promise.all([
@@ -219,8 +222,10 @@ export class StellarClient implements WeekendBellClient {
     // A rolling sandbox adds a round per symbol every 30 minutes: read only the newest ones.
     const from = this.deployments.rolling ? Math.max(0, count - ROLLING_WINDOW) : 0;
     const ids = Array.from({ length: count - from }, (_, i) => from + i);
-    const res = await Promise.all(ids.map((id) => this.snapshot(id).catch(() => null)));
-    return res.filter((x): x is MarketSnapshot => x !== null).sort((a, b) => b.market.id - a.market.id);
+    // At most a few reads in flight, each retried with backoff; a read that still fails keeps
+    // the last good snapshot (marked stale) instead of dropping the round from the list.
+    const res = await this.snapshots.load(ids);
+    return res.sort((a, b) => b.market.id - a.market.id);
   }
 
   getMarket(id: number) {

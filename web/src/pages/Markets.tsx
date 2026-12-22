@@ -7,6 +7,7 @@ import { LiveBotsNote } from '../components/BotLabel';
 import { oracleKind } from '../lib/oracle';
 import { closeDate, countdown, nyStamp, openDate, openUsd, phaseOf, refUsd, usd, weekendLabel } from '../lib/format';
 import { weekendWindow } from '../lib/nytime';
+import { isNoticeablyStale } from '../lib/snapshots';
 import { copyFor, displayName, marketMode, siteMode, type SiteMode } from '../copy';
 import { useBets } from '../bets/BetsProvider';
 import { cadence, nextRoundAt, roundTimes, type Schedule } from '../trade/schedule';
@@ -82,8 +83,11 @@ export function MarketsPage() {
         <div className="home-pitch">
           <h1 className="question">Stocks stop trading on Friday. The news doesn&rsquo;t.</h1>
           <p className="page-dek">
-            Bet on where a stock opens on Monday. You pay up front, you can&rsquo;t lose more than that, and Pyth&rsquo;s signed 09:30
-            price decides.
+            {mode === 'live'
+              ? 'Bet on where a stock opens on Monday. You pay up front, you can’t lose more than that, and Pyth’s signed 09:30 price decides.'
+              : mode === 'practice'
+                ? 'Bet on where a stock opens on Monday. You pay up front and can’t lose more than that. Here you practise on made-up prices, and a test key sets each round’s final price.'
+                : 'Bet on where a stock opens on Monday. You pay up front and can’t lose more than that. This demo runs in your browser on invented prices.'}
           </p>
           {mode === 'practice' && rolling && (
             <p className="home-try">
@@ -126,6 +130,11 @@ export function MarketsPage() {
           </details>
         </div>
       )}
+      {markets && isNoticeablyStale(markets, now) && (
+        <p className="muted small" role="status">
+          Some of these figures are over a minute old. The network is slow to answer, so the page keeps trying.
+        </p>
+      )}
       {!markets && !error && (
         <p className="muted loading" role="status">
           Loading markets…
@@ -133,7 +142,7 @@ export function MarketsPage() {
       )}
 
 
-      {markets && rolling && trading.length > 0 && <RoundTimeline snap={trading[0]} schedule={schedule} now={now} />}
+      {markets && rolling && hero && <RoundTimeline snap={hero} schedule={schedule} now={now} />}
 
       {markets && markets.length === 0 && new URLSearchParams(window.location.search).has('debug') && (
         <p className="notice small">No markets on this contract. The keeper opens them with npm run open-weekend or npm run replay.</p>
@@ -222,7 +231,7 @@ function NothingTrading({ mode, rolling, schedule, now, weekendOpens }: { mode: 
   );
 }
 
-/** The only numbered sequence in the app: buy, wait, collect, at the soonest round's real times. */
+/** The only numbered sequence in the app: buy, wait, collect, at the hero round's real times (the round the chart above shows). */
 function RoundTimeline({ snap, schedule, now }: { snap: MarketSnapshot; schedule: Schedule | undefined; now: number }) {
   const t = roundTimes(snap, schedule);
   const step = now < t.closesAt ? 0 : now < t.priceAt ? 1 : 2;

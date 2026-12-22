@@ -102,6 +102,8 @@ export interface MarketSnapshot {
   market: Market;
   odds: number[]; // probabilities, sum ~1
   impliedOpen: number; // dollars
+  /** Set when the latest read failed and this is the last good snapshot, read at this time (ms). */
+  staleSinceMs?: number;
 }
 
 export interface OracleView {
