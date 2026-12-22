@@ -6,6 +6,7 @@ Explorer: `https://stellar.expert/explorer/testnet/tx/<hash>`. All on Stellar **
 |---|---|
 | [v3 (current)](#current-deployment-contract-v3-21-dec-2026) | `weekend_bell` `CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D` |
 | [Weekend Guard and lender](#weekend-guard-and-demo-lender-21-dec-2026) | `CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT`, `CDNZHUSMHCZVSU4WAM33RC7CFUDSNDQW7MAEFGGGQKLYP4A5OCTTMDNS` |
+| [Weekend 2 preparation](#weekend-2-preparation-operations-22-dec-2026) | top-ups, TTLs, fee bumps, holiday check, rehearsal |
 | [Rolling practice sandbox](#rolling-practice-sandbox-synthetic-oracle-21-dec-2026) | `CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q` |
 | [Live weekend 1](#live-weekend-1-18-21-dec) and [v2](#contract-v2-17-dec-2026-security-review-fixes) | `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` |
 | [v1 (superseded)](#superseded-contract-v1-17-dec-2026) | `CBC6DCBAFZUTG22AARCABYXBSJ6KBS6RW52J55BHM2DVHLT43BS4XKCF` |
@@ -56,6 +57,46 @@ Source of truth: `contracts/weekend-guard/deployment.testnet.json`. The guard re
 | borrow above 50% LTV | rejected in simulation: #2 ExceedsLtv |
 | borrow when the guard's price is stale (19:00 UTC) | `quote` → StalePrice; borrow rejected in simulation: #1 PriceUnavailable |
 | weekend `refresh_mark` | pending: needs the weekend window (from Fri 25 Dec 20:00 UTC) and a live v3 market |
+
+## Weekend 2 preparation: operations (22 Dec 2026)
+Runbook: [RUNBOOK.md](RUNBOOK.md).
+
+**Holiday check (Thu 24 Dec early close, Fri 25 Dec closed).**
+- The keeper's calendar (`keeper/src/time.ts`) puts the reference at 12:59:59.800 ET on Thu 24 Dec and the open at 09:30 ET on Mon 28 Dec. Trading closes Sun 18:00 ET. Reference to open is 3 d 20.5 h, inside the contract's 4-day limit (unit tests in `keeper/test/ops.test.ts` and `live.test.ts`).
+- Pyth's own session flags follow early closes. On the last early close (Fri 27 Nov 2026), TSLA, QQQ and VOO were `regular` with a fresh price at 12:45, 12:55 and 12:59:59.800 ET (17:45, 17:55 and 17:59:59.800 UTC). At 13:00:00.000 they were `postMarket`. On 24 Dec 2025, VOO was `regular` at 12:59:59.800 and `closed` at 13:00:00.200.
+- Weekend Guard (read in `contracts/weekend-guard/src/{lib,rules}.rs`; no change needed, no upgrade):
+  - the "Friday reference" is simply the newest stored regular-session price, valid `ref_max_age` = 4 days. A refresh at Thu 17:45–17:59 UTC lasts until Mon ~17:45–17:59 UTC, after the window closes (Mon 14:30).
+  - the window opens on Friday 20:00 UTC by weekday, with no holiday calendar. From Thu 18:00 to Fri 20:00 UTC the guard returns `StalePrice` (lender paused for the holiday), which is the intended fail-closed behaviour.
+  - a refresh after 13:00 ET Thursday is rejected (`WrongSession`), so the reference can't drift into the post-market.
+
+**Rehearsal (simulated, nothing submitted).** `create_market` for TSLA, QQQ and VOO was simulated on v3 against the real Pyth Lazer verifier, all three passing. Setup:
+- the reference was the Mon 21 Dec 15:59:59.800 ET message;
+- the open was Thu 24 Dec 09:30 ET and the close Wed 23 Dec 18:00 ET, so the live rules applied (`replay=false`);
+- run with `open-weekend --dry-run`, then again with `live:oneshot --dry-run --no-wait` (the timed-open path, reading the references saved locally). Simulated resource fee: about 440 XLM per market.
+
+Also dry-run:
+- `live:tick --dry-run`: the guard `refresh` simulation passed and the phase came out `between`;
+- `live:tick` for real: the status file was written.
+
+Wednesday's 15:59:59.800 ET rehearsal (`live:oneshot --ref-date 2026-12-23 --dry-run --no-wait`) can only run after 21:00 UTC Wed.
+
+**Testnet fee spike and fee bumps.**
+- Soroban rent rose from about 1.1 XLM per sandbox `create_market` (until 09:00 UTC) to 346 XLM at 14:39 UTC. A transaction's own fee is capped at 429.5 XLM (uint32).
+- The keeper now wraps such transactions in a fee bump (inner fee 100 stroops, real resource fee declared, outer int64 fee paid by the same account). Proof: fee bump with an inner fee below the resource fee `9a6e29e969f695410c5a2f10519fdf9232f03e65070838dae381472d923e036f`; the same through `invoke` (`WB_FEE_BUMP_ABOVE=0`) `9bde902ae1a603308364a3daedca2bd5b5a9c57ce60f30554a2a973af45df23e`.
+
+| Top-up (friendbot account merged into the target) | tx |
+|---|---|
+| wb-admin ×3 (→ ~39k XLM) | `4d3f74ca21b0605e22a7668f571e470062912a114f639436a28d44ffae6b64e0`, `de24d226708a9dfa7f1e891bdebda3f7846e8ae8f75f5aa04d0319b538294ae4`, `17a3aa31e8f11fda2c83c6cf1aff62cf2dd9a4887902e6fdac06a69c6d7e3307` |
+| wb-funder ×3 (→ ~40k XLM) | `7713c99b281f0898bbb50d9da4c7d62e201f8cf55b3fe58ac61f3c8b61f3bee7`, `85fa070b3c5e6f31b2058d947af56eba91ba660ac741eebe79b38399ad7ee348`, `b5f5d3e99a457d4f2ce8edf1e7d483342c69de547a65208fe18710998b93c14f` |
+| wb-guard ×2 (→ ~29.8k XLM) | `614077ccb1951f488202d1f3061e7d569d229639694f8f3a8bc3157cf0a8e9c7`, `fa59bd5ac6c5686a80112c1d141700d4a596b09351bbfd8d581062b06c6caa02` |
+
+| TTL extension (`WB_TTL_DAYS=60 npm run extend-ttl`) | tx |
+|---|---|
+| wbTSLA / wbQQQ / wbVOO SAC instances, 6.1 → 60 d | `768776b759c17bd5e48130488d4c5abdb374950643c8018b0a4c1ea5934f9d5e`, `02bab5a9ba8a1eb5514bff3c657dfdc002d3c098e5e4d77d4106c5e8f94f7477`, `59dccc6865352d0235ee2c0340ba7fbdc2046c4b59f36130eb7babc0a7263bd1` |
+| lender instance + code, 59 → 60 d | `128a55bb1800ccd62d039af656510b92eae70166a97ccf80c64440f3938dc598` |
+| lender's wbTSLA and USDC balances, borrower position | `2b645c38ca33e795a0e036eca3170e5b25e71a8be7cd4c71ce8348bd4469b4df` |
+| USDC balances held by v3, the sandbox and the faucet | `ffb102e92048c078023e1b2d793817375401ab2be8fefb2ee93e7f63d9b750c0` |
+| guard `extend_ttl()` (its per-asset entries) | `2f266cc1771d220ae864ff3493853640fcc868bdeb99a1ee972a511b837a81c6` |
 
 ## Rolling practice sandbox (synthetic oracle, 21 Dec 2026)
 **SYNTHETIC ORACLE: not Pyth data.** Made-up prices from a seeded random walk, signed by a sandbox test key (kept outside the repo) and checked by the mock verifier `CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4`. GitHub Actions (`.github/workflows/sandbox-runner.yml`, a self-relaying job, no PC) runs `sandbox:cycle` 20 s after every :00 and :30 UTC slot. Each cycle settles the rounds opening at that slot, withdraws the funder's leftover, and opens the next SYNTH_A/B/C rounds. Each round lasts 60 minutes and a new one starts every 30 minutes, so one is always open. Two labelled noise bots trade small amounts.
