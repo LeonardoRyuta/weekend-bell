@@ -31,6 +31,13 @@ describe('home hero pick', () => {
     expect(pickHero([], NOW, ['TSLA'], false).hero).toBeNull();
   });
 
+  it('dedupes the preference list and keeps to the deployment’s symbols', () => {
+    const snaps = [s(1, 'TSLA', 10), s(2, 'US100', 10), s(3, 'SYNTH_A', 10)];
+    const p = pickHero(snaps, NOW, ['TSLA', 'US100', 'TSLA', 'US100'], false, ['TSLA', 'US100']);
+    expect(p.hero?.market.id).toBe(1);
+    expect(p.others.map((o) => o.market.id)).toEqual([2]);
+  });
+
   it('never leads with a replay on the weekend site', () => {
     const p = pickHero([s(1, 'TSLA', 30, { replay: true }), s(2, 'QQQ', 30)], NOW, ['TSLA', 'QQQ'], true);
     expect(p.hero?.market.id).toBe(2);

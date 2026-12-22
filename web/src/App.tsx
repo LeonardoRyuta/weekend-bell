@@ -158,7 +158,7 @@ function Shell() {
           <MarketsPage />
         ) : page === '' || page === 'main' ? (
           // '#main' is the skip link's target, not a route.
-          <HomePage onPick={(p) => (window.location.hash = `#/market/${p.snap.market.id}?pick=${p.side === 'higher' ? 'up' : 'down'}`)} />
+          <HomePage />
         ) : (
           <NotFound />
         )}

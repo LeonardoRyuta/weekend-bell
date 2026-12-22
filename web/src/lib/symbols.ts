@@ -34,7 +34,8 @@ export function symbolInfo(symbol: string, d?: Pick<Deployments, 'symbols'>): Sy
   const src = raw.source && typeof raw.source === 'object' ? (raw.source as RawSymbol) : {};
   const hl = str(raw.hlCoin) ?? str(raw.coin) ?? str(raw.hl) ?? str(src.coin) ?? str(src.hlCoin);
   return {
-    name: str(raw.name) ?? str(raw.label) ?? base.name,
+    // A file name that is just the ticker ("US100") loses to the friendlier table name.
+    name: [str(raw.name), str(raw.label)].find((n) => n && n.toUpperCase() !== symbol.toUpperCase() && !n.includes('(')) ?? base.name,
     hlCoin: hl ?? base.hlCoin,
     note: str(raw.note) ?? base.note,
   };

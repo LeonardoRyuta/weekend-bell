@@ -19,6 +19,8 @@ import type { MarketSnapshot } from '../lib/types';
 import { pickHero } from './pick';
 import { Sparkline } from './Sparkline';
 import { ProofStrip } from './ProofStrip';
+import { QuickTicket, type Bought } from '../trade/QuickTicket';
+import { loadPick } from '../trade/quickPick';
 
 export type HeroKind = 'practice' | 'weekend';
 
@@ -68,24 +70,51 @@ function useForecastLine(snap: MarketSnapshot | null, enabled: boolean): Point[]
   return pts;
 }
 
-export function HomePage({ onPick }: { onPick: (p: Pick) => void }) {
-  const { client } = useApp();
+export function HomePage() {
+  const { client, connectWith, wallet } = useApp();
+  const [ticket, setTicket] = useState<(Pick & { resumed?: boolean }) | null>(null);
+  const [flash, setFlash] = useState<{ id: number; dir: 'up' | 'down'; n: number } | null>(null);
+  const [after, setAfter] = useState<Bought | null>(null);
+  const onPick = (p: Pick) => setTicket(p);
   const now = useNow(1000);
   const mode = siteMode(client);
   const kind: HeroKind = mode === 'practice' ? 'practice' : 'weekend';
   const { markets, error, retry } = useMarkets();
   const prefer = useMemo(() => [...deploymentSymbols(client.deployments), ...PREFER], [client]);
   const { hero, others } = useMemo(
-    () => (markets ? pickHero(markets, now, prefer, kind === 'weekend') : { hero: null, others: [] }),
+    () => (markets ? pickHero(markets, now, prefer, kind === 'weekend', deploymentSymbols(client.deployments)) : { hero: null, others: [] }),
     // Re-pick every 10 s, not every second.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [markets, Math.floor(now / 10_000), prefer, kind],
+    [markets, Math.floor(now / 10_000), prefer, kind, client],
   );
+
+  // A pick saved before a reload or a failed step reopens its ticket (same market, still trading).
+  const resumedOnce = useRef(false);
+  useEffect(() => {
+    if (resumedOnce.current || !markets) return;
+    resumedOnce.current = true;
+    const saved = loadPick();
+    const s = saved && saved.contractId === client.contractId ? markets.find((x) => x.market.id === saved.marketId) : undefined;
+    if (s && saved && phaseOf(s.market, Date.now()) === 'Trading') setTicket({ snap: s, side: saved.side, resumed: true });
+  }, [markets, client.contractId]);
+
+  const done = (b: Bought) => {
+    setTicket(null);
+    setFlash({ id: b.marketId, dir: b.moved >= 0 ? 'up' : 'down', n: Date.now() });
+    setAfter(b);
+  };
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 1400);
+    return () => clearTimeout(t);
+  }, [flash]);
+  const dismissed = typeof window !== 'undefined' && window.localStorage.getItem(SAVE_KEY) === '1';
+  const [hideSave, setHideSave] = useState(dismissed);
 
   return (
     <div className="page home">
       {hero ? (
-        <Hero snap={hero} kind={kind} now={now} onPick={onPick} />
+        <Hero snap={hero} kind={kind} now={now} onPick={onPick} flash={flash?.id === hero.market.id ? flash.dir : null} sticky={!ticket} />
       ) : markets === null ? (
         error ? (
           <div className="notice notice-error" role="alert">
@@ -104,6 +133,37 @@ export function HomePage({ onPick }: { onPick: (p: Pick) => void }) {
         )
       ) : (
         <NothingOpen kind={kind} now={now} />
+      )}
+
+      {after && (
+        <section className="card after" aria-label="Next steps">
+          {client.mode === 'testnet' && wallet?.kind === 'burner' && !hideSave ? (
+            <>
+              <p className="after-text">
+                <strong>Keep your bets on any device?</strong>{' '}
+                <span className="muted">This bet sits in a test wallet saved in this browser. A passkey account works anywhere.</span>
+              </p>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void connectWith('passkey')}>
+                Save with passkey
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  window.localStorage.setItem(SAVE_KEY, '1');
+                  setHideSave(true);
+                }}
+              >
+                Not now
+              </button>
+            </>
+          ) : (
+            <p className="after-text muted">Bet placed. It shows in Portfolio.</p>
+          )}
+          <a className="btn-text" href={`#/market/${after.marketId}`}>
+            Pick an exact range for bigger payouts ›
+          </a>
+        </section>
       )}
 
       {others.length > 0 && (
@@ -125,9 +185,13 @@ export function HomePage({ onPick }: { onPick: (p: Pick) => void }) {
       )}
 
       <ProofStrip />
+
+      {ticket && <QuickTicket key={`${ticket.snap.market.id}${ticket.side}`} snap={ticket.snap} side={ticket.side} resumed={ticket.resumed} onClose={() => setTicket(null)} onDone={done} />}
     </div>
   );
 }
+
+const SAVE_KEY = 'weekend-bell.save-prompt.dismissed';
 
 /** Up/down buttons for one market: chance and what $10 pays. */
 export function SideButtons({ snap, onPick, disabled, size = 'lg' }: { snap: MarketSnapshot; onPick: (p: Pick) => void; disabled?: boolean; size?: 'lg' | 'sm' }) {
@@ -157,7 +221,7 @@ export function SideButtons({ snap, onPick, disabled, size = 'lg' }: { snap: Mar
   );
 }
 
-function Hero({ snap, kind, now, onPick }: { snap: MarketSnapshot; kind: HeroKind; now: number; onPick: (p: Pick) => void }) {
+function Hero({ snap, kind, now, onPick, flash, sticky }: { snap: MarketSnapshot; kind: HeroKind; now: number; onPick: (p: Pick) => void; flash: 'up' | 'down' | null; sticky: boolean }) {
   const { client } = useApp();
   const m = snap.market;
   const name = displayName(m.symbol);
@@ -233,7 +297,7 @@ function Hero({ snap, kind, now, onPick }: { snap: MarketSnapshot; kind: HeroKin
           <div className="hero-figure">
             <p className="hero-label muted">{live ? 'Live price' : practice ? 'Crowd expects' : 'Monday open forecast'}</p>
             <p className="hero-num">
-              <span className="num" data-flash-key={m.id}>
+              <span className={`num${flash ? ` flash-${flash}` : ''}`}>
                 {big !== null ? usd(big) : hl.down ? '–' : <span className="skeleton" style={{ display: 'inline-block', width: 140, height: 36 }} />}
               </span>
               {ch && <span className={`hero-change num ${ch.dir}`}>{ch.text}</span>}
@@ -281,7 +345,7 @@ function Hero({ snap, kind, now, onPick }: { snap: MarketSnapshot; kind: HeroKin
         </div>
       </section>
 
-      {stuck && trading && (
+      {stuck && trading && sticky && (
         <div className="sticky-sides" role="region" aria-label={`${name}: higher or lower`}>
           <span className="sticky-sides-name">
             <Avatar symbol={m.symbol} size="sm" />

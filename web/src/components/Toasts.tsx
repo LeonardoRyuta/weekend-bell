@@ -2,11 +2,11 @@ import { useApp } from '../state';
 import { txUrl } from '../lib/format';
 import { txSentence, useTx, type TxItem } from '../status/TxStatus';
 
-function Receipt({ hash }: { hash: string }) {
+function Receipt({ hash, label = 'View transaction' }: { hash: string; label?: string }) {
   const { client } = useApp();
   return client.mode === 'testnet' ? (
     <a className="status-link" href={txUrl(hash)} target="_blank" rel="noreferrer">
-      View transaction
+      {label}
     </a>
   ) : (
     <span className="status-link">Simulated</span>
@@ -60,9 +60,14 @@ export function Toasts() {
           <span className="status-glyph" aria-hidden="true" />
           <div className="status-main">
             <p className="status-title">{t.text}</p>
-            {t.hash && (
+            {(t.hash || t.actions?.length) && (
               <div className="status-actions">
-                <Receipt hash={t.hash} />
+                {t.hash && <Receipt hash={t.hash} label="View on Stellar" />}
+                {t.actions?.map((a) => (
+                  <a key={a.href} className="status-link" href={a.href} onClick={() => dismiss(t.id)}>
+                    {a.label}
+                  </a>
+                ))}
               </div>
             )}
           </div>

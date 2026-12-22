@@ -1,0 +1,187 @@
+/* The 3-tap ticket: a bottom sheet on phones, a small centred dialog on wider screens. */
+
+.qt-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.qt-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  animation: qt-fade 160ms var(--ease);
+}
+.qt {
+  position: relative;
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-modal);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+  animation: qt-pop 180ms var(--ease);
+}
+.qt-handle {
+  display: none;
+}
+.qt-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.qt-title {
+  flex: 1;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 650;
+}
+.qt-x {
+  flex: none;
+}
+.qt-chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s-2);
+}
+.qt-chip {
+  height: 44px;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 600;
+}
+.qt-chip[aria-pressed='true'] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--text);
+}
+.qt-rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-3);
+  margin: 0;
+}
+.qt-rows > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s-3);
+  border-radius: var(--radius-btn);
+  background: var(--surface-2);
+}
+.qt-rows dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.qt-rows dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+}
+.qt-get {
+  color: var(--up);
+}
+.qt-move .up {
+  color: var(--up);
+}
+.qt-move .down {
+  color: var(--down);
+}
+.qt-steps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: var(--s-3);
+  border-radius: var(--radius-btn);
+  background: var(--brand-soft);
+  font-weight: 500;
+}
+.qt-slow {
+  flex-basis: 100%;
+  padding-left: 26px;
+}
+.qt-spin {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--brand);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: qt-spin 800ms linear infinite;
+}
+.qt-changed {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.qt-fine {
+  text-align: center;
+}
+@keyframes qt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes qt-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes qt-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+@media (max-width: 767px) {
+  .qt-wrap {
+    align-items: flex-end;
+  }
+  .qt {
+    width: 100%;
+    max-height: 92vh;
+    border-radius: var(--radius-modal) var(--radius-modal) 0 0;
+    padding: var(--s-4) var(--s-4) calc(var(--s-4) + env(safe-area-inset-bottom, 0px));
+    animation: qt-up 200ms var(--ease);
+  }
+  .qt-handle {
+    display: block;
+    align-self: center;
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border-strong);
+  }
+}
+@keyframes qt-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qt,
+  .qt-scrim {
+    animation: none;
+  }
+}
+
+/* After the first trade: save the account, then ranges. */
+.after {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  padding: var(--s-4);
+}
+.after-text {
+  flex: 1 1 280px;
+}

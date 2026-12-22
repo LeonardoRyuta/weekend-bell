@@ -15,6 +15,14 @@ export interface Toast {
   kind: 'ok' | 'error' | 'info';
   text: string;
   hash?: string;
+  /** Extra links under the text ("Who uses this price? ›"). */
+  actions?: { label: string; href: string }[];
+}
+
+/** The quiet account setup behind the first trade: a test wallet, then test money. */
+export interface QuickSetup {
+  phase: 'account' | 'money' | 'ready' | 'error';
+  error?: string;
 }
 
 export interface WalletInfo {
@@ -78,6 +86,13 @@ interface AppState {
   toasts: Toast[];
   notify: (t: Omit<Toast, 'id'>) => number;
   dismiss: (id: number) => void;
+  /** Quiet setup for the 3-tap first trade (test wallet + test money); null until started. */
+  quick: QuickSetup | null;
+  /**
+   * Makes sure there is a funded account, creating a browser test wallet without any dialog when
+   * signed out. Safe to call many times: one run at a time. Resolves with the address.
+   */
+  quickAccount: () => Promise<string>;
   /** Runs a write with a pending toast, a result toast and a refresh. */
   run: (label: string, fn: () => Promise<TxResult>, doneText?: (r: TxResult) => string) => Promise<TxResult | null>;
 }
@@ -120,6 +135,8 @@ export function AppProvider({
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [quickBusy, setQuickBusy] = useState(false);
   const [quickTick, setQuickTick] = useState(0);
+  const [quick, setQuick] = useState<QuickSetup | null>(null);
+  const quickRun = useRef<Promise<string> | null>(null);
   const chooserWaiter = useRef<((a: string | null) => void) | null>(null);
   // True while a sign-in was started by an action that continues after it (see connect).
   const continuing = useRef(false);
@@ -165,7 +182,7 @@ export function AppProvider({
 
   /** Activates a signer, reads its address, and sets the account up if it is new. */
   const activate = useCallback(
-    async (signerIn: NamedSigner, remember: boolean) => {
+    async (signerIn: NamedSigner, remember: boolean, silent = false) => {
       let signer = signerIn;
       appSigner.use(signer);
       let a: string;
@@ -182,7 +199,7 @@ export function AppProvider({
       setAddress(a);
       setWallet({ kind: signer.kind, label: signer.label, prompts: signer.prompts, account: isContractAddress(a) ? 'smart' : 'classic' });
       if (remember && signer.kind !== 'extension') store?.setItem(WALLET_KEY, signer.kind);
-      if (client.mode === 'testnet') {
+      if (client.mode === 'testnet' && !silent) {
         const need = await needsOnboarding(a, clientDeps(client)).catch(() => false);
         if (need) await onboard(a);
       }
@@ -273,6 +290,45 @@ export function AppProvider({
   }, [address, onboard]);
 
   const closeOnboarding = useCallback(() => setOnboarding(null), []);
+
+  const quickAccount = useCallback((): Promise<string> => {
+    if (quickRun.current) return quickRun.current;
+    const runIt = async (): Promise<string> => {
+      if (client.mode === 'mock') {
+        const a = address ?? (await client.connect());
+        if (!address) {
+          setAddress(a);
+          setWallet({ kind: 'mock', label: 'the demo wallet', prompts: false });
+        }
+        setQuick({ phase: 'ready' });
+        return a;
+      }
+      setQuick({ phase: 'account' });
+      const a = address ?? (await activate(demoWallet(client, window.localStorage), true, true));
+      const deps = clientDeps(client);
+      if (await needsOnboarding(a, deps).catch(() => false)) {
+        const s = await runOnboarding(a, deps, (st) => setQuick({ phase: st.current === 'drip' ? 'money' : 'account' }));
+        if (s.error) throw new Error(s.error);
+      }
+      setBalance(await client.balance(a).catch(() => null));
+      setQuick({ phase: 'ready' });
+      return a;
+    };
+    const p = runIt().catch((e: Error) => {
+      setQuick({ phase: 'error', error: e.message });
+      quickRun.current = null;
+      throw e;
+    });
+    quickRun.current = p;
+    return p;
+  }, [client, address, activate]);
+
+  // After a sign-out the next account needs its own setup.
+  useEffect(() => {
+    if (address) return;
+    quickRun.current = null;
+    setQuick(null);
+  }, [address]);
 
   // Restore the last burner or Privy session without prompting.
   useEffect(() => {
@@ -412,6 +468,8 @@ export function AppProvider({
       notify,
       dismiss,
       run,
+      quick,
+      quickAccount,
     }),
     [
       client,
@@ -441,6 +499,8 @@ export function AppProvider({
       notify,
       dismiss,
       run,
+      quick,
+      quickAccount,
     ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
