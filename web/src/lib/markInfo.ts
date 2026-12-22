@@ -81,8 +81,10 @@ export function markInfo(
 }
 
 /** The CLI line anyone can paste to read the price. */
+/** Any funded testnet address works as the read-only source (Stellar CLI 30 requires one; --send=no never signs). */
+export const READ_SOURCE = 'GBM42LKQIZN2TOWOM2C4FBU62GKDJAWIKMLOYQ6HVVMPUNUED6HYXFBU';
 export const cliLine = (contractId: string, symbol: string) =>
-  `stellar contract invoke --network testnet --id ${contractId} -- lastprice --asset '{"Other":"${symbol}"}'`;
+  `stellar contract invoke --network testnet --source-account ${READ_SOURCE} --send=no --id ${contractId} -- lastprice --asset '{"Other":"${symbol}"}'`;
 
 /** A minimal Rust consumer (SEP-40 client), with the staleness check lenders should keep. */
 export const rustSnippet = (contractId: string, symbol: string) => `// Weekend Bell speaks SEP-40: any PriceFeed client works.

@@ -48,6 +48,6 @@ describe('markInfo', () => {
   });
 
   it('builds the CLI line', () => {
-    expect(cliLine('CABC', 'TSLA')).toBe(`stellar contract invoke --network testnet --id CABC -- lastprice --asset '{"Other":"TSLA"}'`);
+    expect(cliLine('CABC', 'TSLA')).toBe(`stellar contract invoke --network testnet --source-account GBM42LKQIZN2TOWOM2C4FBU62GKDJAWIKMLOYQ6HVVMPUNUED6HYXFBU --send=no --id CABC -- lastprice --asset '{"Other":"TSLA"}'`);
   });
 });
