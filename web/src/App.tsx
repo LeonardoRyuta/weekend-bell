@@ -125,7 +125,7 @@ function Footer() {
               Contract
             </a>
           )}
-          {available.includes('demo') && deployment !== 'demo' && <a href={deploymentHref('demo')}>Your demo deployment</a>}
+          {client.mode === 'testnet' && available.includes('demo') && deployment !== 'demo' && <a href={deploymentHref('demo')}>Your demo deployment</a>}
           {client.mode === 'testnet' ? (
             <a href={mockHref()}>Offline demo</a>
           ) : mockReason?.includes('mock=1') ? (

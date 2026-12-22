@@ -290,6 +290,10 @@
   }
 }
 @media (max-width: 640px) {
+  /* "How it works" wraps under the title: line its text up with the title's left edge. */
+  .page-head > .btn-ghost {
+    margin-left: calc(-1 * var(--s-3));
+  }
   .page-title {
     font-size: 24px;
     line-height: 30px;
