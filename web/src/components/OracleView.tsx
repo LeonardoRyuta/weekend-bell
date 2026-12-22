@@ -51,9 +51,10 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
   }, [client, symbol, version]);
 
   const marketId = snap?.market.id;
+  const hasPrice = view?.price != null;
   useEffect(() => {
     setChainCost(null);
-    if (marketId === undefined || !live || view?.price == null || !canMarkCost(client)) return;
+    if (marketId === undefined || !live || !hasPrice || !canMarkCost(client)) return;
     let alive = true;
     void Promise.all([client.markCost(marketId, MOVE_BPS), client.markCost(marketId, -MOVE_BPS)]).then(([up, down]) => {
       if (alive && (up || down)) setChainCost({ up: up?.cost ?? null, down: down?.cost ?? null });
@@ -61,7 +62,7 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
     return () => {
       alive = false;
     };
-  }, [client, marketId, live, version, view?.price == null]);
+  }, [client, marketId, live, version, hasPrice]);
 
   const price = view?.price != null ? Number(view.price) / 10 ** view.decimals : null;
   const m = snap?.market;

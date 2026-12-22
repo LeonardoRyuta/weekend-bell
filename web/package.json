@@ -10,6 +10,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "lint": "node scripts/lint.mjs",
     "e2e": "tsx scripts/e2e-testnet.ts"
   },
   "dependencies": {

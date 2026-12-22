@@ -47,7 +47,7 @@ jobs:
       - run: npm test -w keeper
 
   web:
-    name: web (vitest, build)
+    name: web (lint, vitest, build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -59,7 +59,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            web/lint/package-lock.json
       - run: npm ci
+      - run: npm ci --prefix lint
+      - run: npm run lint
       - run: npm test
       - run: npm run build
