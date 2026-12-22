@@ -7,6 +7,7 @@ import { toUsdc, usd } from '../lib/format';
 import { displayName } from '../copy';
 import { useTx } from '../status/TxStatus';
 import { recordCollect } from './ledger';
+import { useBets } from './BetsProvider';
 
 export interface Collectable {
   marketId: number;
@@ -20,6 +21,7 @@ export interface Collectable {
 export function useCollect() {
   const { client, address, connect } = useApp();
   const { runTx } = useTx();
+  const { markCollected } = useBets();
   const [all, setAll] = useState<{ done: number; total: number } | null>(null);
 
   const one = useCallback(
@@ -39,10 +41,12 @@ export function useCollect() {
         onDone: (r) => {
           const got = typeof r.value === 'bigint' ? toUsdc(r.value) : c.amount;
           recordCollect(client.contractId, who, c.marketId, got, { symbol: c.symbol, where: c.where });
+          // bets/ is the source of truth: drop the bet now, the next read confirms it.
+          markCollected(c.marketId);
         },
       });
     },
-    [client, address, connect, runTx],
+    [client, address, connect, runTx, markCollected],
   );
 
   /** Collects each in turn; stops asking after a failure the person has to look at. */

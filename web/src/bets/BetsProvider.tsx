@@ -10,6 +10,7 @@ import type { MarketSnapshot, WeekendBellClient } from '../lib/types';
 import { marketMode } from '../copy';
 import { aggregate, collectable, type Bet, type BetInput } from './aggregate';
 import { readLedger, type Ledger } from './ledger';
+import { applyMarks, reconcileMarks } from './optimistic';
 
 export interface BetsView {
   /** null until the first read finishes (or when signed out). */
@@ -25,6 +26,8 @@ export interface BetsView {
   loading: boolean;
   error: string | null;
   reload: () => void;
+  /** Call after a collect succeeds: the bet leaves the list at once, and later reads reconcile. */
+  markCollected: (marketId: number) => void;
 }
 
 const Ctx = createContext<BetsView | null>(null);
@@ -92,6 +95,9 @@ export function BetsProvider({ children }: { children: ReactNode }) {
   const [others, setOthers] = useState<Source[]>([]);
   const paidCache = useRef(new Map<string, number>());
   const here = client.mode === 'mock' ? 'mock' : deployment;
+  // Collected in this session but maybe not yet visible to the network (marketId -> when).
+  const [marks, setMarks] = useState<Map<number, number>>(() => new Map());
+  useEffect(() => setMarks(new Map()), [client, address]);
 
   // The other deployment's client (testnet only): practice and real prices hold separate bets.
   useEffect(() => {
@@ -119,11 +125,14 @@ export function BetsProvider({ children }: { children: ReactNode }) {
     }
     let alive = true;
     setLoading(true);
+    const startedAt = Date.now();
     const sources: Source[] = [{ name: here, client }, ...others];
     void Promise.all(sources.map((s) => readSource(s, address, paidCache.current).catch((e: Error) => (s.client === client ? Promise.reject(e) : []))))
       .then((lists) => {
         if (!alive) return;
-        setBets(aggregate(lists.flat(), Date.now()));
+        const fresh = aggregate(lists.flat(), Date.now());
+        setBets(fresh);
+        setMarks((m) => (m.size ? reconcileMarks(m, fresh, here, startedAt, Date.now()) : m));
         setError(null);
       })
       .catch((e: Error) => alive && setError(e.message))
@@ -141,11 +150,13 @@ export function BetsProvider({ children }: { children: ReactNode }) {
   }, [address]);
 
   const reload = useCallback(() => setTick((n) => n + 1), []);
+  const markCollected = useCallback((marketId: number) => setMarks((m) => new Map(m).set(marketId, Date.now())), []);
   const value = useMemo<BetsView>(() => {
-    const list = bets ?? [];
+    const shown = bets ? applyMarks(bets, here, marks) : null;
+    const list = shown ?? [];
     const mine = list.filter((b) => b.deployment === here);
     return {
-      bets,
+      bets: shown,
       here: mine,
       elsewhere: list.filter((b) => b.deployment !== here),
       toCollect: collectable(mine),
@@ -153,8 +164,9 @@ export function BetsProvider({ children }: { children: ReactNode }) {
       loading,
       error,
       reload,
+      markCollected,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bets, here, loading, error, reload, address, client.contractId, version]);
+  }, [bets, marks, here, loading, error, reload, markCollected, address, client.contractId, version]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
