@@ -104,19 +104,19 @@ See [`keeper/README.md`](../keeper/README.md).
 
 Vite + React 19 + TypeScript on `@stellar/stellar-sdk`, hosted at https://leonardoryuta.github.io/weekend-bell/ by `.github/workflows/pages.yml`.
 
-**Design ("Blue Hour").** One signature element: the market's odds drawn as a single bell curve over a price axis (`components/ui/BellCurve.tsx`, geometry in `curve.ts`; the area over each range is its chance). Display type is Anybody, self-hosted. Two themes: dark "Blue Hour" and light "Morning", following the OS until the visitor picks one (`ThemeToggle`). Tokens live in `styles/tokens.css`.
+**Design (v3).** Familiar trading-app patterns, few words. Inter (`@fontsource-variable/inter`) with tabular figures; neutral dark (default) and light themes following the OS until the visitor picks one (`ThemeToggle`); one blue for actions, green and red only for up/down and won/lost. Tokens live in `styles/tokens.css`, primitives (buttons, cards, pills, tabs, stats, tables, modal) in `styles/components.css`; `styles/README.md` lists them. The Markets page is a card grid (two likeliest ranges, Up / Down buttons that deep-link to `#/market/<id>?pick=up|down`, compact settled cards). The market page has a stats row, a chance-by-range bar chart (`trade/ChanceBars.tsx`), the outcome table (`trade/OutcomeTable.tsx`) and a sticky trade panel (`trade/TradePanel.tsx`) that becomes a bottom sheet under 1024 px (`trade/PanelSheet.tsx`).
 
-**Pages** (`pages/`): Markets (home), Market detail, My bets (`#/bets`), Scoreboard (`#/scoreboard`), How it works.
+**Pages** (`pages/`): Markets (home), Market detail, Portfolio (`#/bets`), Leaderboard (`#/scoreboard`), Learn (`#/about`).
 
 **Modules**
 
 | Path | Role |
 |---|---|
-| `trade/` | Range picker, presets (Higher / Lower than Friday, Flat, Big move), the one-sentence ticket ("If X opens at $a or higher on Monday, you get $c"), schedule and span helpers |
-| `bets/` | Positions across every market the app knows (`BetsProvider`), one plain sentence per bet (`aggregate.ts`), a browser ledger of what was paid and collected (`ledger.ts`), Collect and Collect all (`useCollect.ts`) |
+| `trade/` | Market page parts: chance bars, outcome table, trade and sell panels, result panel, rules / activity / details; quick picks (Up, Down, About flat, Big move), short labels (`words.ts`), schedule and span helpers |
+| `bets/` | Positions across every market the app knows (`BetsProvider`), bet states and the Portfolio summary (`aggregate.ts`), a browser ledger of what was paid and collected (`ledger.ts`), Collect and Collect all (`useCollect.ts`) |
 | `copy/` | Every sentence that changes with the kind of market, one table per mode: practice, live, replay, mock |
 | `status/` | One status toast per transaction (`TxStatus.tsx`, `runTx`), and `errors.ts`, which turns contract codes, RPC text and wallet refusals into one sentence, whether money moved and whether a retry makes sense |
-| `components/ui/` | Bell curve, bell ring, rolling numbers, details disclosure, bottom sheet (phone ticket), status toast, theme toggle, motion helpers |
+| `components/ui/` | Icons, avatar, theme toggle and other small primitives |
 | `wallet/`, `onboarding/` | Sign-in chooser, account chip, Quick trades toggle, the "fees covered" line, Privy bridge, Stellar Wallets Kit, one-click account setup |
 | `lib/aa/` | Account abstraction, below |
 | `lib/` | Contract client (`contract.ts`, `client.ts`), LMSR maths, drawing, mock market (`mock.ts`), oracle and rolling-sandbox helpers |
@@ -137,9 +137,9 @@ The OpenZeppelin smart-account contracts and Channels are unaudited by us and us
 **Data and deployments**
 - **Reads:** contract simulations; settle tx links come from RPC `getEvents`. There is no off-chain indexer.
 - **Quotes:** a trade is planned locally with the same LMSR maths, then quoted exactly by `quote_buy`, and submitted with a 1% slippage guard (`max_cost` / `min_return`).
-- **Deployments:** the hosted site lands on the practice sandbox (`?deployment=sandbox`); the header switch goes to real prices (`?deployment=main`). `?deployment=demo` reads your own `npm run demo`; `?mock=1` is an offline mock with invented stocks, where the header button says **Use demo wallet** and the wallet starts with 1,000 test dollars.
+- **Deployments:** the hosted site lands on the practice sandbox (`?deployment=sandbox`); the header switch goes to real prices (`?deployment=main`). `?deployment=demo` reads your own `npm run demo`; `?mock=1` is an offline mock with invented stocks, where the header button says **Sign in** and uses a demo wallet and the wallet starts with 1,000 test dollars.
 - **Attribution:** Pyth credit is shown wherever Pyth-verified prices appear (`PythCredit`).
-- Screens (synthetic prices only): [practice home](screenshots/home-practice.jpg), [ticket, dark](screenshots/ticket-dark.jpg), [ticket, Morning](screenshots/ticket-morning.jpg), [settled](screenshots/settled.jpg), [sign-in options](screenshots/sign-in-options.jpg), [phone](screenshots/phone.jpg), [scoreboard](screenshots/scoreboard.jpg).
+- Screens (offline demo or practice rounds, made-up prices only): [markets](screenshots/home.jpg), [market, dark](screenshots/market-dark.jpg), [market, light](screenshots/market-light.jpg), [settled](screenshots/settled.jpg), [portfolio](screenshots/portfolio.jpg), [sign-in](screenshots/sign-in.jpg), [phone](screenshots/phone.jpg), [leaderboard](screenshots/leaderboard.jpg), [demo GIF](screenshots/demo.gif).
 
 ## Data flow for one weekend
 

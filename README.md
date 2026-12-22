@@ -5,32 +5,32 @@
 [![CI](https://github.com/LeonardoRyuta/weekend-bell/actions/workflows/ci.yml/badge.svg)](https://github.com/LeonardoRyuta/weekend-bell/actions/workflows/ci.yml)
 &nbsp;**Live app:** https://leonardoryuta.github.io/weekend-bell/ (Stellar **testnet** only, test USDC, nothing here is real money)
 
-![Offline demo: open a market, pick a range, buy with the demo wallet, see the bet under My bets (invented stocks)](docs/screenshots/demo.gif)
+![Offline demo: open a market from the home grid, pick Up, buy $10 with the demo wallet, see it in Portfolio (invented stocks)](docs/screenshots/demo.gif)
 
-| Practice home | Ticket, dark "Blue Hour" | Ticket, light "Morning" |
+| Markets | Market, dark | Market, light |
 |---|---|---|
-| ![Practice home](docs/screenshots/home-practice.jpg) | ![Ticket, dark theme](docs/screenshots/ticket-dark.jpg) | ![Ticket, light theme](docs/screenshots/ticket-morning.jpg) |
-| **Settled market** | **Sign-in options** | **Phone (390 px)** |
-| ![Settled market](docs/screenshots/settled.jpg) | ![Sign-in options](docs/screenshots/sign-in-options.jpg) | ![Phone](docs/screenshots/phone.jpg) |
+| ![Markets grid](docs/screenshots/home.jpg) | ![Market page, dark theme](docs/screenshots/market-dark.jpg) | ![Market page, light theme](docs/screenshots/market-light.jpg) |
+| **Settled market** | **Portfolio** | **Phone (375 px)** |
+| ![Settled market](docs/screenshots/settled.jpg) | ![Portfolio](docs/screenshots/portfolio.jpg) | ![Phone](docs/screenshots/phone.jpg) |
 
-*Every screenshot uses made-up prices: the offline demo (`?mock=1`, invented stocks) or the practice rounds (a test signer, not Pyth data). The [Scoreboard](docs/screenshots/scoreboard.jpg) shows only derived percentages for real weekends, no prices.*
+*Every screenshot uses made-up prices: the offline demo (`?mock=1`, invented stocks, including the [Leaderboard](docs/screenshots/leaderboard.jpg)'s example data) or a practice round ([sign-in](docs/screenshots/sign-in.jpg), a test signer, not Pyth data).*
 
 ## Try it in 2 minutes
 
 1. Open **https://leonardoryuta.github.io/weekend-bell/**. It lands on the **practice rounds**: made-up prices, each round lasts 60 minutes and a new one starts every 30 minutes, so one is always open.
-2. Click a market (Practice stock A, B or C), then pick a range on the curve, or press **Higher than start** / **Lower than start**. The ticket says in one sentence what you pay and what you get back.
+2. On a market card press **Up** or **Down**, or open the market and pick price ranges in the table. The trade panel shows what you pay and the payout if you're right.
 3. Click **Sign in to buy** and choose one:
-   - **Try it with a test wallet**: no sign-up, the key stays in this browser.
-   - **Continue with Google or email** (Privy).
-   - **Use a passkey**: Face ID, fingerprint or your device PIN.
-   - **Use a Stellar wallet**: Varial (formerly Freighter), xBull, Lobstr, Albedo, Rabet or Hana through Stellar Wallets Kit.
+   - **Test wallet**: no sign-up, the key stays in this browser.
+   - **Google or email** (Privy).
+   - **Passkey**: Face ID, fingerprint or your device PIN.
+   - **Stellar wallet**: Varial (formerly Freighter), xBull, Lobstr, Albedo, Rabet or Hana through Stellar Wallets Kit.
 
    The app sets up a testnet account with 1,000 test USDC. With the first three you need no XLM: network fees are paid for you (see [Accounts and fees](#accounts-and-fees)).
-4. The round settles when it ends. If your range wins, **Collect** appears on the market page and under **My bets**.
+4. The round settles when it ends. If your range wins, **Collect** appears on the market page and under **Portfolio**.
 
-No network at all? Open the site (or `npm run dev`) with `?mock=1`: invented stocks, simulated in the browser. Press **Use demo wallet**; it starts with 1,000 test dollars.
+No network at all? Open the site (or `npm run dev`) with `?mock=1`: invented stocks, simulated in the browser. Press **Sign in**: a demo wallet starts with 1,000 test dollars.
 
-To see the **real** thing, switch the bar under the header to **Real prices**, or open the [Scoreboard](https://leonardoryuta.github.io/weekend-bell/#/scoreboard).
+To see the **real** thing, use the **Practice / Live** switch in the header, or open the [Leaderboard](https://leonardoryuta.github.io/weekend-bell/#/scoreboard).
 
 ## What it is, and who it is for
 
@@ -67,7 +67,12 @@ More: [ARCHITECTURE](docs/ARCHITECTURE.md), [MECHANISM](docs/MECHANISM.md), [ORA
 
 ## Design
 
-The look is called **Blue Hour**. It has one signature element: the market's odds drawn as a single bell curve over a price axis. The opening bell and the bell curve are the same shape, and the area over each range is its chance. Headlines are set in Anybody. There are two themes, dark "Blue Hour" and light "Morning"; the site follows your system setting until you pick one. Sentences are plain: what you pay, what you get, when it settles.
+It should feel like the prediction markets people already use (Hyperliquid Outcomes, Limitless), with numbers doing the talking:
+
+- **Type and colour.** Inter with tabular figures. A neutral dark theme (default) and a light one. Blue means "do this"; green and red mean only up/down or won/lost.
+- **Markets.** A full-width grid of market cards: the asset, a countdown, the two most likely price ranges with their chance, and **Up** / **Down** buttons that open the market with that side already picked. Settled markets sit below as small result cards.
+- **Market page.** The question as the title, then Friday close, expected open and settle time as big figures; a bar chart of chance by price range; an outcome table (price range, chance, a "Buy 31¢" button per row, quick picks for Up, Down, About flat and Big move). A sticky trade panel on the right (a bottom sheet on phones) has the amount, quick chips, "Payout if right" and one button.
+- **Portfolio and Leaderboard.** Summary cards and plain tables.
 
 ## Accounts and fees
 
