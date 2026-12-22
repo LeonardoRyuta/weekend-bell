@@ -1,5 +1,6 @@
 // New York wall-clock helpers (DST-aware through Intl, no tz library).
 import { NY } from './format';
+import { addDays, closeHour, gapSpansWeekend, isTradingDay, nextTradingDay, type DateStr } from './calendar';
 
 interface Parts {
   year: number;
@@ -45,40 +46,42 @@ export function nyWall(year: number, month: number, day: number, hour: number, m
   return new Date(guess);
 }
 
-function addDays(p: Parts, n: number) {
-  const d = new Date(Date.UTC(p.year, p.month - 1, p.day + n));
-  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
-}
-
 export interface WeekendWindow {
+  /** The last session close before the weekend: Fri 16:00 ET, or earlier around holidays. */
   fridayClose: Date;
+  /** Trading cutoff: 18:00 ET on the day before the reopening (Sunday, or Monday before a Tuesday open). */
   sundayCutoff: Date;
+  /** The reopening bell, 09:30 ET on the next trading day (Monday, or Tuesday after a Monday holiday). */
   mondayBell: Date;
   /** True while the stock market is shut for the weekend. */
   inWeekend: boolean;
 }
 
+const nyDateStr = (d: Date): DateStr => {
+  const p = nyParts(d);
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+};
+const wall = (date: DateStr, h: number, mi: number) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return nyWall(y, m, d, h, mi);
+};
+
 /**
- * The current weekend if we are inside one (Fri 16:00 to Mon 09:30 ET), otherwise the
- * next. Holidays are not modelled here; real markets carry their own timestamps.
+ * The current weekend if we are inside one, otherwise the next. Holidays and early closes
+ * follow the NYSE tables in calendar.ts (the same ones the keeper uses), so Christmas 2026
+ * runs from Thu 24 Dec 13:00 to Mon 28 Dec 09:30 ET.
  */
 export function weekendWindow(now: Date): WeekendWindow {
-  const p = nyParts(now);
-  // Days back to the most recent Friday.
-  const back = (p.weekday + 2) % 7;
-  const fri = addDays(p, -back);
-  let fridayClose = nyWall(fri.year, fri.month, fri.day, 16, 0);
-  let mon = addDays(p, -back + 3);
-  let mondayBell = nyWall(mon.year, mon.month, mon.day, 9, 30);
-  if (now >= mondayBell || now < fridayClose) {
-    // Weekday: show the coming weekend.
-    const ahead = (5 - p.weekday + 7) % 7;
-    const f2 = addDays(p, ahead);
-    fridayClose = nyWall(f2.year, f2.month, f2.day, 16, 0);
-    mon = addDays(p, ahead + 3);
-    mondayBell = nyWall(mon.year, mon.month, mon.day, 9, 30);
+  // Walk trading days from a week back; the first weekend gap whose reopening is still ahead wins.
+  let d = addDays(nyDateStr(now), -7);
+  for (let i = 0; i < 40; i++, d = addDays(d, 1)) {
+    if (!isTradingDay(d) || !gapSpansWeekend(d)) continue;
+    const open = nextTradingDay(d);
+    const mondayBell = wall(open, 9, 30);
+    if (mondayBell <= now) continue;
+    const fridayClose = wall(d, closeHour(d), 0);
+    const sundayCutoff = wall(addDays(open, -1), 18, 0);
+    return { fridayClose, sundayCutoff, mondayBell, inWeekend: now >= fridayClose && now < mondayBell };
   }
-  const sun = addDays(nyParts(fridayClose), 2);
-  const sundayCutoff = nyWall(sun.year, sun.month, sun.day, 18, 0);
-  return { fridayClose, sundayCutoff, mondayBell, inWeekend: now >= fridayClose && now < mondayBell };
+  throw new Error('no weekend found in the next five weeks');
 }
