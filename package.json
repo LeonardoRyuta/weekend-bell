@@ -2,7 +2,7 @@
   "name": "weekend-bell",
   "private": true,
   "description": "Weekend Bell: trade where a stock opens on Monday, settled by Pyth Pro on Stellar (testnet)",
-  "engines": { "node": ">=22.12" },
+  "engines": { "node": ">=22.18" },
   "workspaces": ["keeper"],
   "scripts": {
     "demo": "npm run demo -w keeper --",

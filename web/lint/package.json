@@ -1,6 +1,7 @@
 {
   "name": "weekend-bell-web-lint",
   "private": true,
+  "engines": { "node": ">=22.18" },
   "description": "ESLint toolchain for web/. Kept apart because typescript-eslint needs the TypeScript 6 JS API, and web/ builds with TypeScript 7.",
   "type": "module",
   "devDependencies": {

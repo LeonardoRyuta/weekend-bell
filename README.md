@@ -164,7 +164,7 @@ The operator keys (testnet only) and the Pyth key are stored as GitHub Actions s
 
 ## How to run locally
 
-Needs Node 22.12+; Rust stable only for the contract tests. Commands for agents and CI: [AGENTS.md](AGENTS.md).
+Needs Node 22.18+ (the web lint toolchain requires it); Rust stable only for the contract tests. Commands for agents and CI: [AGENTS.md](AGENTS.md).
 
 ```bash
 git clone https://github.com/LeonardoRyuta/weekend-bell.git && cd weekend-bell

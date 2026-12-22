@@ -3,7 +3,7 @@
 Machine-oriented instructions. Human overview: [README.md](README.md); integrating the feed: [docs/INTEGRATE.md](docs/INTEGRATE.md). Weekend Bell is a weekend price feed for US stocks: a fully paid LMSR range market whose implied Monday open is served as a SEP-40 feed (`lastprice`), read by Weekend Guard, and settled on Pyth's signed Monday open. Everything targets **Stellar testnet**; no command spends real money.
 
 ## Requirements
-- Node 22.12+ and npm. Internet access to `soroban-testnet.stellar.org`, `horizon-testnet.stellar.org`, `friendbot.stellar.org` (and `channels.openzeppelin.com` for the web app's fee sponsorship).
+- Node 22.18+ and npm (web/lint needs 22.18; `engines` says so in every package.json). Internet access to `soroban-testnet.stellar.org`, `horizon-testnet.stellar.org`, `friendbot.stellar.org` (and `channels.openzeppelin.com` for the web app's fee sponsorship).
 - Rust stable (only for contract tests). Building Wasm also needs target `wasm32v1-none` and Stellar CLI 30.0.1.
 - Not needed for any command below: Stellar CLI identities, a wallet, a Pyth key.
 
