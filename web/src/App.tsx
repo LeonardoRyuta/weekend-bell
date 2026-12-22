@@ -9,7 +9,7 @@ import { MarketsPage } from './pages/Markets';
 import { HomePage } from './home/Home';
 import { MarketDetailPage } from './pages/MarketDetail';
 import { AboutPage } from './pages/About';
-import { ScoreboardPage } from './pages/Scoreboard';
+import { DevelopersPage } from './pages/Developers';
 import { BetsPage } from './pages/Bets';
 import { contractUrl, usd } from './lib/format';
 import { BellMark } from './components/BellMark';
@@ -25,8 +25,8 @@ const NAV: { href: string; label: string; icon: IconName; match: (page: string) 
   { href: '#/', label: 'Home', icon: 'home', match: (p) => p === '' || p === 'main' },
   { href: '#/markets', label: 'Markets', icon: 'grid', match: (p) => p === 'markets' || p === 'market' },
   { href: '#/bets', label: 'Portfolio', icon: 'wallet', match: (p) => p === 'bets' },
-  { href: '#/scoreboard', label: 'Leaderboard', icon: 'trophy', match: (p) => p === 'scoreboard' },
-  { href: '#/about', label: 'Learn', icon: 'book', match: (p) => p === 'about' },
+  { href: '#/developers', label: 'For developers', icon: 'code', match: (p) => p === 'developers' || p === 'scoreboard' },
+  { href: '#/about', label: 'How it works', icon: 'book', match: (p) => p === 'about' },
 ];
 
 /** Green "Collect $18.11" in the header whenever winnings or refunds are waiting. */
@@ -150,8 +150,8 @@ function Shell() {
           <MarketDetailPage key={route[1]} id={Number(route[1])} />
         ) : page === 'about' ? (
           <AboutPage />
-        ) : page === 'scoreboard' ? (
-          <ScoreboardPage />
+        ) : page === 'developers' || page === 'scoreboard' ? (
+          <DevelopersPage />
         ) : page === 'bets' ? (
           <BetsPage />
         ) : page === 'markets' ? (
