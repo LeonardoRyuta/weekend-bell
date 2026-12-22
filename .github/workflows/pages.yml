@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
+    inputs:
+      live_status:
+        description: "base64 live-status.json from the live tick (empty: carry the deployed one forward)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -37,6 +42,19 @@ jobs:
         run: |
           npm ci
           npm run scoreboard -w keeper
+      - name: live status (from the tick that dispatched this build, else the deployed one, recomputed from chain)
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          LIVE_STATUS: ${{ inputs.live_status }}
+        run: |
+          if [ -n "$LIVE_STATUS" ]; then
+            echo "$LIVE_STATUS" | base64 -d > web/public/live-status.json && echo "live status from the tick"
+          else
+            curl -sf "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/live-status.json" -o /tmp/ls.json \
+              && cp /tmp/ls.json web/public/live-status.json && echo "carried the deployed live status forward"
+            npm run --silent live:status -w keeper   # phase/markets/guard from chain + clock; heartbeat kept
+          fi
       - run: npm ci
         working-directory: web
       - run: npm run build

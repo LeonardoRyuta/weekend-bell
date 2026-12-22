@@ -1,16 +1,24 @@
-# Rolling practice sandbox driver (SYNTHETIC ORACLE: not Pyth data). No PC needed.
+# 24/7 runner: the practice sandbox (SYNTHETIC/HL prices, sandbox keys) and, when enabled, the live tick
+# (official deployment, real Pyth data, testnet). No PC needed.
 #
 # GitHub cron is too late and irregular for 30-minute rounds (scheduled runs arrive minutes to hours late),
-# so this is a self-relaying long-running job instead:
-#   - one run loops for ~5h40m: a sandbox cycle 20 s after every :00 and :30 UTC slot (settle the rounds
-#     opening at that slot, withdraw, open the next ones; same command and secrets as sandbox-keeper.yml), and a pages.yml dispatch every
-#     hour so the hosted site's scoreboard stays fresh;
-#   - before the 6 h job limit it dispatches itself again (GITHUB_TOKEN may start workflow_dispatch runs;
-#     needs actions: write) and exits;
+# so this is a self-relaying long-running run instead:
+#   - job `sandbox` loops for ~5h40m: an XLM top-up check and a sandbox cycle 20 s after every :00 and :30
+#     UTC slot, and a pages.yml dispatch every hour so the hosted site's scoreboard stays fresh;
+#   - job `live` (only if the repository variable LIVE_WEEKEND_ENABLED is "true") runs `live:tick` every
+#     5 minutes (slot + 40 s) and the timed open (`live:oneshot`) when a weekend's markets are due to open;
+#   - the two jobs run on separate machines: the sandbox job never sees the live secrets and vice versa;
+#   - before the 6 h job limit the sandbox job dispatches the workflow again (GITHUB_TOKEN may start
+#     workflow_dispatch runs; needs actions: write) and both jobs exit; the next run starts when both ended;
+#   - relay pinning: a slice that would end inside a blackout window (40 min before to 20 min after a
+#     weekend's markets open, 15 min before to 45 min after Monday's open; `live:tick --blackouts`)
+#     ends 10 minutes before the window instead, so no handover lands on the Thursday open or Monday settle;
 #   - the cron below is only a watchdog: it restarts the chain if a relay was ever lost, and exits at once
 #     when a runner is already going.
-# A failing cycle is logged and the loop carries on. The code checked out at the start of a run is used for
-# its whole ~6 h; a push takes effect at the next relay (or cancel the run and dispatch it again).
+# A failing cycle or tick is logged and the loop carries on (the tick retries by state). A live tick that
+# reports an alert (exit 2) or an incomplete timed open marks the live job failed at the end of its slice.
+# The code checked out at the start of a run is used for its whole ~6 h; a push takes effect at the next
+# relay (or cancel the run and dispatch it again).
 # Public repository: standard GitHub-hosted runners are free and unmetered, so a 24/7 loop costs nothing.
 name: sandbox runner
 
@@ -27,41 +35,54 @@ concurrency:
   group: sandbox-runner
   cancel-in-progress: false
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  SLICE_S: "20400" # 5 h 40 min
+
 jobs:
-  run:
+  watchdog:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+    outputs:
+      skip: ${{ steps.guard.outputs.skip }}
     steps:
-      - name: watchdog (exit if another runner is already going)
+      - name: exit if another runner is already going
         id: guard
         run: |
           others=$(gh run list -w sandbox-runner.yml -s in_progress --json databaseId -q "[.[] | select(.databaseId != ${{ github.run_id }})] | length")
           echo "other runners in progress: $others"
           if [ "$others" != "0" ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+
+  sandbox:
+    needs: watchdog
+    if: needs.watchdog.outputs.skip == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
       - uses: actions/checkout@v5
-        if: steps.guard.outputs.skip == 'false'
       - uses: actions/setup-node@v5
-        if: steps.guard.outputs.skip == 'false'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-        if: steps.guard.outputs.skip == 'false'
-      - name: loop (cycle at :00:20 and :30:20 UTC, pages hourly, relay before the 6 h limit)
-        if: steps.guard.outputs.skip == 'false'
+      - name: loop (top-up + cycle at :00:20 and :30:20 UTC, pages hourly, relay before the 6 h limit)
         env:
           WB_SECRET_SBX_ADMIN: ${{ secrets.WB_SECRET_SBX_ADMIN }}
           WB_SANDBOX_SIGNER_KEY: ${{ secrets.WB_SANDBOX_SIGNER_KEY }}
         run: |
           start=$(date +%s)
-          deadline=$((start + 5*3600 + 40*60))
+          # end before any relay blackout (same rule as the live job, so both jobs end together)
+          pin() { local d="$1" a b; while read -r a b; do
+              if [ -n "$a" ] && [ "$d" -ge $((a - 600)) ] && [ "$d" -le "$b" ]; then d=$((a - 600)); fi
+            done < <(npm run --silent live:tick -w keeper -- --blackouts 2>/dev/null || true); echo "$d"; }
+          deadline=$(pin $((start + SLICE_S)))
+          echo "slice ends $(date -u -d @"$deadline" +%FT%TZ)"
           # next slot + 20 s (:00:20 or :30:20 UTC) strictly after now; rounds settle within a minute of their open
           next_slot() { local now s; now=$(date +%s); s=$(( now / 1800 * 1800 + 20 )); [ "$s" -le "$now" ] && s=$((s + 1800)); echo "$s"; }
           cycle() {
             echo "::group::sandbox cycle $(date -u +%FT%TZ)"
+            # testnet fees are volatile (22 Dec 2026: ~350 XLM per create): keep the sandbox admin funded
+            timeout 300 npm run --silent topup -w keeper -- wb-sbx-admin || echo "::warning::sandbox top-up failed (exit $?)"
             timeout 1200 npm run --silent sandbox:cycle -w keeper || echo "::warning::sandbox cycle failed (exit $?); continuing"
             echo "::endgroup::"
           }
@@ -76,10 +97,66 @@ jobs:
             cycle
             if [ "$(date -u +%M)" -lt 30 ]; then pages; fi   # once an hour, after the :00 cycle
           done
-          echo "relaying: dispatching the next sandbox runner"
+          left=$((deadline - $(date +%s))); if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          echo "relaying: dispatching the next runner"
           for i in 1 2 3 4 5; do
             gh workflow run sandbox-runner.yml --ref main && exit 0
             sleep 20
           done
           echo "::error::relay dispatch failed; the 3-hourly watchdog will restart the runner"
           exit 1
+
+  live:
+    needs: watchdog
+    if: needs.watchdog.outputs.skip == 'false' && vars.LIVE_WEEKEND_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: live loop (tick every 5 min at :x0:40/:x5:40, timed open at the weekend close, ends with the sandbox slice)
+        env:
+          # official testnet keys: only in this step (the sandbox job runs on another machine without them)
+          PYTH_API_KEY: ${{ secrets.PYTH_API_KEY }}
+          WB_SECRET_ADMIN: ${{ secrets.WB_SECRET_ADMIN }}
+          WB_SECRET_FUNDER: ${{ secrets.WB_SECRET_FUNDER }}
+          WB_SECRET_ALICE: ${{ secrets.WB_SECRET_ALICE }}
+          WB_SECRET_BOB: ${{ secrets.WB_SECRET_BOB }}
+          WB_SECRET_CAROL: ${{ secrets.WB_SECRET_CAROL }}
+          WB_SECRET_GUARD: ${{ secrets.WB_SECRET_GUARD }}
+        run: |
+          start=$(date +%s)
+          pin() { local d="$1" a b; while read -r a b; do
+              if [ -n "$a" ] && [ "$d" -ge $((a - 600)) ] && [ "$d" -le "$b" ]; then d=$((a - 600)); fi
+            done < <(npm run --silent live:tick -w keeper -- --blackouts 2>/dev/null || true); echo "$d"; }
+          deadline=$(( $(pin $((start + SLICE_S))) - 120 ))   # end a little before the sandbox job relays
+          echo "slice ends $(date -u -d @"$deadline" +%FT%TZ)"
+          alerts=0
+          tick() {
+            echo "::group::live tick $(date -u +%FT%TZ)"
+            set +e; timeout 280 npm run --silent live:tick -w keeper -- --pages; rc=$?; set -e
+            echo "::endgroup::"
+            if [ "$rc" = "2" ]; then alerts=$((alerts + 1)); echo "::error::live tick alert (see the log above)";
+            elif [ "$rc" != "0" ]; then echo "::warning::live tick exited $rc; the next tick retries"; fi
+          }
+          tick
+          while true; do
+            now=$(date +%s); s=$(( now / 300 * 300 + 40 )); [ "$s" -le "$now" ] && s=$((s + 300))
+            if [ "$s" -ge "$deadline" ]; then break; fi
+            # the timed open: when a weekend's markets open before the next tick, run the one-shot now
+            # (it refreshes the guard, sleeps until the close + 5 s, fetches the references and opens)
+            ref=$(jq -r '.nextOpen.marketsOpenEpoch // empty' web/public/live-status.json 2>/dev/null || true)
+            if [ -n "$ref" ] && [ "$ref" -gt "$now" ] && [ "$ref" -le "$s" ]; then
+              echo "::group::timed open $(date -u +%FT%TZ)"
+              timeout 1500 npm run --silent live:oneshot -w keeper -- --pages || { alerts=$((alerts + 1)); echo "::error::timed open incomplete; the tick retries the open"; }
+              echo "::endgroup::"
+              continue
+            fi
+            w=$((s - $(date +%s))); if [ "$w" -gt 0 ]; then sleep "$w"; fi
+            tick
+          done
+          if [ "$alerts" -gt 0 ]; then echo "::error::$alerts live alert(s) in this slice"; exit 1; fi

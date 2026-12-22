@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "heartbeat": "2026-12-22T14:55:17.550Z",
+  "source": "pc",
+  "generatedAt": "2026-12-22T14:55:17.550Z",
+  "phase": "between",
+  "note": "Next weekend markets open Thu, Dec 24, 1:00 PM ET.",
+  "current": null,
+  "nextOpen": {
+    "refDate": "2026-12-24",
+    "openDate": "2026-12-28",
+    "marketsOpen": "2026-12-24T18:00:00.000Z",
+    "marketsOpenEpoch": 1798135200,
+    "tradingCloses": "2026-12-27T23:00:00.000Z",
+    "result": "2026-12-28T14:30:00.000Z"
+  },
+  "keyOk": true,
+  "markets": [],
+  "guard": {
+    "window": false,
+    "verdicts": {
+      "wbTSLA": "StalePrice",
+      "wbQQQ": "StalePrice",
+      "wbVOO": "StalePrice"
+    }
+  },
+  "lastError": null,
+  "lastErrorAt": null
+}
