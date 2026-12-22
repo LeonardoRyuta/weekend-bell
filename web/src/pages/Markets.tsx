@@ -4,7 +4,7 @@ import { useApp, useNow } from '../state';
 import { PythCredit } from '../components/PythCredit';
 import { LiveBotsNote } from '../components/BotLabel';
 import { oracleKind } from '../lib/oracle';
-import { bucketRanges, closeDate, nyStamp, openDate, openUsd, phaseOf, signedPct, toUsdc, usd } from '../lib/format';
+import { shortIn, bucketRanges, closeDate, nyStamp, openDate, openUsd, phaseOf, signedPct, toUsdc, usd } from '../lib/format';
 import { weekendWindow } from '../lib/nytime';
 import { isNoticeablyStale } from '../lib/snapshots';
 import { displayName, isPracticeSymbol, siteMode, type SiteMode } from '../copy';
@@ -14,6 +14,8 @@ import { presetBuckets } from '../trade/presets';
 import { deploymentHref } from '../onboarding/site';
 import { Avatar } from '../components/ui/Avatar';
 import { Icon } from '../components/ui/Icon';
+import { MarksStrip } from '../marks/MarksStrip';
+import { VerifiedBadge } from '../marks/Verified';
 import type { MarketSnapshot, Phase } from '../lib/types';
 import type { Bet } from '../bets/aggregate';
 
@@ -26,16 +28,6 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 const SOON_MS = 60 * 60_000;
 const SETTLED_SHOWN = 8;
-
-/** "43m", "2h 10m", "3d 4h": compact, for pills. */
-export function shortIn(ms: number): string {
-  const min = Math.max(0, Math.floor(ms / 60_000));
-  if (min < 1) return '<1m';
-  if (min < 60) return `${min}m`;
-  const h = Math.floor(min / 60);
-  if (h < 48) return `${h}h${min % 60 ? ` ${min % 60}m` : ''}`;
-  return `${Math.floor(h / 24)}d ${h % 24}h`;
-}
 
 function useMarkets() {
   const { client, version } = useApp();
@@ -111,14 +103,23 @@ export function MarketsPage() {
     <div className="page markets">
       <header className="page-head">
         <div>
-          <h1 className="page-title">Markets</h1>
-          <p className="page-sub">Bet on where a stock opens next. Pay up front, can&rsquo;t lose more.</p>
+          <h1 className="page-title">Weekend Bell</h1>
+          <p className="page-sub page-lede">Stocks close for the weekend. We price them anyway.</p>
+          <p className="page-sub">
+            {mode === 'practice'
+              ? 'Trade the range to move the price. Practice rounds settle every 30 min.'
+              : 'Trade the range to move the price. Settles on Pyth’s signed Monday open.'}
+          </p>
         </div>
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setHowOpen(true)}>
           <Icon name="info" size={16} />
           How it works
         </button>
       </header>
+
+      <MarksStrip markets={markets} now={now} />
+
+      <h2 className="section-title markets-title">Markets</h2>
 
       {nothingOpen && <NextOpen mode={mode} rolling={rolling} schedule={schedule} now={now} />}
 
@@ -181,9 +182,9 @@ export function MarketsPage() {
       {markets && past.length > 0 && (
         <section className="markets-settled" aria-labelledby="settled-h">
           {filter !== 'settled' && (
-            <h2 id="settled-h" className="section-title">
+            <h3 id="settled-h" className="section-title">
               Settled
-            </h2>
+            </h3>
           )}
           <div className="market-grid market-grid-compact" aria-label={filter === 'settled' ? 'Settled markets' : undefined}>
             {past.map(({ s, phase }) => (
@@ -354,6 +355,11 @@ function SettledCard({ s, phase, mode, bet }: { s: MarketSnapshot; phase: Phase;
           <span className="muted">{weekendish ? 'Opened at' : 'Ended at'}</span> <span className="num market-card-big">{usd(openUsd(m))}</span>
           {range && <span className="muted small num market-card-range">Winning range {range}</span>}
         </p>
+      )}
+      {phase === 'Settled' && (
+        <div className="market-card-verified">
+          <VerifiedBadge market={m} compact />
+        </div>
       )}
     </article>
   );

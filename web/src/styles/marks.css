@@ -1,0 +1,259 @@
+/* The weekend mark: home strip, "On-chain" popover, "This price feeds other apps", "Verified on-chain" badge. */
+
+.page-lede {
+  color: var(--text);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  margin-top: var(--s-2);
+}
+.page-lede + .page-sub {
+  margin-top: 2px;
+}
+.markets-title {
+  margin-bottom: calc(-1 * var(--s-3));
+}
+
+/* ---------- Strip ---------- */
+.marks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.marks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+}
+.marks-head .credit {
+  margin: 0;
+}
+.marks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--s-4);
+}
+.mark-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: border-color var(--fast) var(--ease);
+}
+.mark-card:hover {
+  border-color: var(--border-strong);
+}
+.mark-card:focus-within {
+  border-color: var(--brand);
+}
+.mark-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-bottom: var(--s-3);
+}
+.mark-card-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mark-card-name a {
+  color: var(--text);
+}
+.mark-card-name a:hover {
+  text-decoration: none;
+}
+.mark-card-head .pill {
+  height: 22px;
+  padding: 0 8px;
+}
+.mark-label {
+  font-size: 12px;
+  line-height: 16px;
+}
+.mark-value {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.mark-change {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.mark-change.flat {
+  color: var(--muted);
+}
+.mark-sub {
+  margin-top: 2px;
+}
+.mark-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--border);
+}
+.mark-card-done .mark-value {
+  font-size: 24px;
+  line-height: 30px;
+}
+.mark-chain {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* ---------- Popover ---------- */
+.pop {
+  position: relative;
+  display: inline-flex;
+}
+.mark-card .pop,
+.market-card .pop {
+  z-index: 2;
+}
+.pop-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 30;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  cursor: auto;
+}
+.pop-start {
+  left: 0;
+}
+.pop-end {
+  right: 0;
+}
+.pop-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.pop-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+}
+.pop-links a,
+.usedby-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+}
+
+.code {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+/* ---------- Used by ---------- */
+.usedby {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.usedby .credit {
+  margin: 0;
+}
+.usedby-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+}
+
+/* ---------- Verified badge ---------- */
+.verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease);
+}
+.verified svg {
+  color: var(--brand);
+  flex: none;
+}
+.verified:hover,
+.verified[aria-expanded='true'] {
+  border-color: var(--border-strong);
+}
+.verified-sm {
+  height: 24px;
+  padding: 0 8px;
+}
+.verified-pop .pop-title svg {
+  color: var(--brand);
+}
+.market-card-verified {
+  display: flex;
+}
+.mk-head .pop {
+  flex: none;
+}
+
+@media (max-width: 640px) {
+  .mk-head .pop {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .mark-value {
+    font-size: 26px;
+    line-height: 32px;
+  }
+}
+.mark-band {
+  margin-top: 2px;
+  color: var(--text);
+  font-weight: 500;
+}

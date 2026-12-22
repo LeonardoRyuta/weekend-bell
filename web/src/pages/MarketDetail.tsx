@@ -17,6 +17,8 @@ import { TradePanel, type Receipt } from '../trade/TradePanel';
 import { SellPanel } from '../trade/SellPanel';
 import { ResultPanel } from '../trade/ResultPanel';
 import { Activity, Details, Rules } from '../trade/MarketInfo';
+import { UsedBy } from '../marks/UsedBy';
+import { VerifiedBadge } from '../marks/Verified';
 import { PanelSheet, useNarrow } from '../trade/PanelSheet';
 import { planSpan, spanBetween } from '../trade/span';
 import { buyButton, describeBuckets } from '../trade/ticket';
@@ -312,6 +314,7 @@ export function MarketDetailPage({ id }: { id: number }) {
             {practice ? 'Practice' : cmode === 'replay' ? 'Replay' : cmode === 'mock' ? 'Offline demo' : 'Testnet'}
           </p>
         </div>
+        {settled && <VerifiedBadge market={m} />}
         <span className={`pill ${trading ? 'pill-live' : 'pill-muted'} mk-pill`}>
           {trading
             ? `Closes in ${countdown(closeDate(m).getTime() - now)}`
@@ -451,6 +454,7 @@ export function MarketDetailPage({ id }: { id: number }) {
             )}
           </section>
 
+          <UsedBy symbol={m.symbol} />
           <Rules name={name} mode={cmode} when={rulesWhen} closes={closesText} feeBps={m.fee_bps} />
           <Activity snap={snap} />
           <Details snap={snap} phase={phase!} />

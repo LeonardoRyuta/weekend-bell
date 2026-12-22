@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../state';
 import { contractUrl, refUsd, signedPct, toUsdc, usd } from '../lib/format';
-import { isRolling } from '../lib/rolling';
 import { siteMode } from '../copy';
 import { markAge } from '../lib/markAge';
 import { costToMoveMark } from '../trade/mark';
@@ -92,7 +91,7 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
               '…'
             ) : view.price === null ? (
               <span className="muted">
-                None: no live {symbol} market has traded or settled yet ({isRolling(client.deployments) ? 'practice rounds' : 'replays'} never feed it)
+                None: no {symbol} market has written a mark on this contract yet (replays never do)
               </span>
             ) : (
               <>
@@ -155,7 +154,7 @@ export function OracleView({ symbol, snap, live = true }: { symbol: string; snap
         </p>
       )}
       <p className="muted small">
-        It answers for the newest live {symbol} market; replays of past weekends and practice rounds never feed it.
+        It answers for the newest {symbol} market on this contract; replays of past weekends never feed it.
         Its <strong>timestamp is the last trade time</strong>, not the time you read it: lenders such as Blend reject marks
         older than about 24 hours, so a quiet weekend market goes stale. After a market settles, v3&rsquo;s{' '}
         <code>lastprice</code> returns the actual verified open.
