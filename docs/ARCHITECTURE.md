@@ -3,8 +3,8 @@
 Weekend Bell has four parts.
 
 - **On chain:** the market contract `weekend_bell` (v3), and **Weekend Guard**, a SEP-40 oracle router that a lending pool can read, with a demo lender.
-- **Off chain:** a keeper that carries Pyth's signed messages to the contract (run by hand for live weekends, and by GitHub Actions every 30 minutes for the practice sandbox), and a web app for traders, hosted on GitHub Pages.
-- **External contracts** it relies on: Pyth's Lazer verifier and Stellar Asset Contract (SAC) tokens (test USDC as collateral, wbTSLA/wbQQQ/wbVOO test stocks for the lender).
+- **Off chain:** a keeper that carries Pyth's signed messages to the contract (run by hand for live weekends, and by a self-relaying GitHub Actions job for the practice sandbox), and a web app for traders, hosted on GitHub Pages.
+- **External contracts and services** it relies on: Pyth's Lazer verifier, Stellar Asset Contract (SAC) tokens (test USDC as collateral, wbTSLA/wbQQQ/wbVOO test stocks for the lender), OpenZeppelin smart-account contracts and OpenZeppelin Channels (fee sponsorship, testnet).
 
 ```mermaid
 flowchart TB
@@ -15,7 +15,7 @@ flowchart TB
     FX[(fixtures/pyth<br/>local archive, not in git)]
     SY[Synthetic signer<br/>test key, demo default]
     K[keeper/<br/>TypeScript CLI<br/>+ GitHub Actions cron]
-    W[web/<br/>React, Privy,<br/>Stellar Wallets Kit]
+    W[web/<br/>React, Privy, passkeys,<br/>Stellar Wallets Kit]
   end
   subgraph chain[Stellar testnet]
     WB[weekend_bell]
@@ -25,12 +25,17 @@ flowchart TB
     F[wb_faucet<br/>CAKVSSSX…QJEM]
     G[Weekend Guard<br/>CBHKP3SA…VHRBT]
     L[demo lender]
+    SA[OZ smart account<br/>per user, C-address]
   end
+  CH[OpenZeppelin Channels<br/>pays fees, testnet]
   API -->|signed leEcdsa bytes| K
   FX -->|operator replays| K
   SY -->|npm run demo without a key| K
   K -->|create_market, settle,<br/>set_feed, bots| WB
-  W -->|buy, sell, claim, refund<br/>simulate: quote_buy, odds, position| WB
+  W -->|signed auth entries| CH
+  CH -->|fee-bumped tx| SA
+  SA -->|buy, sell, claim, refund| WB
+  W -.->|simulate: quote_buy, odds, position| WB
   WB -->|verify_update| V
   WB -.->|verify_update, synthetic deployments| MV
   W -->|drip| F
@@ -49,7 +54,7 @@ flowchart TB
 | `math.rs` | LMSR in i128 fixed point (1e18): `exp`, `ln`, log-sum-exp, cost, prices |
 | `payload.rs` | Pure-Rust parser for Pyth's inner payload (property ids 0–13, including `feedUpdateTimestamp`) |
 | `oracle.rs` | Cross-contract call to the verifier (`try_invoke_contract`), field checks and the v3 freshness rule |
-| `storage.rs` | Instance (admin, token, verifier, count), persistent markets, positions, feed registry, token→symbol map, latest market and the 32-point mark history per symbol, with TTL extension |
+| `storage.rs` | Instance (admin, token, verifier, count), persistent markets, positions, feed registry, token-to-symbol map, latest market and the 32-point mark history per symbol, with TTL extension |
 | `events.rs`, `errors.rs` | Events `("wb", name, id)` and error codes 1–22 |
 | `src/test/` | Unit, property, settlement, v3 (stale open, buckets, SEP-40, `mark_cost`), review regressions and a budget test: 58 tests. On a fresh clone they run on synthetic signed payloads (`contracts/pyth-sign`). When the private local archive `fixtures/pyth/` exists, they also settle every archived real open, and the 8 stale VOO weekends through `settle_late`. |
 
@@ -74,7 +79,7 @@ flowchart TB
 
 | Role | Can | Cannot |
 |---|---|---|
-| Admin | create markets (with a funder), register symbol→feed and token→symbol, replace the verifier address | move user funds, change a market's parameters, pick a result |
+| Admin | create markets (with a funder), register symbol-to-feed and token-to-symbol, replace the verifier address | move user funds, change a market's parameters, pick a result |
 | Funder | deposit the maximum loss; withdraw the rest plus fees after settle or void | withdraw before the market ends |
 | Anyone | `settle` / `settle_late` with valid signed messages, `void_market` after the deadline, `withdraw_funder` (always pays the funder) | settle with any message other than the one exact open message (or, for a provably stale open, the one 09:35:00.000 message) |
 | Users | `buy`, `sell` before the close; `claim` or `refund` their own position | touch another user's position |
@@ -87,7 +92,8 @@ A TypeScript CLI on `@stellar/stellar-sdk` (`src/cli.ts` dispatches to `src/comm
 - `open-weekend`: computes the New York schedule (holidays, early closes) and fetches the Friday reference, stepping back 200 ms if that message is not regular-session. v3 markets default to 12 ranges with a 0 bps edge.
 - `settle`: fetches the 09:30:00.000 message with `feedUpdateTimestamp`; if it is stale, fetches the 09:35:00.000 message and calls `settle_late`.
 - `bots`: the labelled weekend crowd (two Sunday-perp-signal bots and a noise trader); `scoreboard`: writes `web/public/scoreboard.json` (derived numbers only, no prices).
-- `sandbox:deploy` / `sandbox:cycle`: the rolling practice sandbox. `.github/workflows/sandbox-keeper.yml` runs `sandbox:cycle` at :02 and :32 every hour: it settles finished rounds on a synthetic signed open, withdraws, and opens the next SYNTH_A/B/C round.
+- `sandbox:deploy` / `sandbox:cycle`: the rolling practice sandbox. `.github/workflows/sandbox-runner.yml` is one long job that relays itself before GitHub's 6 h limit, so no PC is needed. It runs `sandbox:cycle` 20 s after every :00 and :30 UTC slot: it settles the rounds opening at that slot on a synthetic signed open, withdraws, and opens the next SYNTH_A/B/C rounds. Rounds last 60 minutes and a new one starts every 30 minutes, so one is always open. `sandbox-keeper.yml` is a manual single cycle.
+- `.github/workflows/live-weekend.yml` can run the live-weekend jobs (open, bots, guard, settle) the same way. It is disabled: every job is skipped unless the repository variable `LIVE_WEEKEND_ENABLED` is `true`.
 - `deploy`, `replay`, `claim`, `faucet`, `status`, `fetch-pyth`, `extend-ttl`.
 
 The keeper holds no special power over results. The contract checks every byte it carries. If no keeper runs, anyone with a Pyth key can call `settle`. If nobody does for 72 h, anyone can void the market.
@@ -98,17 +104,42 @@ See [`keeper/README.md`](../keeper/README.md).
 
 Vite + React 19 + TypeScript on `@stellar/stellar-sdk`, hosted at https://leonardoryuta.github.io/weekend-bell/ by `.github/workflows/pages.yml`.
 
-- **Pages:** Markets (practice and live, with a countdown to the next bell), Market detail, Scoreboard (`#/scoreboard`), How it works.
-- **Market detail:**
-  - **Pick a price range** (click one or more ranges, or the Higher / Lower / Flat / Big move presets) or **Draw the odds** (drag bars; the app buys only where your drawing is above the market).
-  - A plain-language ticket: "If X opens between $a and $b on Monday you receive $c. You pay $d now. Max loss $d."
-  - The position, the weekend-mark panel (`lastprice` via SEP-40) and, after settlement, the verified open with a link to the settle tx and **Claim**.
-- **Wallets:** Google or email sign-in through Privy (an embedded Stellar wallet; shown when `VITE_PRIVY_APP_ID` is set), a **quick demo wallet** (a throwaway key kept in the browser, test only), or a browser extension through Stellar Wallets Kit: Varial (formerly Freighter), xBull, Lobstr, Albedo, Rabet, Hana. One-click setup does friendbot, the USDC trustline and the faucet drip.
-- Screens (practice markets, synthetic prices): [market list](screenshots/practice-markets.jpg), [ticket](screenshots/pick-range-ticket.jpg), [sign-in options](screenshots/sign-in-options.jpg), [weekend mark](screenshots/weekend-mark-panel.png), [scoreboard](screenshots/scoreboard.jpg).
+**Design ("Blue Hour").** One signature element: the market's odds drawn as a single bell curve over a price axis (`components/ui/BellCurve.tsx`, geometry in `curve.ts`; the area over each range is its chance). Display type is Anybody, self-hosted. Two themes: dark "Blue Hour" and light "Morning", following the OS until the visitor picks one (`ThemeToggle`). Tokens live in `styles/tokens.css`.
+
+**Pages** (`pages/`): Markets (home), Market detail, My bets (`#/bets`), Scoreboard (`#/scoreboard`), How it works.
+
+**Modules**
+
+| Path | Role |
+|---|---|
+| `trade/` | Range picker, presets (Higher / Lower than Friday, Flat, Big move), the one-sentence ticket ("If X opens at $a or higher on Monday, you get $c"), schedule and span helpers |
+| `bets/` | Positions across every market the app knows (`BetsProvider`), one plain sentence per bet (`aggregate.ts`), a browser ledger of what was paid and collected (`ledger.ts`), Collect and Collect all (`useCollect.ts`) |
+| `copy/` | Every sentence that changes with the kind of market, one table per mode: practice, live, replay, mock |
+| `status/` | One status toast per transaction (`TxStatus.tsx`, `runTx`), and `errors.ts`, which turns contract codes, RPC text and wallet refusals into one sentence, whether money moved and whether a retry makes sense |
+| `components/ui/` | Bell curve, bell ring, rolling numbers, details disclosure, bottom sheet (phone ticket), status toast, theme toggle, motion helpers |
+| `wallet/`, `onboarding/` | Sign-in chooser, account chip, Quick trades toggle, the "fees covered" line, Privy bridge, Stellar Wallets Kit, one-click account setup |
+| `lib/aa/` | Account abstraction, below |
+| `lib/` | Contract client (`contract.ts`, `client.ts`), LMSR maths, drawing, mock market (`mock.ts`), oracle and rolling-sandbox helpers |
+| `scoreboard/` | Schema and sentences for `public/scoreboard.json` |
+
+**Accounts and fees (`lib/aa/`, testnet only).** Sign-in with Google or email (Privy's embedded wallet), a passkey, or the test wallet creates an OpenZeppelin smart account (`stellar-accounts` v0.8.0, a C-address) owned by that key.
+
+- `account.ts`: the address is derived from the owner key, so signing in again finds the same account with no indexer. A squatted address moves to the next salt.
+- `passkey.ts`: passkeys through smart-account-kit, with the WebAuthn verifier as the account's signer (Face ID, fingerprint, device PIN). A passkey works only on the host it was made on.
+- `auth.ts`, `owners.ts`: owners sign Soroban auth entries, never whole transactions.
+- `channels.ts`, `invoke.ts`: OpenZeppelin Channels submits each call and pays the fee. Each browser mints its own free testnet key at runtime, so no secret ships in the bundle. If the pool moves between signing and inclusion, silent signers re-simulate and retry up to 3 times. If Channels is down, an owner with a classic key pays its own fee (`friendbot.ts`).
+- `session.ts`: **Quick trades**, an optional session key kept in the browser. It adds two context rules to the account: one for Weekend Bell calls, one for test USDC with an OpenZeppelin spending-limit policy of 100 test dollars. Both expire at the next Monday bell, and turning Quick trades off removes them. The limit caps the amount, not the recipient.
+- `config.ts`: contract addresses (account Wasm hash, ed25519 and WebAuthn verifiers, spending-limit policy, Channels URL). `?aa=0` or localStorage `weekend-bell.aa.v1 = "off"` falls back to classic G-accounts.
+- Browser extension wallets (Varial, formerly Freighter, xBull, Lobstr, Albedo, Rabet, Hana) keep the classic G-account flow and pay their own fees.
+
+The OpenZeppelin smart-account contracts and Channels are unaudited by us and used on testnet only. See the note in the README.
+
+**Data and deployments**
 - **Reads:** contract simulations; settle tx links come from RPC `getEvents`. There is no off-chain indexer.
 - **Quotes:** a trade is planned locally with the same LMSR maths, then quoted exactly by `quote_buy`, and submitted with a 1% slippage guard (`max_cost` / `min_return`).
-- **Deployments:** the hosted site lands on the practice sandbox (`?deployment=sandbox`); the toggle switches to the live v3 deployment (`?deployment=main`). `?deployment=demo` reads your own `npm run demo`; `?mock=1` is an offline mock with invented instruments.
+- **Deployments:** the hosted site lands on the practice sandbox (`?deployment=sandbox`); the header switch goes to real prices (`?deployment=main`). `?deployment=demo` reads your own `npm run demo`; `?mock=1` is an offline mock with invented stocks, where the header button says **Use demo wallet** and the wallet starts with 1,000 test dollars.
 - **Attribution:** Pyth credit is shown wherever Pyth-verified prices appear (`PythCredit`).
+- Screens (synthetic prices only): [practice home](screenshots/home-practice.jpg), [ticket, dark](screenshots/ticket-dark.jpg), [ticket, Morning](screenshots/ticket-morning.jpg), [settled](screenshots/settled.jpg), [sign-in options](screenshots/sign-in-options.jpg), [phone](screenshots/phone.jpg), [scoreboard](screenshots/scoreboard.jpg).
 
 ## Data flow for one weekend
 

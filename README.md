@@ -3,24 +3,34 @@
 **Bet on where a stock opens on Monday, all weekend. No leverage, no liquidations, settled by Pyth on Stellar.**
 
 [![CI](https://github.com/LeonardoRyuta/weekend-bell/actions/workflows/ci.yml/badge.svg)](https://github.com/LeonardoRyuta/weekend-bell/actions/workflows/ci.yml)
-&nbsp;**Live app:** https://leonardoryuta.github.io/weekend-bell/ &nbsp;·&nbsp; Stellar **testnet** only, test USDC, nothing here is real money.
+&nbsp;**Live app:** https://leonardoryuta.github.io/weekend-bell/ (Stellar **testnet** only, test USDC, nothing here is real money)
 
-![Pick a range and buy (practice market, synthetic prices)](docs/screenshots/demo.gif)
+![Offline demo: open a market, pick a range, buy with the demo wallet, see the bet under My bets (invented stocks)](docs/screenshots/demo.gif)
 
-| Pick a range, read the ticket | Weekend mark (SEP-40) | Scoreboard |
+| Practice home | Ticket, dark "Blue Hour" | Ticket, light "Morning" |
 |---|---|---|
-| ![Ticket](docs/screenshots/pick-range-ticket.jpg) | ![Weekend mark panel](docs/screenshots/weekend-mark-panel.png) | ![Scoreboard](docs/screenshots/scoreboard.jpg) |
+| ![Practice home](docs/screenshots/home-practice.jpg) | ![Ticket, dark theme](docs/screenshots/ticket-dark.jpg) | ![Ticket, light theme](docs/screenshots/ticket-morning.jpg) |
+| **Settled market** | **Sign-in options** | **Phone (390 px)** |
+| ![Settled market](docs/screenshots/settled.jpg) | ![Sign-in options](docs/screenshots/sign-in-options.jpg) | ![Phone](docs/screenshots/phone.jpg) |
 
-*Trading screenshots are from the practice markets: made-up prices from a test signer, not Pyth data. The Scoreboard shows only derived percentages for the live weekend, no prices.*
+*Every screenshot uses made-up prices: the offline demo (`?mock=1`, invented stocks) or the practice rounds (a test signer, not Pyth data). The [Scoreboard](docs/screenshots/scoreboard.jpg) shows only derived percentages for real weekends, no prices.*
 
 ## Try it in 2 minutes
 
-1. Open **https://leonardoryuta.github.io/weekend-bell/**. It lands on the **practice markets**: a new round opens every 30 minutes on made-up prices, so you can watch a full cycle.
-2. Click a market (`SYNTH_A`, `SYNTH_B` or `SYNTH_C`), then pick a range, or press **Higher than Friday** / **Lower than Friday**. The ticket says in one sentence what you pay and what you get back.
-3. Click **Connect and buy**. Choose **Quick demo wallet** (no sign-up, test only) or **Continue with Google or email** (Privy). The app sets up a testnet account with 1,000 test USDC for you. A Stellar wallet extension also works: Varial (formerly Freighter), xBull, Lobstr and others through Stellar Wallets Kit.
-4. The round settles within 30 minutes. If your range wins, **Claim** appears on the market page.
+1. Open **https://leonardoryuta.github.io/weekend-bell/**. It lands on the **practice rounds**: made-up prices, each round lasts 60 minutes and a new one starts every 30 minutes, so one is always open.
+2. Click a market (Practice stock A, B or C), then pick a range on the curve, or press **Higher than start** / **Lower than start**. The ticket says in one sentence what you pay and what you get back.
+3. Click **Sign in to buy** and choose one:
+   - **Try it with a test wallet**: no sign-up, the key stays in this browser.
+   - **Continue with Google or email** (Privy).
+   - **Use a passkey**: Face ID, fingerprint or your device PIN.
+   - **Use a Stellar wallet**: Varial (formerly Freighter), xBull, Lobstr, Albedo, Rabet or Hana through Stellar Wallets Kit.
 
-To see the **real** thing, switch the top-right toggle to **Live (real Pyth)**, or open the [Scoreboard](https://leonardoryuta.github.io/weekend-bell/#/scoreboard).
+   The app sets up a testnet account with 1,000 test USDC. With the first three you need no XLM: network fees are paid for you (see [Accounts and fees](#accounts-and-fees)).
+4. The round settles when it ends. If your range wins, **Collect** appears on the market page and under **My bets**.
+
+No network at all? Open the site (or `npm run dev`) with `?mock=1`: invented stocks, simulated in the browser. Press **Use demo wallet**; it starts with 1,000 test dollars.
+
+To see the **real** thing, switch the bar under the header to **Real prices**, or open the [Scoreboard](https://leonardoryuta.github.io/weekend-bell/#/scoreboard).
 
 ## What it is, and who it is for
 
@@ -53,7 +63,24 @@ flowchart LR
   G -->|lastprice| L[Demo lender]
 ```
 
-More: [ARCHITECTURE](docs/ARCHITECTURE.md) · [MECHANISM](docs/MECHANISM.md) · [ORACLE](docs/ORACLE.md) · [BACKTEST](docs/BACKTEST.md) · [SPEC](docs/SPEC.md) · [contract interface](contracts/weekend-bell/INTERFACE.md).
+More: [ARCHITECTURE](docs/ARCHITECTURE.md), [MECHANISM](docs/MECHANISM.md), [ORACLE](docs/ORACLE.md), [BACKTEST](docs/BACKTEST.md), [SPEC](docs/SPEC.md), [contract interface](contracts/weekend-bell/INTERFACE.md).
+
+## Design
+
+The look is called **Blue Hour**. It has one signature element: the market's odds drawn as a single bell curve over a price axis. The opening bell and the bell curve are the same shape, and the area over each range is its chance. Headlines are set in Anybody. There are two themes, dark "Blue Hour" and light "Morning"; the site follows your system setting until you pick one. Sentences are plain: what you pay, what you get, when it settles.
+
+## Accounts and fees
+
+Weekend Bell uses account abstraction on testnet so a new user needs no crypto and no extension:
+
+- **Smart accounts.** Signing in with Google or email, a passkey or the test wallet gives you an OpenZeppelin smart account (`stellar-accounts` v0.8.0, a C-address). The key you signed in with is its owner. Signing in again finds the same account.
+- **Passkeys.** Face ID, fingerprint or a device PIN can own the account directly, through OpenZeppelin's WebAuthn verifier.
+- **Privy social login.** Google or email gives you an embedded Stellar key that owns your smart account.
+- **Fee sponsorship.** OpenZeppelin Channels submits each call and pays the network fee. Each browser gets its own free testnet key, so no secret ships with the site.
+- **Quick trades.** An optional session key kept in the browser lets you buy without confirming each time. A spending-limit policy caps it at 100 test dollars, and it stops working at the next Monday bell. You can turn it off at any time.
+- Browser extension wallets keep a classic account and pay their own small fee in test XLM.
+
+> **Unaudited, testnet only.** The OpenZeppelin smart-account contracts and policies, smart-account-kit and the Channels service are used as published on testnet. We have not audited them, and the Quick trades limit caps the amount but not the recipient. None of this is meant for real money. Code: [`web/src/lib/aa/`](web/src/lib/aa), explained in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#web-app-web).
 
 ## Verify it yourself (testnet)
 
@@ -61,18 +88,18 @@ Every link opens stellar.expert. The full list is in [docs/TESTNET_LOG.md](docs/
 
 | What | Link |
 |---|---|
-| `weekend_bell` v3 contract (real Pyth verifier) | [`CBY7KWF4…RK2SZ6D`](https://stellar.expert/explorer/testnet/contract/CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D) · [deploy tx](https://stellar.expert/explorer/testnet/tx/eeefa268e474fb607299c2887aa9adb76ea576b27fde6d5062ad78ff3a6936bf) |
+| `weekend_bell` v3 contract (real Pyth verifier) | [`CBY7KWF4…RK2SZ6D`](https://stellar.expert/explorer/testnet/contract/CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D), [deploy tx](https://stellar.expert/explorer/testnet/tx/eeefa268e474fb607299c2887aa9adb76ea576b27fde6d5062ad78ff3a6936bf) |
 | v3 `settle` with Pyth's real signed open (TSLA replay, 9 Mar 2026) | [`5e8b861d…`](https://stellar.expert/explorer/testnet/tx/5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60) |
 | v3 stale-open proof: `settle` refused (#19 StaleOpen), `settle_late` with the 09:35:00.000 message (VOO, 13 Apr 2026) | [`927d82f6…`](https://stellar.expert/explorer/testnet/tx/927d82f6f7b56381273c11433b7fa1113a5a69b587494bbc63584386bdd9ba37) |
-| Live weekend 1 (18 → 21 Dec 2026, v2 markets #2–#4): settles on the Monday 09:30:00.000 price | [TSLA](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8) · [QQQ](https://stellar.expert/explorer/testnet/tx/9425fe45e3cc8680d93b2182ac148ec89fc68c92d55b8e8e1175ecd1166cf23d) · [VOO](https://stellar.expert/explorer/testnet/tx/adbfa757ce0cda84d7640842fbe93cfeecad84df43fd0df5d687420c66e8730f) |
-| Weekend Guard (SEP-40 router) | [`CBHKP3SA…VHRBT`](https://stellar.expert/explorer/testnet/contract/CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT) · [deploy](https://stellar.expert/explorer/testnet/tx/3f95500281ca1b3b0a1666e5dfb2877332ad032affde8bc727527a8ce7b82a1b) · [real Pyth refresh](https://stellar.expert/explorer/testnet/tx/e1ba05131fc8eeeb5339eb2f552c37610dfe9bcce36bf2914084a5c6ef8505cb) · [lender borrow](https://stellar.expert/explorer/testnet/tx/dda81b52e4faac5f3e32e2fc6025840b7968ec33fd0450a56267a6bac3d5c1ca) |
-| Rolling practice sandbox (synthetic oracle, new round every 30 min) | [`CDJUCKGK…QZQ3Q`](https://stellar.expert/explorer/testnet/contract/CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q) · [deploy](https://stellar.expert/explorer/testnet/tx/1ef6aaf745a9cd7f741f02ae94e4cb713be3bb06ff79738d2f2882e4fa4de768) |
-| Test-USDC faucet (1,000 per address per 24 h) | [`CAKVSSSX…QJEM`](https://stellar.expert/explorer/testnet/contract/CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM) · [drip](https://stellar.expert/explorer/testnet/tx/39535c64ed31ee70a7590a93c21529edff78dadff46a74734406404eab47c201) |
+| Live weekend 1 (18 to 21 Dec 2026, v2 markets #2–#4): settles on the Monday 09:30:00.000 price | [TSLA](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8), [QQQ](https://stellar.expert/explorer/testnet/tx/9425fe45e3cc8680d93b2182ac148ec89fc68c92d55b8e8e1175ecd1166cf23d), [VOO](https://stellar.expert/explorer/testnet/tx/adbfa757ce0cda84d7640842fbe93cfeecad84df43fd0df5d687420c66e8730f) |
+| Weekend Guard (SEP-40 router) | [`CBHKP3SA…VHRBT`](https://stellar.expert/explorer/testnet/contract/CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT), [deploy](https://stellar.expert/explorer/testnet/tx/3f95500281ca1b3b0a1666e5dfb2877332ad032affde8bc727527a8ce7b82a1b), [real Pyth refresh](https://stellar.expert/explorer/testnet/tx/e1ba05131fc8eeeb5339eb2f552c37610dfe9bcce36bf2914084a5c6ef8505cb), [lender borrow](https://stellar.expert/explorer/testnet/tx/dda81b52e4faac5f3e32e2fc6025840b7968ec33fd0450a56267a6bac3d5c1ca) |
+| Rolling practice sandbox (synthetic oracle, 60-minute rounds, a new one every 30 min) | [`CDJUCKGK…QZQ3Q`](https://stellar.expert/explorer/testnet/contract/CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q), [deploy](https://stellar.expert/explorer/testnet/tx/1ef6aaf745a9cd7f741f02ae94e4cb713be3bb06ff79738d2f2882e4fa4de768) |
+| Test-USDC faucet (1,000 per address per 24 h) | [`CAKVSSSX…QJEM`](https://stellar.expert/explorer/testnet/contract/CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM), [drip](https://stellar.expert/explorer/testnet/tx/39535c64ed31ee70a7590a93c21529edff78dadff46a74734406404eab47c201) |
 | Pyth's own verifier (not ours) | [`CAYFT5JE…MRU52`](https://stellar.expert/explorer/testnet/contract/CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52) |
 
 Contract IDs live in [`deployments/testnet.json`](deployments/testnet.json), [`deployments/sandbox.json`](deployments/sandbox.json) and [`contracts/weekend-guard/deployment.testnet.json`](contracts/weekend-guard/deployment.testnet.json).
 
-**Honest note on live weekend 1:** no outside wallet traded, so its "weekend mark" was simply the centre of the opening odds (the prior), not a crowd forecast. The Scoreboard shows it as such (0 trades). Weekend 2 (24 → 28 Dec) adds clearly labelled bots that trade on the Sunday perp signal.
+**Honest note on live weekend 1:** no outside wallet traded, so its "weekend mark" was simply the centre of the opening odds (the prior), not a crowd forecast. The Scoreboard shows it as such (0 trades). Weekend 2 (24 to 28 Dec) adds clearly labelled bots that trade on the Sunday perp signal.
 
 ## How to run locally
 
@@ -86,13 +113,15 @@ npm run demo:synthetic          # ~3 min: deploys a fresh contract on testnet, b
 PYTH_API_KEY=<your key> npm run demo   # same, with real Pyth messages and Pyth's real verifier
 npm test                        # keeper unit tests
 
-cd web && npm ci && npm run dev # web app on http://localhost:5173 (?deployment=sandbox for the practice markets)
+cd web && npm ci && npm run dev # web app on http://localhost:5173 (?deployment=sandbox for practice rounds, ?mock=1 offline)
 
 cd contracts && cargo test --lib   # all contract crates
 # Windows without MSVC: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test --lib
 ```
 
-Test counts (CI on Ubuntu): contracts 101 (`weekend_bell` 58, `weekend_guard` 31, lender 4, faucet 5, mock verifier 3), keeper 19 (1 skipped without the private Pyth archive), web 78. The demo prints a stellar.expert link for every transaction and needs no wallet, no Stellar CLI and no Pyth key. Operator commands (live weekends, rolling sandbox, scoreboard): [keeper/README.md](keeper/README.md).
+Test counts (CI on Ubuntu): contracts 101 (`weekend_bell` 58, `weekend_guard` 31, lender 4, faucet 5, mock verifier 3), keeper 19 (1 skipped without the private Pyth archive), web 142 (23 files). The demo prints a stellar.expert link for every transaction and needs no wallet, no Stellar CLI and no Pyth key. Operator commands (live weekends, rolling sandbox, scoreboard): [keeper/README.md](keeper/README.md).
+
+**What runs without a PC.** The practice rounds are driven by [`.github/workflows/sandbox-runner.yml`](.github/workflows/sandbox-runner.yml): one long GitHub Actions job that runs a sandbox cycle 20 s after every :00 and :30 UTC slot (settle the rounds ending, withdraw, open the next ones), refreshes the hosted scoreboard hourly, and starts its own successor before GitHub's 6-hour limit. A cron every 3 hours only restarts it if that chain ever breaks. [`.github/workflows/live-weekend.yml`](.github/workflows/live-weekend.yml) can run a real weekend the same way, but it is disabled: it needs the official testnet keys as repository secrets and the variable `LIVE_WEEKEND_ENABLED=true`.
 
 ## What's real vs mocked
 
@@ -100,18 +129,20 @@ Test counts (CI on Ubuntu): contracts 101 (`weekend_bell` 58, `weekend_guard` 31
 |---|---|---|
 | Network and money | Soroban contracts on Stellar **testnet** | Test USDC we issue ourselves, worth nothing; no mainnet |
 | Live markets (TSLA, QQQ, VOO) | Pyth Pro signed prices, verified on chain by **Pyth's verifier** | Need a Pyth Pro key to fetch messages; ours is a trial key |
-| Practice markets (`SYNTH_A/B/C`) | The same `weekend_bell` Wasm, settling every 30 min on its own | **Synthetic oracle**: made-up prices signed by a test key and checked by our mock verifier. Labelled on every page |
+| Practice rounds (`SYNTH_A/B/C`) | The same `weekend_bell` Wasm; 60-minute rounds, a new one every 30 min, run by GitHub Actions | **Synthetic oracle**: made-up prices signed by a test key and checked by our mock verifier. Labelled on every page |
 | `npm run demo` without a key | Real deployment and transactions | Synthetic oracle, labelled SYNTHETIC |
-| Traders | Anyone with a testnet wallet | The bots are ours and labelled (`deployments/*.json` → `bots`) |
+| Traders | Anyone with a testnet wallet | The bots are ours and labelled (`bots` in `deployments/*.json`) |
 | Replays | Real signed historical Pyth messages | The outcome is already public; flagged `replay` on chain, never feed the weekend mark |
 | Weekend Guard and lender | Deployed, real Pyth refresh and borrow | wbTSLA/wbQQQ/wbVOO are valueless test stocks |
-| Sign-in | Privy (Google/email) wallet, Stellar Wallets Kit | Quick demo wallet keeps a throwaway key in the browser (test only). Privy is optional: without its app id the option is hidden |
+| Sign-in and accounts | OpenZeppelin smart accounts owned by a Privy (Google/email) key, a passkey or a test key; Stellar Wallets Kit for extensions | The test wallet keeps a throwaway key in the browser (test only). Privy is optional: without its app id the option is hidden |
+| Fees | OpenZeppelin Channels pays them on testnet | Free testnet service, not audited by us; extension wallets pay their own test XLM |
+| Offline demo (`?mock=1`) | The real UI | Invented stocks simulated in the browser; nothing is sent to Stellar |
 
 Pyth's 09:30:00.000 price is Pyth's aggregate, not the exchange's official opening-auction print. Pyth's terms do not allow redistributing their data, so this repo contains **no Pyth payloads or prices**; tests run on synthetic signed messages. The internal security review ([docs/REVIEW_CONTRACT.md](docs/REVIEW_CONTRACT.md)) is not a third-party audit, and the admin is a single trusted key.
 
 ## Roadmap
 
-1. Live weekend 2 (24 → 28 Dec) on v3 with the labelled Sunday-perp bots, then a public mark-vs-Friday-close score each week.
+1. Live weekend 2 (24 to 28 Dec) on v3 with the labelled Sunday-perp bots, then a public mark-vs-Friday-close score each week.
 2. Pooled liquidity: many funders per market instead of one.
 3. A timelock or 2-of-N admin for `set_verifier`; an independent audit before any mainnet use.
 4. More stocks with a paid Pyth Pro plan, and a Blend pool pointed at Weekend Guard when tokenized stocks arrive on Stellar.

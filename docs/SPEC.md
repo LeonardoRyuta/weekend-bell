@@ -13,7 +13,7 @@ contracts/weekend-bell/     Rust Soroban contract (crate name weekend_bell), v3
 contracts/weekend-guard/    SEP-40 oracle router (Pyth on weekdays, Weekend Bell mark at weekends) + demo lender
 contracts/faucet/, mock-verifier/, pyth-sign/   test USDC faucet, synthetic-mode verifier, test signer
 keeper/                     TypeScript: deploy, open/settle markets, bots, rolling sandbox, scoreboard, demo
-web/                        Vite + React + TS app (Privy sign-in, quick demo wallet, Stellar Wallets Kit)
+web/                        Vite + React + TS app (smart accounts, Privy, passkeys, Stellar Wallets Kit)
 fixtures/pyth/              Local only, gitignored: real signed Pyth messages, index.json
 backtest/                   Research backtest (python)
 docs/                       Architecture, mechanism, oracle, backtest, testnet log, this spec
@@ -103,10 +103,10 @@ deployments/                testnet.json (v3 main), sandbox.json (rolling practi
 - **Count (v3):** 58 `weekend_bell` tests; CI runs them with the guard (31), lender (4), faucet (5) and mock verifier (3).
 
 ## Keeper (TypeScript)
-Commands are listed in [`keeper/README.md`](../keeper/README.md). Since the spec: `settle` handles stale opens with `settle_late`; `bots --strategy weekend` runs the labelled Sunday-perp-signal crowd; `sandbox:deploy` / `sandbox:cycle` run the rolling practice sandbox from GitHub Actions every 30 minutes; `scoreboard` writes derived accuracy numbers for the web app.
+Commands are listed in [`keeper/README.md`](../keeper/README.md). Since the spec: `settle` handles stale opens with `settle_late`; `bots --strategy weekend` runs the labelled Sunday-perp-signal crowd; `sandbox:deploy` / `sandbox:cycle` run the rolling practice sandbox from GitHub Actions (`sandbox-runner.yml`: 60-minute rounds, a new one every 30 minutes); `scoreboard` writes derived accuracy numbers for the web app.
 
 ## Web app
 - Vite + React + TypeScript on `@stellar/stellar-sdk`, hosted on GitHub Pages; reads `web/public/deployments*.json`.
 - **Pages:** Markets (practice / live toggle), Market detail (pick a price range or presets, or draw the odds; plain-language ticket; position; weekend-mark panel; settlement and claim), Scoreboard, How it works.
-- **Wallets:** Google or email via Privy, a quick demo wallet (throwaway key in the browser), or a Stellar wallet extension through Stellar Wallets Kit (Varial, formerly Freighter, xBull, Lobstr, Albedo, Rabet, Hana). One-click setup: friendbot, trustline, faucet drip.
+- **Wallets:** Google or email via Privy, a passkey, or a test wallet (throwaway key in the browser), each owning an OpenZeppelin smart account with fees paid by OpenZeppelin Channels (testnet, unaudited by us); or a Stellar wallet extension through Stellar Wallets Kit (Varial, formerly Freighter, xBull, Lobstr, Albedo, Rabet, Hana) on a classic account. One-click setup: account, trustline where needed, faucet drip.
 - Style: clean, dark, financial. No generic templates.

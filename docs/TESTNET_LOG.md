@@ -58,7 +58,7 @@ Source of truth: `contracts/weekend-guard/deployment.testnet.json`. The guard re
 | weekend `refresh_mark` | pending: needs the weekend window (from Fri 25 Dec 20:00 UTC) and a live v3 market |
 
 ## Rolling practice sandbox (synthetic oracle, 21 Dec 2026)
-**SYNTHETIC ORACLE: not Pyth data.** Made-up prices from a seeded random walk, signed by a sandbox test key (kept outside the repo) and checked by the mock verifier `CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4`. GitHub Actions (`.github/workflows/sandbox-keeper.yml`) runs `sandbox:cycle` at :02 and :32: it settles rounds whose open has passed, withdraws the funder's leftover, and opens the next SYNTH_A/B/C round, which closes 5 minutes before the next half hour and settles at it. Two labelled noise bots trade small amounts.
+**SYNTHETIC ORACLE: not Pyth data.** Made-up prices from a seeded random walk, signed by a sandbox test key (kept outside the repo) and checked by the mock verifier `CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4`. GitHub Actions (`.github/workflows/sandbox-runner.yml`, a self-relaying job, no PC) runs `sandbox:cycle` 20 s after every :00 and :30 UTC slot. Each cycle settles the rounds opening at that slot, withdraws the funder's leftover, and opens the next SYNTH_A/B/C rounds. Each round lasts 60 minutes and a new one starts every 30 minutes, so one is always open. Two labelled noise bots trade small amounts.
 
 | Item | Value / tx |
 |---|---|
@@ -66,7 +66,21 @@ Source of truth: `contracts/weekend-guard/deployment.testnet.json`. The guard re
 | admin = funder | `wb-sbx-admin` `GCWD4BONSTPJFD7KKRMQCD2YZH2LSLJTLCKHWQFGQQ7FCVASBF6452NQ` |
 | bots | `GCFOORK37DCR7BJETOXXKJVKHGWURACVXXLSPYZGIHXOUQODYI74O36F`, `GBDC2ZTCV7G6GQ3OLJ254PRQ5VBU3LYYCUYLX4ATTLN7NVEC3JHIB3Y6` |
 
-Every cycle's transactions are in the Actions log of the "sandbox keeper" workflow and on the contract's stellar.expert page.
+Every cycle's transactions are in the Actions log of the "sandbox runner" workflow and on the contract's stellar.expert page. One cycle by the runner (21 Dec, 22:32 UTC):
+
+| Step | tx |
+|---|---|
+| settle #15 / #16 / #17 (synthetic open) | `12957397f428b9aaebdc53695081dc39b67f7632975d954334eedf11f5c4e437` / `a0a43e0de6bb96124c95f4f88a38cde24b66bc2ec7e1b75a33c04b1facac39f3` / `ac1023f10daea73c451a4526e3ac8e4ffccbc8d6da303005564502f33abf17b5` |
+| next round: create #18 / #19 / #20 | `b43b7b2dead2cffaa8215feda3e645e8babbd7c16a262213773ed2209271af06` / `d677f0a95d19d273ca3769b9c97e852261a61477881df55e3c26808faecadb63` / `ab3a25666eca95b307ebb0a01d06321ccd08c3cf1416788a7b5da48521f01647` |
+
+### Smart-account test wallet (web app, 21 Dec 2026, 22:47 UTC)
+A fresh test wallet signed in through the web app on the sandbox. The account is an OpenZeppelin smart account (C-address); OpenZeppelin Channels paid every fee, so the wallet held no XLM.
+
+| Step | tx |
+|---|---|
+| create smart account `CCKS4L4L5IU2A53WBBA75JVWGXKW5OS3UFN6E2XFXPDAK6ZBBUGN7A5D` | `07ecfa0af919f45f5450331719237a78d9d0e5ab94b2c7a464946290cb77913f` |
+| faucet drip (1,000 test USDC) | `d7be7fb53d964740d004227e2d3b70f5884b371620b0828bdcd4a77bbb57c19d` |
+| buy $5 on sandbox market 19 | `f79e5f904b80d5322b3c6e7f31d6297c161c86e3c25c3d8b202f0a38ecf1ca5c` |
 
 **First rolling sandbox, v2 wasm (`CCYPYYD3TYO5RIVRIM2T2IXRTVSSVUB5EZGYCWE7X72LJ34T6POHIHLZ`, deploy `da70d6e697a80a31e4af2b81e7e90ad3e40b7deae2654fbe918b1897f233d013`), replaced by the v3 sandbox the same day.** One full cycle, run by the workflow at 19:31 UTC:
 
