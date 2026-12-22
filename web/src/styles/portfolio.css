@@ -1,0 +1,96 @@
+/* Portfolio (#/bets, pages/Bets.tsx). Tokens and primitives only (styles/README.md). */
+.pf {
+  padding-top: var(--s-5);
+  padding-bottom: var(--s-6);
+}
+.pf .page-title {
+  margin: 0 0 var(--s-5);
+}
+.pf-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-4);
+  margin-bottom: var(--s-5);
+}
+.pf-stat {
+  padding: var(--s-4) var(--s-5);
+  min-height: 112px;
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+}
+.pf-collect {
+  align-self: flex-start;
+  margin-top: var(--s-2);
+}
+.pf-tabs {
+  margin-bottom: var(--s-4);
+}
+.pf-table td {
+  white-space: nowrap;
+}
+.pf-market {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--text);
+  text-decoration: none;
+}
+.pf-market:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pf-market > span {
+  display: grid;
+  line-height: 18px;
+}
+.pf-range {
+  font-weight: 500;
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
+}
+.pf-strong {
+  font-weight: 600;
+}
+.pf-result {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.pf-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-6);
+}
+.pf-skel {
+  height: 240px;
+  border-radius: var(--radius-card);
+}
+.pf-else {
+  margin-top: var(--s-6);
+}
+.pf-else-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: var(--s-3);
+}
+@media (max-width: 1023px) {
+  .pf-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .pf-stats {
+    gap: var(--s-3);
+  }
+  .pf-stat {
+    padding: var(--s-3) var(--s-4);
+    min-height: 0;
+  }
+  .pf-stat .stat-value {
+    font-size: 20px;
+    line-height: 26px;
+  }
+}

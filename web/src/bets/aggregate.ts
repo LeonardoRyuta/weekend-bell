@@ -122,3 +122,25 @@ export function betSentence(b: Bet, when: (ms: number) => string): string {
       return `This ${c.noun} was called off because no valid price arrived. You get ${money(b.collect)} back.`;
   }
 }
+
+export interface Summary {
+  /** Paid into bets still open or waiting for their price (USDC, where known). */
+  inOpen: number;
+  /** Realised profit and loss: collected minus paid, and lost bets' stake. */
+  pnl: number;
+}
+
+/**
+ * The Portfolio's stat cards from the bets on this deployment and this browser's ledger.
+ * Collected bets live only in the ledger (the contract forgets them); lost ones are still bets.
+ */
+export function summarize(bets: Bet[], ledger: Record<string, { paid: number; collected?: number }>): Summary {
+  let inOpen = 0;
+  let pnl = 0;
+  for (const b of bets) {
+    if ((b.state === 'open' || b.state === 'waiting') && b.paid !== null) inOpen += Math.max(0, b.paid);
+    if (b.state === 'lost' && b.paid !== null) pnl -= b.paid;
+  }
+  for (const e of Object.values(ledger)) if (e.collected !== undefined) pnl += e.collected - e.paid;
+  return { inOpen: Math.round(inOpen * 100) / 100, pnl: Math.round(pnl * 100) / 100 };
+}

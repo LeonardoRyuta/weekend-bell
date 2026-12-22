@@ -1,12 +1,16 @@
-import { useApp } from '../state';
+import '../styles/portfolio.css';
+import { useState } from 'react';
+import { useApp, useNow } from '../state';
 import { useBets } from '../bets/BetsProvider';
 import { useCollect, type Collectable } from '../bets/useCollect';
-import { betSentence, type Bet, type BetState } from '../bets/aggregate';
-import { copyFor, displayName, siteMode } from '../copy';
-import { nyStamp, txUrl, usd } from '../lib/format';
+import { summarize, type Bet } from '../bets/aggregate';
+import { displayName } from '../copy';
+import { countdown, nyStamp, toUsdc, txUrl, usd } from '../lib/format';
 import { localTime } from '../lib/rolling';
 import { deploymentHref } from '../onboarding/site';
 import { useTx } from '../status/TxStatus';
+import { whereNoun } from '../trade/ticket';
+import { Avatar } from '../components/ui/Avatar';
 import type { DeploymentName } from '../lib/client';
 
 /** Times in the viewer's zone for practice rounds, New York time for real weekends. */
@@ -14,175 +18,316 @@ export const whenFor = (b: Pick<Bet, 'mode'>) => (ms: number) => (b.mode === 'pr
 
 const asCollectable = (b: Bet): Collectable => ({ marketId: b.marketId, symbol: b.symbol, where: b.where, amount: b.collect, kind: b.state === 'refund' ? 'refund' : 'won' });
 
-function BetTitle({ b }: { b: Bet }) {
+/** "between $99.50 and $100.50" -> "$99.50 – $100.50"; "at $106.00 or higher" -> "$106.00+". */
+export const rangeText = (where: string) =>
+  whereNoun(where)
+    .replace(/(\$[\d,.]+) to (\$[\d,.]+)/g, '$1 – $2')
+    .replace(/(\$[\d,.]+) or higher/g, '$1+')
+    .replace(/\bbelow (\$)/g, 'Under $1');
+
+const money = (x: number | null) => (x === null || Math.abs(x) < 0.005 ? '–' : usd(x));
+const otherName = (d: string) => (d === 'main' ? 'live markets' : d === 'sandbox' ? 'practice markets' : `the ${d} deployment`);
+
+function MarketCell({ b, href }: { b: Bet; href: string }) {
   return (
-    <span className="bet-title">
-      <strong>{b.name}</strong>
-      <span className="muted small">
-        {' '}
-        {copyFor(b.mode).noun} {b.marketId}
+    <a className="pf-market" href={href}>
+      <Avatar symbol={b.symbol} size="sm" />
+      <span>
+        <strong>{b.name}</strong>
+        <span className="muted small">{b.mode === 'practice' ? 'Practice' : b.mode === 'mock' ? 'Demo' : 'Live'}</span>
       </span>
-    </span>
+    </a>
   );
 }
 
-function BetRow({ b, href, act }: { b: Bet; href: string; act: boolean }) {
+function CollectButton({ b }: { b: Bet }) {
   const { collect } = useCollect();
   const { busy } = useTx();
-  const can = act && (b.state === 'won' || b.state === 'refund') && b.collect > 0;
   const inFlight = busy(`collect:${b.marketId}`);
   return (
-    <li className={`bet is-${b.state}`}>
-      <a className="bet-link" href={href}>
-        <BetTitle b={b} />
-      </a>
-      <p className="bet-text">{betSentence(b, whenFor(b))}</p>
-      {can && (
-        <button className="btn btn-calm btn-sm" disabled={inFlight} onClick={() => void collect(asCollectable(b))}>
-          {inFlight ? 'Collecting…' : `${b.state === 'refund' ? 'Refund' : 'Collect'} ${usd(b.collect)}`}
-        </button>
-      )}
-    </li>
+    <button className="btn btn-primary btn-sm" disabled={inFlight} onClick={() => void collect(asCollectable(b))}>
+      {inFlight ? 'Collecting…' : `${b.state === 'refund' ? 'Refund' : 'Collect'} ${usd(b.collect)}`}
+    </button>
   );
 }
 
-const SECTIONS: { states: BetState[]; title: string }[] = [
-  { states: ['open'], title: 'Still trading' },
-  { states: ['waiting'], title: 'Waiting for the result' },
-  { states: ['lost'], title: 'Did not win' },
-];
+function OpenTable({ bets, href, now }: { bets: Bet[]; href: (b: Bet) => string; now: number }) {
+  return (
+    <div className="table-wrap">
+      <table className="table pf-table">
+        <thead>
+          <tr>
+            <th scope="col">Market</th>
+            <th scope="col">Range</th>
+            <th scope="col" className="r">
+              Paid
+            </th>
+            <th scope="col" className="r">
+              Payout if right
+            </th>
+            <th scope="col" className="r">
+              Status
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {bets.map((b) => (
+            <tr key={`${b.deployment}:${b.marketId}`}>
+              <td>
+                <MarketCell b={b} href={href(b)} />
+              </td>
+              <td className="pf-range">{rangeText(b.where)}</td>
+              <td className="num">{money(b.paid)}</td>
+              <td className="num up pf-strong">{b.payMax - b.payMin < 0.005 ? usd(b.payMax) : `${usd(b.payMin)}–${usd(b.payMax)}`}</td>
+              <td className="num">
+                {b.state === 'won' ? (
+                  <span className="tag-won">Won</span>
+                ) : b.state === 'lost' ? (
+                  <span className="tag-lost">Lost</span>
+                ) : b.state === 'refund' ? (
+                  <span className="pill pill-muted">Refund</span>
+                ) : (
+                  <span className={`pill ${b.state === 'open' ? 'pill-live' : 'pill-muted'}`}>
+                    {b.state === 'open' ? `Closes in ${countdown(b.closesAt - now)}` : b.endsAt > now ? `Settles in ${countdown(b.endsAt - now)}` : 'Settling'}
+                  </span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
-const otherName = (d: string) => (d === 'main' ? 'real-price markets' : d === 'sandbox' ? 'practice rounds' : `the ${d} deployment`);
+interface Done {
+  key: string;
+  b?: Bet;
+  name: string;
+  symbol: string;
+  href: string;
+  range: string;
+  paid: number | null;
+  result: 'won' | 'refund' | 'lost' | 'collected';
+  amount: number;
+  hash?: string;
+}
 
-/** #/bets: every position this account holds, and one button to collect what it won. */
+function SettledTable({ rows, testnet }: { rows: Done[]; testnet: boolean }) {
+  return (
+    <div className="table-wrap">
+      <table className="table pf-table">
+        <thead>
+          <tr>
+            <th scope="col">Market</th>
+            <th scope="col">Range</th>
+            <th scope="col" className="r">
+              Paid
+            </th>
+            <th scope="col" className="r">
+              Result
+            </th>
+            <th scope="col" className="r">
+              <span className="sr-only">Action</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <td>
+                <a className="pf-market" href={r.href}>
+                  <Avatar symbol={r.symbol} size="sm" />
+                  <span>
+                    <strong>{r.name}</strong>
+                  </span>
+                </a>
+              </td>
+              <td className="pf-range">{r.range || '–'}</td>
+              <td className="num">{money(r.paid)}</td>
+              <td className="num">
+                {r.result === 'lost' ? (
+                  <span className="tag-lost">Lost</span>
+                ) : r.result === 'refund' ? (
+                  <span className="pf-strong">Refund {usd(r.amount)}</span>
+                ) : (
+                  <span className="pf-result">
+                    <span className="tag-won">Won</span> <span className="up pf-strong">{usd(r.amount)}</span>
+                  </span>
+                )}
+              </td>
+              <td className="num">
+                {r.b && (r.result === 'won' || r.result === 'refund') ? (
+                  <CollectButton b={r.b} />
+                ) : r.result === 'collected' ? (
+                  r.hash && testnet ? (
+                    <a href={txUrl(r.hash)} target="_blank" rel="noreferrer" className="small">
+                      Collected
+                    </a>
+                  ) : (
+                    <span className="muted small">Collected</span>
+                  )
+                ) : (
+                  <a href={r.href} className="small">
+                    View
+                  </a>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** #/bets: balance, what's in play, what's waiting to be collected, and every bet in two tables. */
 export function BetsPage() {
-  const { address, connect, connecting, client } = useApp();
+  const { address, connect, connecting, client, balance } = useApp();
   const { bets, here, elsewhere, toCollect, ledger, error, reload } = useBets();
   const { collectAll, progress } = useCollect();
+  const now = useNow(1000);
+  const [tab, setTab] = useState<'open' | 'settled'>('open');
   const ready = here.filter((b) => (b.state === 'won' || b.state === 'refund') && b.collect > 0);
-  const history = Object.entries(ledger)
-    .filter(([, e]) => e.collected !== undefined)
-    .sort((a, b) => (b[1].collectedAt ?? 0) - (a[1].collectedAt ?? 0))
-    .slice(0, 8);
-  const noun = siteMode(client) === 'practice' ? 'round' : 'market';
+  const open = here.filter((b) => b.state === 'open' || b.state === 'waiting');
+  const sum = summarize(here, ledger);
+  const local = (b: Bet) => `#/market/${b.marketId}`;
 
-  return (
-    <div className="page bets">
-      <h1 className="page-title">My bets</h1>
+  const settled: Done[] = [
+    ...here
+      .filter((b) => b.state === 'won' || b.state === 'refund' || b.state === 'lost')
+      .map<Done>((b) => ({
+        key: `b:${b.marketId}`,
+        b,
+        name: b.name,
+        symbol: b.symbol,
+        href: local(b),
+        range: rangeText(b.where),
+        paid: b.paid,
+        result: b.state as 'won' | 'refund' | 'lost',
+        amount: b.collect,
+      })),
+    ...Object.entries(ledger)
+      .filter(([, e]) => e.collected !== undefined)
+      .sort((a, b) => (b[1].collectedAt ?? 0) - (a[1].collectedAt ?? 0))
+      .slice(0, 20)
+      .map<Done>(([id, e]) => ({
+        key: `l:${id}`,
+        name: e.symbol ? displayName(e.symbol) : `Market ${id}`,
+        symbol: e.symbol ?? '?',
+        href: `#/market/${id}`,
+        range: e.where ? rangeText(e.where) : '',
+        paid: e.paid > 0.004 ? e.paid : null,
+        result: 'collected',
+        amount: e.collected ?? 0,
+        hash: e.hash,
+      })),
+  ];
 
-      {!address ? (
-        <div className="empty-state">
-          <p>Sign in to see your bets and collect what you won.</p>
-          <button className="btn btn-act" onClick={() => void connect()} disabled={connecting}>
+  if (!address) {
+    return (
+      <div className="container pf">
+        <h1 className="page-title">Portfolio</h1>
+        <div className="card empty pf-empty">
+          <p className="empty-title">Sign in to see your bets</p>
+          <button className="btn btn-primary" onClick={() => void connect()} disabled={connecting}>
             {connecting ? 'Signing in…' : 'Sign in'}
           </button>
         </div>
-      ) : bets === null ? (
+      </div>
+    );
+  }
+
+  const bal = balance === null ? null : balance < 0n ? 0 : toUsdc(balance);
+  return (
+    <div className="container pf">
+      <h1 className="page-title">Portfolio</h1>
+
+      <div className="pf-stats">
+        <div className="card stat pf-stat">
+          <span className="stat-label">Balance</span>
+          <span className="stat-value">{bal === null ? '–' : usd(bal)}</span>
+        </div>
+        <div className="card stat pf-stat">
+          <span className="stat-label">In open bets</span>
+          <span className="stat-value">{usd(sum.inOpen)}</span>
+          <span className="stat-sub">
+            {open.length} {open.length === 1 ? 'bet' : 'bets'}
+          </span>
+        </div>
+        <div className="card stat pf-stat">
+          <span className="stat-label">To collect</span>
+          <span className={`stat-value${toCollect > 0 ? ' up' : ''}`}>{usd(toCollect)}</span>
+          {ready.length > 0 && (
+            <button className="btn btn-primary btn-sm pf-collect" disabled={!!progress} onClick={() => void collectAll(ready.map(asCollectable))}>
+              {progress ? `Collecting ${progress.done + 1} of ${progress.total}…` : 'Collect all'}
+            </button>
+          )}
+        </div>
+        <div className="card stat pf-stat">
+          <span className="stat-label">All-time P&amp;L</span>
+          <span className={`stat-value${sum.pnl > 0.004 ? ' up' : sum.pnl < -0.004 ? ' down' : ''}`}>
+            {sum.pnl < -0.004 ? '−' : sum.pnl > 0.004 ? '+' : ''}
+            {usd(Math.abs(sum.pnl))}
+          </span>
+          <span className="stat-sub">Settled bets in this browser</span>
+        </div>
+      </div>
+
+      {bets === null ? (
         error ? (
-          <div className="empty-state">
-            <p>Could not read your bets. Check your connection.</p>
-            <button className="btn btn-calm" onClick={reload}>
+          <div className="card empty pf-empty">
+            <p className="empty-title">Couldn&rsquo;t load your bets</p>
+            <button className="btn btn-secondary" onClick={reload}>
               Try again
             </button>
           </div>
         ) : (
-          <p className="muted loading" role="status">
-            Reading your bets…
-          </p>
+          <div className="skeleton pf-skel" role="status" aria-label="Loading your bets" />
         )
       ) : (
         <>
-          {ready.length > 0 && (
-            <section className="bets-collect" aria-labelledby="collect-h">
-              <h2 id="collect-h">
-                You have {usd(toCollect)} to collect
-                {ready.length > 1 ? ` from ${ready.length} ${ready.every((b) => b.mode === 'practice') ? 'rounds' : 'markets'}` : ''}.
-              </h2>
-              {ready.length > 1 && (
-                <p>
-                  <button className="btn btn-act" disabled={!!progress} onClick={() => void collectAll(ready.map(asCollectable))}>
-                    {progress ? `Collecting ${progress.done + 1} of ${progress.total}…` : `Collect all ${usd(toCollect)}`}
-                  </button>
-                </p>
-              )}
-              <ul className="bets-list">
-                {ready.map((b) => (
-                  <BetRow key={`${b.deployment}:${b.marketId}`} b={b} href={`#/market/${b.marketId}`} act />
-                ))}
-              </ul>
-            </section>
-          )}
+          <div className="tabs pf-tabs" role="tablist" aria-label="Bets">
+            <button type="button" role="tab" className="tab" aria-selected={tab === 'open'} onClick={() => setTab('open')}>
+              Open<span className="tab-count">{open.length}</span>
+            </button>
+            <button type="button" role="tab" className="tab" aria-selected={tab === 'settled'} onClick={() => setTab('settled')}>
+              Settled<span className="tab-count">{settled.length}</span>
+            </button>
+          </div>
 
-          {here.length === 0 && (
-            <div className="empty-state">
-              <p>No bets here yet. Pick a range on anything that is trading and it will show up on this page.</p>
-              <a className="btn btn-calm" href="#/">
-                See what is trading
-              </a>
+          {tab === 'open' ? (
+            open.length ? (
+              <OpenTable bets={open} href={local} now={now} />
+            ) : (
+              <div className="card empty pf-empty">
+                <p className="empty-title">No open bets</p>
+                <a className="btn btn-primary" href="#/">
+                  Browse markets
+                </a>
+              </div>
+            )
+          ) : settled.length ? (
+            <SettledTable rows={settled} testnet={client.mode === 'testnet'} />
+          ) : (
+            <div className="card empty pf-empty">
+              <p className="empty-title">Nothing settled yet</p>
             </div>
           )}
 
-          {SECTIONS.map((s) => {
-            const list = here.filter((b) => s.states.includes(b.state));
-            if (!list.length) return null;
-            return (
-              <section key={s.title} className="bets-sec" aria-labelledby={`bets-${s.states[0]}`}>
-                <h2 id={`bets-${s.states[0]}`}>{s.title}</h2>
-                <ul className="bets-list">
-                  {list.map((b) => (
-                    <BetRow key={`${b.deployment}:${b.marketId}`} b={b} href={`#/market/${b.marketId}`} act />
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
-
-          {history.length > 0 && (
-            <section className="bets-sec" aria-labelledby="bets-history">
-              <h2 id="bets-history">Collected in this browser</h2>
-              <ul className="bets-list">
-                {history.map(([id, e]) => (
-                  <li key={id} className="bet is-collected">
-                    <a className="bet-link" href={`#/market/${id}`}>
-                      {e.symbol ? `${displayName(e.symbol)}, ${noun} ${id}` : `${noun[0].toUpperCase()}${noun.slice(1)} ${id}`}
-                    </a>
-                    <p className="bet-text">
-                      Collected {usd(e.collected ?? 0)}
-                      {e.paid > 0.004 ? ` on a ${usd(e.paid)} bet` : ''}
-                      {e.collectedAt ? ` at ${localTime(e.collectedAt)}` : ''}.
-                      {e.hash && client.mode === 'testnet' && (
-                        <>
-                          {' '}
-                          <a href={txUrl(e.hash)} target="_blank" rel="noreferrer">
-                            Receipt
-                          </a>
-                        </>
-                      )}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
           {elsewhere.length > 0 && (
-            <section className="bets-sec bets-elsewhere" aria-labelledby="bets-elsewhere">
-              <h2 id="bets-elsewhere">Bets on {otherName(elsewhere[0].deployment)}</h2>
-              <p className="muted">
-                These live on a different contract.{' '}
-                <a href={deploymentHref(elsewhere[0].deployment as DeploymentName).replace('#/', '#/bets')}>Switch to {otherName(elsewhere[0].deployment)}</a> to
-                collect or sell.
-              </p>
-              <ul className="bets-list">
-                {elsewhere.map((b) => (
-                  <BetRow
-                    key={`${b.deployment}:${b.marketId}`}
-                    b={b}
-                    href={deploymentHref(b.deployment as DeploymentName).replace('#/', `#/market/${b.marketId}`)}
-                    act={false}
-                  />
-                ))}
-              </ul>
+            <section className="pf-else">
+              <div className="pf-else-head">
+                <h2 className="section-title">On {otherName(elsewhere[0].deployment)}</h2>
+                <a className="link" href={deploymentHref(elsewhere[0].deployment as DeploymentName).replace('#/', '#/bets')}>
+                  Switch to {otherName(elsewhere[0].deployment)}
+                </a>
+              </div>
+              <OpenTable
+                bets={elsewhere}
+                href={(b) => deploymentHref(b.deployment as DeploymentName).replace('#/', `#/market/${b.marketId}`)}
+                now={now}
+              />
             </section>
           )}
         </>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aggregate, betSentence, betState, collectable, toBet } from './aggregate';
+import { aggregate, betSentence, betState, collectable, summarize, toBet } from './aggregate';
 import { readLedger, recordCollect, recordTrade } from './ledger';
 import { market } from '../trade/fixtures';
 import { UNIT, type Market, type MarketSnapshot } from '../lib/types';
@@ -49,7 +49,7 @@ describe('bet states', () => {
 describe('bet sentences', () => {
   it('open: what you picked, what you paid, what you get', () => {
     const b = toBet({ deployment: 'sandbox', mode: 'practice', snap: snapOf({ symbol: 'SYNTH_A' }), position: pos(5, 18.11), paid: 10 }, NOW)!;
-    expect(b.name).toBe('Practice stock A');
+    expect(b.name).toBe('Stock A');
     expect(betSentence(b, when)).toBe('You picked $99.50 to $100.50 and paid $10.00. If it settles there you get $18.11. Trading closes at 21:30.');
   });
 
@@ -58,6 +58,15 @@ describe('bet sentences', () => {
     expect(betSentence(won, when)).toBe('It opened at $100.10, inside your range. $18.11 is yours to collect.');
     const lost = toBet({ deployment: 'main', mode: 'live', snap: snapOf({ status: 'Settled', winning: 9, open_price: 10_434_000n }), position: pos(5, 18.11), paid: 10 }, NOW)!;
     expect(betSentence(lost, when)).toBe('It opened at $104.34, outside your range ($99.50 to $100.50). The $10.00 you paid is gone.');
+  });
+});
+
+describe('portfolio summary', () => {
+  it('counts open stakes, lost stakes and collected profit', () => {
+    const open = toBet({ deployment: 'main', mode: 'live', snap: snapOf({}), position: pos(5, 18.11), paid: 10 }, NOW)!;
+    const lost = toBet({ deployment: 'main', mode: 'live', snap: snapOf({ status: 'Settled', winning: 9, open_price: 10_434_000n }), position: pos(5, 18.11), paid: 4 }, NOW)!;
+    const s = summarize([open, lost], { 3: { paid: 5, collected: 12.5 }, 9: { paid: 2 } });
+    expect(s).toEqual({ inOpen: 10, pnl: 3.5 });
   });
 });
 
