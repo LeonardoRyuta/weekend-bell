@@ -41,3 +41,22 @@ export function roundTimes(snap: MarketSnapshot, s: Schedule | undefined): { clo
 
 /** When the next new round should appear (only meaningful when nothing is trading). */
 export const nextRoundAt = (now: number, s: Schedule | undefined) => keeperRun(now, s);
+
+/** Minutes after a round's creation time during which "starting" is the honest word (runner lag). */
+export const STARTING_GRACE_S = 10 * 60;
+
+/**
+ * Rolling practice with nothing trading: rounds are created when trading on the last ones closes
+ * (closeBeforeOpenSecs before each cycle boundary, e.g. :25 and :55) and end at the next boundary
+ * plus roundSecs (a round created at 21:55 ends at 22:30). Within STARTING_GRACE_S of a creation
+ * time the next round "is starting"; later the next creation time is named.
+ */
+export function practiceGap(now: number, s: (Schedule & { closeBeforeOpenSecs?: number }) | undefined): { starting: boolean; opensAt: number; endsAt: number } {
+  const c = cycleMs(s);
+  const before = (s?.closeBeforeOpenSecs ?? 300) * 1000;
+  const round = (s?.roundSecs ?? s?.cycleSecs ?? DEFAULT_CYCLE_S) * 1000;
+  const last = Math.floor((now + before) / c) * c - before;
+  const starting = now - last < STARTING_GRACE_S * 1000;
+  const opensAt = starting ? last : last + c;
+  return { starting, opensAt, endsAt: opensAt + before + round };
+}

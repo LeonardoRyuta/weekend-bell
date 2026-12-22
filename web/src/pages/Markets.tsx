@@ -11,7 +11,7 @@ import { weekendWindow } from '../lib/nytime';
 import { isNoticeablyStale } from '../lib/snapshots';
 import { displayName, isPracticeSymbol, siteMode, type SiteMode } from '../copy';
 import { useBets } from '../bets/BetsProvider';
-import { nextRoundAt, type Schedule } from '../trade/schedule';
+import { nextRoundAt, practiceGap, type Schedule } from '../trade/schedule';
 import { presetBuckets } from '../trade/presets';
 import { deploymentHref } from '../onboarding/site';
 import { Avatar } from '../components/ui/Avatar';
@@ -30,6 +30,10 @@ const FILTERS: { id: Filter; label: string }[] = [
 const SOON_MS = 60 * 60_000;
 const SETTLED_SHOWN = 8;
 
+const WORDS = ['', 'one ', 'two ', 'three ', 'four ', 'five ', 'six ', 'seven ', 'eight ', 'nine ', 'ten '];
+/** "three " for 3 (with the trailing space), "" when unknown. */
+const countWord = (n: number) => WORDS[n] ?? `${n} `;
+
 const PHASE_ORDER: Record<Phase, number> = { Trading: 0, Closed: 1, Settled: 2, Voided: 3 };
 
 export function MarketsPage() {
@@ -45,7 +49,10 @@ export function MarketsPage() {
   const { here: bets } = useBets();
   const byId = new Map<number, Bet>(bets.map((b) => [b.marketId, b]));
 
+  // Old synthetic rounds ("Stock A/B/C") stay on the practice contract: hide them unless you hold one.
+  const hideSynth = mode === 'practice' && client.mode === 'testnet';
   const list = (markets ?? [])
+    .filter((s) => !hideSynth || !isPracticeSymbol(s.market.symbol) || byId.has(s.market.id))
     .map((s) => ({ s, phase: phaseOf(s.market, now) }))
     .sort(
       (a, b) =>
@@ -85,7 +92,7 @@ export function MarketsPage() {
           <h1 className="page-title">Markets</h1>
           <p className="page-sub">
             {mode === 'practice'
-              ? 'Short rounds on live Hyperliquid prices, all week. Higher or lower, or pick an exact range.'
+              ? `Short rounds on ${countWord(client.deployments?.symbols?.length ?? 0)}live Hyperliquid prices, all week. Higher or lower, or pick an exact range.`
               : mode === 'live'
                 ? 'Where will each stock open after the weekend? Settles on the official open.'
                 : 'Invented stocks, simulated in this browser.'}
@@ -373,20 +380,38 @@ function ModeSwitch() {
 /** Shown above the grid when nothing can be bought: when the next market opens, and a way to try practice. */
 function NextOpen({ mode, rolling, schedule, now }: { mode: SiteMode; rolling: boolean; schedule: Schedule | undefined; now: number }) {
   const { client, available } = useApp();
-  const at = rolling ? nextRoundAt(now, schedule) : weekendWindow(new Date(now)).fridayClose.getTime();
+  // Practice: new rounds are created the moment trading on the last ones closes (:25 / :55); the
+  // runner lands a little after, so in that gap the next round "is starting".
+  const gap = rolling ? practiceGap(now, schedule) : null;
+  const at = gap ? gap.opensAt : rolling ? nextRoundAt(now, schedule) : weekendWindow(new Date(now)).fridayClose.getTime();
   const when = rolling ? `${localTime(at)}` : nyStamp(new Date(at), false);
+  const title = gap?.starting ? 'Next round is starting…' : rolling ? `Next round opens at ${when}` : `Next live markets open ${when}`;
   return (
     <section className="card card-lg next-open" aria-labelledby="next-h">
       <div className="next-open-icon">
         <Icon name="clock" size={22} />
       </div>
       <div className="grow">
-        <h2 id="next-h" className="section-title">
-          {rolling ? `Next market opens at ${when}` : `Next live markets open ${when}`}
+        <h2 id="next-h" className="section-title" role={gap?.starting ? 'status' : undefined}>
+          {title}
         </h2>
         <p className="muted">
-          In <span className="num">{shortIn(at - now)}</span>
-          {mode === 'live' ? '. Practice rounds run all week on live Hyperliquid prices.' : '.'}
+          {gap ? (
+            gap.starting ? (
+              <>
+                It appears here in a minute or two and ends at <span className="num">{localTime(gap.endsAt)}</span>.
+              </>
+            ) : (
+              <>
+                In <span className="num">{shortIn(at - now)}</span>. That round ends at <span className="num">{localTime(gap.endsAt)}</span>.
+              </>
+            )
+          ) : (
+            <>
+              In <span className="num">{shortIn(at - now)}</span>
+              {mode === 'live' ? '. Practice rounds run all week on live Hyperliquid prices.' : '.'}
+            </>
+          )}
         </p>
       </div>
       {mode === 'live' && client.mode === 'testnet' && available.includes('sandbox') && (
