@@ -32,6 +32,11 @@ export interface MarkInfo {
   openAt: number | null;
   /** The verified open (dollars), once settled. */
   open: number | null;
+  /**
+   * Set when this deployment has no price yet for the stock and the figure is the last verified
+   * open from the previous contract (weekend 1 on v2), with its settle transaction when known.
+   */
+  previous?: { contractId: string; marketId: number; settleTx: string | null };
 }
 
 export const MOVE_BPS = 100;
@@ -78,6 +83,27 @@ export function markInfo(
     costSource = 'estimate';
   }
   return { symbol, kind: 'forecast', price: snap.impliedOpen, ts, p10, p90, costUp, costDown, costSource, ref, closeAt, openAt, open: null };
+}
+
+/**
+ * Every stock without a price on this deployment gets the last verified open from the previous
+ * contract instead (newest settled, non-replay market for the symbol), so no tile is empty.
+ */
+export function withLastVerified(
+  infos: MarkInfo[],
+  previous: { contractId: string; snaps: MarketSnapshot[] } | null,
+  settleTxOf: (contractId: string, marketId: number) => string | null = () => null,
+): MarkInfo[] {
+  if (!previous) return infos;
+  return infos.map((i) => {
+    if (i.price !== null) return i;
+    const last = previous.snaps
+      .filter((s) => s.market.symbol === i.symbol && s.market.status === 'Settled' && !s.market.replay)
+      .sort((a, b) => Number(b.market.open_ts_us - a.market.open_ts_us))[0];
+    if (!last) return i;
+    const base = markInfo(i.symbol, last, null);
+    return { ...base, ts: Math.floor(base.openAt! / 1000), previous: { contractId: previous.contractId, marketId: last.market.id, settleTx: settleTxOf(previous.contractId, last.market.id) } };
+  });
 }
 
 /** The CLI line anyone can paste to read the price. */

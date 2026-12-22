@@ -7,14 +7,19 @@ import { PythCredit } from '../components/PythCredit';
 import { displayName } from '../copy';
 import { contractUrl, shortAddr, txUrl, usd } from '../lib/format';
 import { markAge } from '../lib/markAge';
-import { cliLine, markInfo, MOVE_BPS, rustSnippet, type MarkInfo } from '../lib/markInfo';
+import { cliLine, markInfo, MOVE_BPS, rustSnippet, withLastVerified, type MarkInfo } from '../lib/markInfo';
+import { DEPLOYMENT_FILES, loadDeployments } from '../lib/client';
+import { localTime } from '../lib/rolling';
+import { nyDate } from '../lib/format';
+import type { Deployments, OracleView } from '../lib/types';
+import type { ScoreboardMarket } from '../scoreboard/schema';
 import { useLiveClient } from '../lib/useLiveClient';
 import { useLiveStatus } from '../lib/useLiveStatus';
 import { isFresh, statusWords } from '../lib/liveStatus';
 import { liveResults, useScoreboard } from '../lib/useScoreboard';
 import { LIVE_SYMBOLS, pickMarks } from '../marks/band';
 import { GUARD_README_URL, LENDER_BORROW_TX, LENDER_ID, ORACLE_DOC_URL, REPO_URL, guardIdOf } from '../marks/onchain';
-import { verdict } from '../home/ProofStrip';
+import { summarize, summaryText, verdict } from '../scoreboard/summary';
 import type { WeekendBellClient } from '../lib/types';
 
 const INTEGRATE_URL = `${REPO_URL}/blob/main/docs/INTEGRATE.md`;
@@ -26,8 +31,11 @@ interface MarkCostReader {
 }
 const canMarkCost = (c: unknown): c is MarkCostReader => typeof (c as MarkCostReader | null)?.markCost === 'function';
 
-/** One MarkInfo per live symbol, re-read every 20 s. */
-function useMarks(live: WeekendBellClient | null, symbols: string[]): MarkInfo[] | null {
+/**
+ * One MarkInfo per live symbol, re-read every 20 s (not while the tab is hidden). A stock with no
+ * price on this contract yet shows the previous contract's last verified open.
+ */
+function useMarks(live: WeekendBellClient | null, previous: WeekendBellClient | null, scores: ScoreboardMarket[] | null, symbols: string[]): MarkInfo[] | null {
   const [infos, setInfos] = useState<MarkInfo[] | null>(null);
   const key = symbols.join(',');
   useEffect(() => {
@@ -48,16 +56,18 @@ function useMarks(live: WeekendBellClient | null, symbols: string[]): MarkInfo[]
           return markInfo(p.symbol, snap, view, cost);
         }),
       );
-      if (alive) setInfos(out);
+      const prevSnaps = previous && out.some((i) => i.price === null) ? await previous.listMarkets().catch(() => []) : [];
+      const tx = (c: string, id: number) => scores?.find((x) => x.marketId === id && (!x.contractId || x.contractId === c))?.settleTx ?? null;
+      if (alive) setInfos(previous ? withLastVerified(out, { contractId: previous.contractId, snaps: prevSnaps }, tx) : out);
     };
     void load().catch(() => alive && setInfos((x) => x ?? []));
-    const t = setInterval(() => void load().catch(() => undefined), 20_000);
+    const t = setInterval(() => document.visibilityState !== 'hidden' && void load().catch(() => undefined), 20_000);
     return () => {
       alive = false;
       clearInterval(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, key]);
+  }, [live, previous, scores, key]);
   return infos;
 }
 
@@ -84,11 +94,12 @@ function Copy({ text, label }: { text: string; label: string }) {
 export function DevelopersPage() {
   const { client } = useApp();
   const now = useNow(5000);
-  const { live, deployments, ready } = useLiveClient();
+  const { live, previous, deployments, ready } = useLiveClient();
   const status = useLiveStatus();
+  const { markets: scores } = useScoreboard();
   const mock = client.mode === 'mock';
   const symbols = mock ? [] : (deployments?.symbols?.map((s) => s.symbol) ?? LIVE_SYMBOLS);
-  const infos = useMarks(live, symbols);
+  const infos = useMarks(live, mock ? null : previous, mock ? [] : scores, symbols);
   const contractId = live?.contractId ?? '';
   const guard = guardIdOf(deployments ?? undefined);
   const first = infos?.[0]?.symbol ?? 'TSLA';
@@ -134,6 +145,7 @@ export function DevelopersPage() {
           {ready && !live && <p className="muted">The live deployment file is missing, so there are no prices to show.</p>}
         </div>
         <PythCredit what="Reference and opening prices" real={!mock} />
+        {!mock && <PracticeFeed now={now} />}
       </section>
 
       <section className="card dev-sec" aria-labelledby="read-h">
@@ -222,8 +234,8 @@ export function DevelopersPage() {
 
 function Tile({ i, now, status, keyOk }: { i: MarkInfo; now: number; status: string | null; keyOk: boolean | null }) {
   const name = displayName(i.symbol);
-  const kindText = i.kind === 'forecast' ? 'Forecast of the next open' : i.kind === 'verified-open' ? 'Verified open' : 'No price yet';
-  const state = status ?? (keyOk === false ? 'Paused: no settlement key' : i.kind === 'forecast' ? (i.closeAt && now < i.closeAt ? 'Trading' : 'Waiting for the open') : i.kind === 'verified-open' ? 'Settled' : 'Closed');
+  const kindText = i.previous ? 'Last verified open' : i.kind === 'forecast' ? 'Forecast of the next open' : i.kind === 'verified-open' ? 'Verified open' : 'No price yet';
+  const state = i.previous ? 'No market open yet on this contract' : status ?? (keyOk === false ? 'Paused: no settlement key' : i.kind === 'forecast' ? (i.closeAt && now < i.closeAt ? 'Trading' : 'Waiting for the open') : i.kind === 'verified-open' ? 'Settled' : 'Closed');
   const pct = (x: number | null) => (x !== null && i.ref ? `${x >= i.ref ? '+' : '−'}${Math.abs(((x - i.ref) / i.ref) * 100).toFixed(2)}%` : '');
   return (
     <article className="card dev-tile">
@@ -258,14 +270,105 @@ function Tile({ i, now, status, keyOk }: { i: MarkInfo; now: number; status: str
             </div>
           </>
         )}
-        <div>
-          <dt>Updated</dt>
-          <dd>{i.ts ? markAge(i.ts * 1000, now).text : '–'}</dd>
-        </div>
+        {i.previous ? (
+          <div>
+            <dt>Opened</dt>
+            <dd>
+              {i.openAt ? nyDate(new Date(i.openAt), { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) + ' ET' : '–'}
+              {i.previous.settleTx && (
+                <>
+                  {' · '}
+                  <a href={txUrl(i.previous.settleTx)} target="_blank" rel="noreferrer">
+                    settle tx <Icon name="external" size={12} />
+                  </a>
+                </>
+              )}
+            </dd>
+          </div>
+        ) : (
+          <div>
+            <dt>Updated</dt>
+            <dd>{i.ts ? markAge(i.ts * 1000, now).text : '–'}</dd>
+          </div>
+        )}
         <div>
           <dt>Status</dt>
           <dd>{state}</dd>
         </div>
+      </dl>
+      {i.previous && <p className="muted small">From the previous contract (weekend 1). lastprice on this contract returns nothing until its next weekend market opens.</p>}
+    </article>
+  );
+}
+
+interface PracticeRow {
+  symbol: string;
+  label: string;
+  view: OracleView | null;
+}
+
+/** The practice sandbox's lastprice per symbol, read every 20 s: clearly a test feed, never Pyth. */
+function usePracticeFeed(): { d: Deployments | null; rows: PracticeRow[] | null } {
+  const { client } = useApp();
+  const [v, setV] = useState<{ d: Deployments | null; rows: PracticeRow[] | null }>({ d: null, rows: null });
+  useEffect(() => {
+    let alive = true;
+    let t: ReturnType<typeof setInterval> | undefined;
+    void (async () => {
+      const d = client.deployments?.rolling ? client.deployments : await loadDeployments(DEPLOYMENT_FILES.sandbox);
+      if (!d) return alive && setV({ d: null, rows: [] });
+      const { StellarClient } = await import('../lib/contract');
+      const sb = client.contractId === d.contractId ? client : new StellarClient(d);
+      const syms = d.symbols ?? [];
+      const load = async () => {
+        const rows = await Promise.all(syms.map(async (s) => ({ symbol: s.symbol, label: typeof s.label === 'string' ? s.label : s.symbol, view: await sb.oracle(s.symbol).catch(() => null) })));
+        if (alive) setV({ d, rows });
+      };
+      await load();
+      t = setInterval(() => document.visibilityState !== 'hidden' && void load(), 20_000);
+    })();
+    return () => {
+      alive = false;
+      if (t) clearInterval(t);
+    };
+  }, [client]);
+  return v;
+}
+
+function PracticeFeed({ now }: { now: number }) {
+  const { d, rows } = usePracticeFeed();
+  if (rows !== null && rows.length === 0) return null;
+  return (
+    <article className="card dev-practice" aria-labelledby="practice-feed-h">
+      <header className="dev-tile-head">
+        <h3 id="practice-feed-h" className="dev-tile-name">
+          Practice feed (live now)
+        </h3>
+        <span className="pill pill-practice">Practice · test key</span>
+      </header>
+      <p className="muted small">
+        The same <code>lastprice</code> call on the practice sandbox{' '}
+        {d && (
+          <a href={contractUrl(d.contractId)} target="_blank" rel="noreferrer" className="mono">
+            {shortAddr(d.contractId)}
+          </a>
+        )}
+        : Hyperliquid perp prices, signed by our test key, in 30-minute rounds. For trying the call now; no lender reads it, and it is not Pyth.
+      </p>
+      <dl className="dev-rows">
+        {(rows ?? [{ symbol: '…', label: 'Loading', view: null }]).map((r) => {
+          const price = r.view?.price != null ? Number(r.view.price) / 10 ** r.view.decimals : null;
+          const ts = r.view?.timestamp != null && r.view.timestamp > 0n ? Number(r.view.timestamp) * 1000 : null;
+          return (
+            <div key={r.symbol}>
+              <dt>{r.label}</dt>
+              <dd className="num">
+                {rows === null ? <span className="skeleton" style={{ display: 'inline-block', width: 90, height: 14 }} /> : price !== null ? usd(price) : 'between rounds'}
+                {ts && <span className="muted small"> · {markAge(ts, now).text} ({localTime(ts)})</span>}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
     </article>
   );
@@ -274,8 +377,7 @@ function Tile({ i, now, status, keyOk }: { i: MarkInfo; now: number; status: str
 function TrackRecord() {
   const { markets, sample } = useScoreboard();
   const rows = markets ? (sample ? markets : liveResults(markets)) : null;
-  const weekends = rows ? new Set(rows.map((r) => r.weekend)).size : 0;
-  const wins = rows ? rows.filter((r) => verdict(r) === 'forecast').length : 0;
+  const summary = rows ? summarize(rows) : null;
   const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   return (
     <section id="track" className="card dev-sec" aria-labelledby="track-h">
@@ -294,12 +396,16 @@ function TrackRecord() {
       ) : (
         <>
           <p>
-            <strong>
-              Forecast closer in {wins} of {rows.length}
-            </strong>{' '}
-            <span className="muted">
-              (n = {rows.length} {rows.length === 1 ? 'market' : 'markets'} over {weekends} {weekends === 1 ? 'weekend' : 'weekends'})
-            </span>
+            {summary && summary.counted > 0 ? (
+              <>
+                <strong>
+                  Forecast closer in {summary.wins} of {summary.counted}
+                </strong>{' '}
+                <span className="muted">{summaryText(summary).replace(/^So far: forecast closer in \d+ of \d+ /, '')}</span>
+              </>
+            ) : (
+              summary && <strong>{summaryText(summary)}</strong>
+            )}
           </p>
           <div className="table-wrap">
             <table className="table">

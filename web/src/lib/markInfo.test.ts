@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cliLine, markInfo } from './markInfo';
+import { cliLine, markInfo, withLastVerified } from './markInfo';
 import * as L from './lmsr';
 import { EDGES_12_BPS } from './mock';
 import type { Market, MarketSnapshot } from './types';
@@ -49,5 +49,24 @@ describe('markInfo', () => {
 
   it('builds the CLI line', () => {
     expect(cliLine('CABC', 'TSLA')).toBe(`stellar contract invoke --network testnet --source-account GBM42LKQIZN2TOWOM2C4FBU62GKDJAWIKMLOYQ6HVVMPUNUED6HYXFBU --send=no --id CABC -- lastprice --asset '{"Other":"TSLA"}'`);
+  });
+});
+
+describe('withLastVerified', () => {
+  const none = markInfo('TSLA', null, { decimals: 7, price: null, timestamp: null });
+  const settled = (id: number, open_ts_us: bigint, replay = false) => snap({ id, status: 'Settled', open_price: 10200n, open_ts_us, replay });
+  it('fills an empty tile with the previous contract’s last verified open and its settle tx', () => {
+    const [i] = withLastVerified([none], { contractId: 'CPREV', snaps: [settled(2, 1_000_000n), settled(5, 3_000_000n, true), settled(4, 2_000_000n)] }, (c, m) => `${c}-${m}`);
+    expect(i.kind).toBe('verified-open');
+    expect(i.price).toBe(102);
+    expect(i.previous).toEqual({ contractId: 'CPREV', marketId: 4, settleTx: 'CPREV-4' });
+    expect(i.ts).toBe(2);
+  });
+  it('keeps tiles that have a price, and empty ones with no history', () => {
+    const live = markInfo('TSLA', snap(), { decimals: 7, price: 1_000_100_000n, timestamp: 1700n });
+    const q = markInfo('QQQ', null, null);
+    const out = withLastVerified([live, q], { contractId: 'CPREV', snaps: [settled(2, 1_000_000n)] });
+    expect(out[0]).toBe(live);
+    expect(out[1]).toBe(q);
   });
 });
