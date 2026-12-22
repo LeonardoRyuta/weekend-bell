@@ -8,7 +8,7 @@ A **SEP-40 oracle that a lending pool such as Blend can point at** for tokenized
 | Friday close to Monday open | **Weekend Bell** weekend mark (`lastprice` on the Weekend Bell contract), snapshotted by the guard | the snapshot is at most `mark_max_age` old (1 h), is from this weekend, the Friday reference is at most `ref_max_age` old (4 days), and the mark is within `band_bps` (±10%) of the Friday reference |
 | Anything else (weekday overnight, holidays, a dead keeper) | none | `lastprice` returns `None` |
 
-Price data: Pyth Pro (Pyth Network). Weekend marks: Weekend Bell prediction markets.
+Price data: Pyth Pro (Pyth Network). Weekend marks: Weekend Bell's weekend mark (the expected Monday open from a fully paid range market).
 
 ## Why
 
@@ -64,7 +64,7 @@ Read paths never fail. Write errors are listed in `src/errors.rs`.
 2. **Divergence band (Hyperliquid style).** A weekend mark more than `band_bps` from the Friday reference is handled by `policy`:
    - `Refuse` (default) returns `None`, so the pool pauses borrows instead of pricing on a wild number.
    - `Clamp` serves the band edge, which haircuts the collateral to `reference ± band`.
-3. **Per-update move cap.** Each snapshot moves at most `max_move_bps` (3%) from the previous one; the first snapshot of a weekend moves from the Friday reference. Snapshots are at least `min_interval` (5 min) apart. Pushing the prediction market in one transaction therefore moves the guard by at most one 3% step.
+3. **Per-update move cap.** Each snapshot moves at most `max_move_bps` (3%) from the previous one; the first snapshot of a weekend moves from the Friday reference. Snapshots are at least `min_interval` (5 min) apart. Pushing the range market in one transaction therefore moves the guard by at most one 3% step.
    - The property test `property_manipulation_is_bounded` shows that under 100x pushes no served price ever leaves the band, under either policy.
    - The lender test `weekend_mark_keeps_the_pool_open_and_bounds_an_attack` shows that an attacker who pushes the mark to 100x can borrow at most what +10% allows, and then the pool refuses outright.
 4. **Session routing.** A fresh regular-session Pyth price always wins, including inside the weekend window.
