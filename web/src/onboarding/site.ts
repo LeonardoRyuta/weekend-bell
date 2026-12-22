@@ -2,6 +2,7 @@
 // Local dev serves at "/" and keeps the main deployment as the default. The hosted site
 // (GitHub Pages under /weekend-bell/) lands on the always-tradeable sandbox instead.
 import type { DeploymentName } from '../lib/client';
+import { weekendWindow } from '../lib/nytime';
 
 /** Joins the Vite base ("/" or "/weekend-bell/") with a public file name. */
 export function publicUrl(file: string, base: string = import.meta.env.BASE_URL): string {
@@ -14,6 +15,17 @@ export function defaultDeployment(env: { VITE_DEFAULT_DEPLOYMENT?: string; BASE_
   const v = env.VITE_DEFAULT_DEPLOYMENT;
   if (v === 'main' || v === 'sandbox' || v === 'demo') return v;
   return env.BASE_URL && env.BASE_URL !== '/' ? 'sandbox' : 'main';
+}
+
+/**
+ * The deployment a visitor lands on when they chose none, by the clock: the live weekend markets
+ * while the stock market is shut for a weekend or holiday (Fri close to Mon 09:30 ET), otherwise the
+ * practice rounds. VITE_DEFAULT_DEPLOYMENT, when set, wins.
+ */
+export function clockDeployment(now: Date, env: { VITE_DEFAULT_DEPLOYMENT?: string; BASE_URL?: string } = import.meta.env): DeploymentName {
+  const v = env.VITE_DEFAULT_DEPLOYMENT;
+  if (v === 'main' || v === 'sandbox' || v === 'demo') return v;
+  return weekendWindow(now).inWeekend ? 'main' : 'sandbox';
 }
 
 /**

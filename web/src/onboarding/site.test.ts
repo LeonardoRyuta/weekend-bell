@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultDeployment, deploymentHref, entrySearch, mockHref, publicUrl } from './site';
+import { clockDeployment, defaultDeployment, deploymentHref, entrySearch, mockHref, publicUrl } from './site';
 
 describe('base-path URLs', () => {
   it('joins the base with public files', () => {
@@ -31,5 +31,18 @@ describe('default deployment', () => {
     expect(entrySearch('?deployment=main', 'sandbox')).toBeNull();
     expect(entrySearch('?mock=1', 'sandbox')).toBeNull();
     expect(entrySearch('', 'main')).toBeNull();
+  });
+});
+
+describe('clock default', () => {
+  it('lands on the weekend markets only while the stock market is shut', () => {
+    // Tue 22 Dec 2026, 15:00 UTC (10:00 ET): practice.
+    expect(clockDeployment(new Date('2026-12-22T15:00:00Z'), {})).toBe('sandbox');
+    // Sat 26 Dec 2026: the Christmas weekend (Thu 24 Dec 13:00 ET to Mon 28 Dec 09:30 ET).
+    expect(clockDeployment(new Date('2026-12-26T12:00:00Z'), {})).toBe('main');
+    expect(clockDeployment(new Date('2026-12-24T18:30:00Z'), {})).toBe('main');
+    // Mon 28 Dec 2026, 14:31 UTC: the bell has rung.
+    expect(clockDeployment(new Date('2026-12-28T14:31:00Z'), {})).toBe('sandbox');
+    expect(clockDeployment(new Date('2026-12-26T12:00:00Z'), { VITE_DEFAULT_DEPLOYMENT: 'sandbox' })).toBe('sandbox');
   });
 });

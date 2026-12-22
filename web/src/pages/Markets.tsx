@@ -14,7 +14,6 @@ import { presetBuckets } from '../trade/presets';
 import { deploymentHref } from '../onboarding/site';
 import { Avatar } from '../components/ui/Avatar';
 import { Icon } from '../components/ui/Icon';
-import { MarksStrip } from '../marks/MarksStrip';
 import { VerifiedBadge } from '../marks/Verified';
 import type { MarketSnapshot, Phase } from '../lib/types';
 import type { Bet } from '../bets/aggregate';
@@ -103,23 +102,23 @@ export function MarketsPage() {
     <div className="page markets">
       <header className="page-head">
         <div>
-          <h1 className="page-title">Weekend Bell</h1>
-          <p className="page-sub page-lede">Stocks close for the weekend. We price them anyway.</p>
+          <h1 className="page-title">Markets</h1>
           <p className="page-sub">
             {mode === 'practice'
-              ? 'Trade the range to move the price. Practice rounds settle every 30 min.'
-              : 'Trade the range to move the price. Settles on Pyth’s signed Monday open.'}
+              ? 'Short rounds on live Hyperliquid prices, all week. Higher or lower, or pick an exact range.'
+              : mode === 'live'
+                ? 'Where will each stock open after the weekend? Settles on the official open.'
+                : 'Invented stocks, simulated in this browser.'}
           </p>
         </div>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setHowOpen(true)}>
-          <Icon name="info" size={16} />
-          How it works
-        </button>
+        <div className="row">
+          <ModeSwitch />
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setHowOpen(true)}>
+            <Icon name="info" size={16} />
+            How it works
+          </button>
+        </div>
       </header>
-
-      <MarksStrip markets={markets} now={now} />
-
-      <h2 className="section-title markets-title">Markets</h2>
 
       {nothingOpen && <NextOpen mode={mode} rolling={rolling} schedule={schedule} now={now} />}
 
@@ -362,6 +361,22 @@ function SettledCard({ s, phase, mode, bet }: { s: MarketSnapshot; phase: Phase;
         </div>
       )}
     </article>
+  );
+}
+
+/** Practice rounds | Weekend markets: the only mode switch, quiet, on this page. The clock picks the default. */
+function ModeSwitch() {
+  const { client, available, deployment } = useApp();
+  if (client.mode !== 'testnet' || deployment === 'demo' || !available.includes('sandbox') || !available.includes('main')) return null;
+  return (
+    <nav className="segmented" aria-label="Which markets">
+      <a className="seg" href={deploymentHref('sandbox').replace('#/', '#/markets')} aria-current={deployment === 'sandbox' ? 'page' : undefined}>
+        Practice rounds
+      </a>
+      <a className="seg" href={deploymentHref('main').replace('#/', '#/markets')} aria-current={deployment === 'main' ? 'page' : undefined}>
+        Weekend markets
+      </a>
+    </nav>
   );
 }
 

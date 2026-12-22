@@ -4,10 +4,10 @@ import './styles/app.css';
 import { App } from './App';
 import { AppProvider } from './state';
 import { chooseClient } from './lib/client';
-import { defaultDeployment, entrySearch } from './onboarding/site';
+import { clockDeployment, entrySearch } from './onboarding/site';
 
-// The hosted site lands on the always-tradeable sandbox; local dev keeps the main deployment.
-const entry = entrySearch(window.location.search, defaultDeployment());
+// With no ?deployment= the clock picks: the weekend markets while stocks are shut, otherwise practice.
+const entry = entrySearch(window.location.search, clockDeployment(new Date()));
 if (entry) window.history.replaceState(null, '', `${window.location.pathname}${entry}${window.location.hash}`);
 
 const root = createRoot(document.getElementById('root')!);

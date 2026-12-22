@@ -14,14 +14,14 @@ import { contractUrl, usd } from './lib/format';
 import { BellMark } from './components/BellMark';
 import { TxStatusProvider } from './status/TxStatus';
 import { BetsProvider, useBets } from './bets/BetsProvider';
-import { MODE_LINE, siteMode } from './copy';
+import { siteMode } from './copy';
 import { ThemeToggle } from './components/ui/ThemeToggle';
 import { Icon, type IconName } from './components/ui/Icon';
 
 const PrivyBridge = lazy(() => import('./wallet/PrivyBridge'));
 
 const NAV: { href: string; label: string; icon: IconName; match: (page: string) => boolean }[] = [
-  { href: '#/', label: 'Markets', icon: 'grid', match: (p) => p === '' || p === 'main' || p === 'market' },
+  { href: '#/markets', label: 'Markets', icon: 'grid', match: (p) => p === '' || p === 'main' || p === 'markets' || p === 'market' },
   { href: '#/bets', label: 'Portfolio', icon: 'wallet', match: (p) => p === 'bets' },
   { href: '#/scoreboard', label: 'Leaderboard', icon: 'trophy', match: (p) => p === 'scoreboard' },
   { href: '#/about', label: 'Learn', icon: 'book', match: (p) => p === 'about' },
@@ -49,44 +49,15 @@ function NavDot() {
   );
 }
 
-/** Practice | Live switch. Only on the hosted testnet site, where both deployments exist. */
-function ModeToggle() {
-  const { client, available, deployment } = useApp();
-  const mode = siteMode(client);
-  if (mode === 'mock') return <span className="pill pill-practice">Demo</span>;
-  const canSwitch = client.mode === 'testnet' && available.includes('sandbox') && available.includes('main') && deployment !== 'demo';
-  if (!canSwitch) return <span className={`pill ${mode === 'live' ? 'pill-live' : 'pill-practice'}`}>{mode === 'live' ? 'Live' : 'Practice'}</span>;
+/** One tag on every screen: all money here is free test money, in practice and on weekends alike. */
+function NetTag() {
+  const { client } = useApp();
+  const mock = client.mode === 'mock';
   return (
-    <nav className="segmented mode-toggle" aria-label="Market mode">
-      <a className="seg" href={deploymentHref('sandbox')} aria-current={deployment === 'sandbox' ? 'page' : undefined}>
-        Practice
-      </a>
-      <a className="seg" href={deploymentHref('main')} aria-current={deployment === 'main' ? 'page' : undefined}>
-        <span className="live-dot" aria-hidden="true" />
-        Live
-      </a>
-    </nav>
-  );
-}
-
-/** One thin line under the header in practice and demo modes. */
-function ModeBanner() {
-  const { client, available, deployment } = useApp();
-  const mode = siteMode(client);
-  if (mode === 'live') return null;
-  const line = MODE_LINE[mode];
-  const canSwitch = client.mode === 'testnet' && available.includes('main') && deployment !== 'demo';
-  return (
-    <div className="mode-banner" data-mode={mode}>
-      <div className="container mode-banner-in">
-        <p>
-          <span className="mode-long">{deployment === 'demo' && mode === 'practice' ? 'Your own demo deployment: fake prices and free test money.' : line.line}</span>
-          <span className="mode-short">{line.short}</span>
-        </p>
-        {canSwitch && <a href={deploymentHref('main')}>Switch to live</a>}
-        {client.mode === 'mock' && <a href={deploymentHref(defaultDeployment())}>Use testnet</a>}
-      </div>
-    </div>
+    <span className="net-tag" title={mock ? 'Simulated in this browser. Nothing is sent to Stellar.' : 'Stellar testnet. Every dollar here is a free test dollar with no value.'}>
+      <span className="net-tag-dot" aria-hidden="true" />
+      {mock ? 'Offline demo: free money' : 'Testnet: free money'}
+    </span>
   );
 }
 
@@ -166,13 +137,12 @@ function Shell() {
             ))}
           </nav>
           <div className="site-head-end">
-            <ModeToggle />
+            <NetTag />
             <CollectBadge />
             <WalletButton />
           </div>
         </div>
       </header>
-      <ModeBanner />
       <main id="main" tabIndex={-1}>
         {page === 'market' && route[1] !== undefined ? (
           <MarketDetailPage key={route[1]} id={Number(route[1])} />
@@ -182,7 +152,7 @@ function Shell() {
           <ScoreboardPage />
         ) : page === 'bets' ? (
           <BetsPage />
-        ) : page === '' || page === 'main' ? (
+        ) : page === '' || page === 'main' || page === 'markets' ? (
           // '#main' is the skip link's target, not a route.
           <MarketsPage />
         ) : (
