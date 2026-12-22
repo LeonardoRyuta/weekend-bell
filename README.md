@@ -119,7 +119,7 @@ cd ../contracts && cargo test --lib   # all contract crates
 # Windows without MSVC: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test --lib
 ```
 
-Test counts (CI on Ubuntu): contracts 101 (`weekend_bell` 58, `weekend_guard` 31, lender 4, faucet 5, mock verifier 3), keeper 19 (1 skipped without the private Pyth archive), web 142 (23 files). The demo prints a stellar.expert link for every transaction and needs no wallet, no Stellar CLI and no Pyth key. Operator commands (live weekends, rolling sandbox, scoreboard): [keeper/README.md](keeper/README.md).
+Test counts (CI on Ubuntu): contracts 101 (`weekend_bell` 58, `weekend_guard` 31, lender 4, faucet 5, mock verifier 3), keeper 19 (1 skipped without the private Pyth archive), web 161 (26 files). The demo prints a stellar.expert link for every transaction and needs no wallet, no Stellar CLI and no Pyth key. Operator commands (live weekends, rolling sandbox, scoreboard): [keeper/README.md](keeper/README.md).
 
 **What runs without a PC.** The practice rounds are driven by [`.github/workflows/sandbox-runner.yml`](.github/workflows/sandbox-runner.yml): one long GitHub Actions job that runs a sandbox cycle 20 s after every :00 and :30 UTC slot (settle the rounds ending, withdraw, open the next ones), refreshes the hosted scoreboard hourly, and starts its own successor before GitHub's 6-hour limit. A cron every 3 hours only restarts it if that chain ever breaks. [`.github/workflows/live-weekend.yml`](.github/workflows/live-weekend.yml) can run a real weekend the same way, but it is disabled: it needs the official testnet keys as repository secrets and the variable `LIVE_WEEKEND_ENABLED=true`.
 

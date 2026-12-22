@@ -1455,3 +1455,29 @@ tr.range-row.is-win > th {
   color: var(--bronze-text);
   box-shadow: inset 3px 0 0 var(--bronze);
 }
+
+/* ---------- narrow phones (390 px and below) ---------- */
+@media (max-width: 430px) {
+  /* All four nav labels fit without scrolling. */
+  .nav {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0 -5px;
+  }
+  .nav a {
+    padding: 8px 5px;
+    font-size: 14.5px;
+  }
+  /* Market page: a shorter question and chart, so the chart's price axis clears the ticket sheet. */
+  .detail .question {
+    font-size: var(--t-2);
+  }
+  .detail .bc-full .bc-svg {
+    height: 160px;
+  }
+  /* Stock names stay on one or two lines beside the price. */
+  .market-name {
+    font-size: var(--t-0);
+    font-stretch: var(--norm);
+  }
+}

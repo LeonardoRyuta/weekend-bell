@@ -38,9 +38,25 @@
         document.documentElement.setAttribute('data-theme', t);
       })();
     </script>
+    <style>
+      /* First paint only, before the app's CSS loads. Colours match styles/tokens.css. */
+      html { background: #1c2b45; color: #f0e6cf; }
+      html[data-theme='light'] { background: #dde5ee; color: #1a2638; }
+      .boot { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font: 17px/1.5 system-ui, sans-serif; }
+      .boot p { margin: 0; opacity: 0.75; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app renders (React replaces it). -->
+      <div class="boot" role="status">
+        <svg width="40" height="40" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M1.5 24.2C7.4 24.2 9.7 22.1 11.4 15.6 12.8 10.1 14.1 5.1 16.7 5.1 19.4 5.1 20.5 10.3 21.8 15.8 23.3 22.2 25.4 24.2 30.5 24.2Z" fill="currentColor" />
+          <circle cx="17.4" cy="27.9" r="2.2" fill="currentColor" />
+        </svg>
+        <p>Loading markets</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
