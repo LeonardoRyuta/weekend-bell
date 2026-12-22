@@ -1,171 +1,392 @@
-/* Wallet control, sign-in dialog, account setup and the smart-account pieces.
-   Blue Hour tokens only (research/uiux-design-spec.md §2). Dialog, .choice-list/.choice,
-   buttons and .label come from the design system, not from here. */
+/* Wallet control and account menu, sign-in dialog, account setup (plan v3). Tokens and the
+   .modal / .list-row / .btn primitives come from styles/; this file is only these pieces. */
 
-/* Top-bar control: balance + disclosure button + panel */
-.wallet {
+/* ---------- Header control ---------- */
+.wb {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--s-2);
 }
-.wallet-bal {
-  font-variant-numeric: tabular-nums lining-nums;
+.wb-bal {
+  padding: 0 var(--s-2);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
 }
-.wallet-pop {
+.wb-fund {
+  color: var(--brand);
+}
+.wb-acct {
+  gap: 6px;
+  padding: 0 var(--s-2) 0 6px;
+}
+.wb-acct svg {
+  color: var(--muted);
+}
+.wb-acct[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.wb-addr {
+  font-feature-settings: 'tnum' 1;
+}
+.wb-blob {
+  flex: none;
+  display: inline-block;
+  border-radius: 50%;
+}
+
+/* ---------- Account menu ---------- */
+.wb-menu {
   position: absolute;
   right: 0;
-  top: calc(100% + var(--sp-2));
-  z-index: 30;
+  top: calc(100% + var(--s-2));
+  z-index: 50;
   display: grid;
-  gap: var(--sp-3);
-  width: 288px;
-  padding: var(--sp-4);
-  background: var(--lift);
-  border-radius: var(--r-ticket);
-  box-shadow: var(--shadow-float);
+  gap: var(--s-3);
+  width: 300px;
+  padding: var(--s-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
 }
-.wallet-pop[hidden] {
+.wb-menu[hidden] {
   display: none;
 }
-.wallet-pop-bal {
-  margin: 0;
-  font-size: var(--t-dense);
+.wb-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
 }
-.wallet-who {
-  margin: 0;
-  font-size: var(--t--1);
-  color: var(--text-2);
-}
-.wallet-actions {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--sp-2);
-}
-.wallet-actions .btn {
-  width: 100%;
-}
-
-/* Account line in the panel */
-.aa-account {
+.wb-who {
   display: grid;
   gap: 2px;
-  font-size: var(--t--1);
+  min-width: 0;
 }
-.aa-account-name {
-  font-weight: 640;
+.wb-kind {
+  font-weight: 600;
 }
-.aa-account-addr {
-  color: var(--bronze-text);
-  justify-self: start;
+.wb-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 13px;
 }
-.aa-account-how {
-  color: var(--text-2);
+.wb-line .mono {
+  margin-right: 4px;
+}
+.wb-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.wb-icon-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.wb-balance {
+  display: grid;
+  gap: 2px;
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--radius-btn);
+  background: var(--surface-2);
+}
+.wb-balance-num {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+}
+.wb-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wb-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-radius: var(--radius-btn);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.wb-row svg {
+  color: var(--muted);
+}
+.wb-row:hover {
+  background: var(--surface-2);
 }
 
-/* Fees line: one quiet sentence */
+/* Quick trades switch row */
+.wb-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 48px;
+  padding: 0 var(--s-3);
+  border-radius: var(--radius-btn);
+  cursor: pointer;
+}
+.wb-switch:hover {
+  background: var(--surface-2);
+}
+.wb-switch > svg {
+  flex: none;
+  color: var(--muted);
+}
+.wb-switch.is-on > svg {
+  color: var(--brand);
+}
+.wb-switch-text {
+  flex: 1;
+  display: grid;
+  font-weight: 500;
+}
+.wb-switch-input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--surface-3);
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease);
+}
+.wb-switch-input::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--fast) var(--ease);
+}
+.wb-switch-input:checked {
+  background: var(--brand-fill);
+}
+.wb-switch-input:checked::after {
+  transform: translateX(16px);
+}
+.wb-switch-input:disabled {
+  opacity: 0.5;
+}
+
+/* Fees line */
 .aa-fees {
   margin: 0;
-  font-size: var(--t--1);
-  color: var(--text-2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
 }
 .aa-fees a {
   color: inherit;
-}
-
-/* Quick trades */
-.aa-quick-row {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: flex-start;
-  min-height: 24px;
-  cursor: pointer;
-}
-.aa-quick-row input {
-  width: 18px;
-  height: 18px;
-  margin: 2px 0 0;
-  accent-color: var(--bronze);
-}
-.aa-quick-detail,
-.aa-quick-note {
-  display: block;
-  color: var(--text-2);
-  font-size: var(--t--1);
-}
-.aa-quick-note {
-  margin: var(--sp-1) 0 0 26px;
-}
-
-/* Passkey choice: the "I already have one" link sits under its row */
-.aa-passkey-again {
-  display: block;
-  margin: 0 0 var(--sp-2);
-  padding: var(--sp-1) 0;
-  min-height: 24px;
-  background: none;
-  border: 0;
-  color: var(--bronze-text);
-  font: inherit;
-  font-size: var(--t--1);
-  text-align: left;
   text-decoration: underline;
-  cursor: pointer;
+  text-underline-offset: 2px;
+}
+.wb-fees {
+  padding: var(--s-3) var(--s-1) 0;
+  border-top: 1px solid var(--border);
 }
 
-/* Account setup */
-.onboard-steps {
-  list-style: none;
-  padding: 0;
-  margin: var(--sp-4) 0;
-}
-.onboard-step {
+/* ---------- Sign-in dialog ---------- */
+.wl-list {
   display: grid;
-  grid-template-columns: 6.5em 1fr;
-  gap: var(--sp-3);
-  padding: var(--sp-3) 0;
-  border-top: 1px solid var(--hair);
-  font-size: var(--t-dense);
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.onboard-step > div {
+.wl-row {
+  gap: var(--s-3);
+}
+.wl-row:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.wl-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+.wl-icon-plain {
+  background: #fff;
+}
+.wl-text {
+  flex: 1;
   display: grid;
   gap: 2px;
+  min-width: 0;
 }
-.onboard-state {
-  font-size: var(--t--1);
-  color: var(--text-2);
+.wl-title {
+  font-weight: 600;
 }
-.onboard-step.is-done .onboard-state,
-.onboard-step.is-skipped .onboard-state {
-  color: inherit;
+.wl-sub {
+  color: var(--muted);
+  font-size: 13px;
 }
-.onboard-step.is-error .onboard-state,
-.onboard-step.is-error .onboard-detail {
-  color: var(--alarm);
+.wl-again {
+  margin: 6px 0 2px 60px;
+  font-size: 13px;
 }
-.onboard-detail {
-  color: var(--text-2);
+.wl-foot {
+  margin: var(--s-4) 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
 }
-.onboard-tx {
-  font-size: var(--t--1);
-  color: var(--bronze-text);
-  justify-self: start;
+
+/* ---------- Account setup ---------- */
+.ob-note {
+  margin: 0 0 var(--s-3);
+  color: var(--muted);
 }
-.onboard-done {
-  margin: 0 0 var(--sp-2);
-  font-size: var(--t-1);
-  line-height: 1.4;
+.ob-steps {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.onboard-steps.is-done {
-  margin-top: var(--sp-5);
-  font-size: var(--t--1);
+.ob-step {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 48px;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+  background: var(--surface-2);
 }
-.onboard-note {
-  margin: 0 0 var(--sp-2);
-  color: var(--text-2);
+.ob-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
 }
-.onboard-steps.is-done {
-  margin-bottom: 0;
+.ob-step.is-running .ob-mark {
+  border-color: var(--brand);
+  border-right-color: transparent;
+  animation: ob-spin 0.8s linear infinite;
+}
+@keyframes ob-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ob-step.is-done .ob-mark,
+.ob-step.is-skipped .ob-mark {
+  border-color: var(--up);
+  background: var(--up);
+  color: var(--on-up);
+}
+.ob-step.is-error .ob-mark {
+  border-color: var(--down);
+  background: var(--down);
+  color: #fff;
+}
+.ob-step.is-pending .ob-title {
+  color: var(--muted);
+}
+.ob-text {
+  flex: 1;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ob-title {
+  font-weight: 500;
+}
+.ob-err {
+  color: var(--down);
+  font-size: 13px;
+}
+.ob-tx {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.ob-tx:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.ob-done {
+  display: grid;
+  justify-items: center;
+  gap: var(--s-1);
+  padding: var(--s-3) 0 var(--s-4);
+  text-align: center;
+}
+.ob-done p {
+  margin: 0;
+}
+.ob-check {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--s-2);
+  border-radius: 50%;
+  background: var(--up-soft);
+  color: var(--up);
+}
+.ob-amount {
+  color: var(--up);
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+}
+.ob-actions {
+  display: grid;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+}
+.ob-fees {
+  margin-top: var(--s-4);
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .wb-addr {
+    display: none;
+  }
+  .wb-menu {
+    position: fixed;
+    top: calc(var(--header-h) + 4px);
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+  }
 }

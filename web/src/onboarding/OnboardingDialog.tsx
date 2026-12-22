@@ -6,12 +6,11 @@ import type { MarketSnapshot } from '../lib/types';
 import { progressLabel, STEP_ORDER, STEP_TEXT, type StepStatus } from './machine';
 import { FeesCovered } from '../wallet/FeesCovered';
 import { displayName } from '../copy';
-import { localTime } from '../lib/rolling';
+import { WIcon } from '../wallet/icons';
 
-const STATE: Record<StepStatus, string> = { pending: 'Waiting', running: 'Working…', done: 'Done', skipped: 'Done', error: 'Failed' };
+const STATE: Record<StepStatus, string> = { pending: 'Waiting', running: 'In progress', done: 'Done', skipped: 'Done', error: 'Failed' };
 
-
-/** The round to send a new trader to: the one trading longest from now. */
+/** The market to send a new trader to: the one trading longest from now. */
 function pickOpenRound(list: MarketSnapshot[], now: number): MarketSnapshot | null {
   const open = list.filter((x) => phaseOf(x.market, now) === 'Trading');
   open.sort((a, b) => Number(b.market.close_ts - a.market.close_ts));
@@ -19,9 +18,9 @@ function pickOpenRound(list: MarketSnapshot[], now: number): MarketSnapshot | nu
 }
 
 /**
- * Account setup: progress ("Setting up your account 1/2…"), then a success screen that points at a
- * round you can trade right now. A native modal <dialog>: focus stays inside, Escape closes it
- * (except while a step is running), and it is named by its heading.
+ * Account setup as a small checklist ("Setting up your account 1/2…"), then "You're set" with one
+ * button to a market you can trade now. A native modal <dialog>: focus stays inside, Escape closes
+ * it (except while a step is running), and it is named by its heading.
  */
 export function OnboardingDialog() {
   const { onboarding: s, closeOnboarding, setupAccount, wallet, client } = useApp();
@@ -37,7 +36,6 @@ export function OnboardingDialog() {
     if (!s && d.open) d.close();
   }, [s]);
 
-  // When setup finishes, look for a round that is trading now.
   const done = !!s?.done;
   useEffect(() => {
     if (!done) return setRound(undefined);
@@ -60,90 +58,73 @@ export function OnboardingDialog() {
   const smart = !!s?.order.includes('deploy');
 
   return (
-    <dialog
-      ref={ref}
-      className="dialog onboard"
-      aria-labelledby={titleId}
-      aria-busy={busy}
-      onCancel={(e) => busy && e.preventDefault()}
-      onClose={closeOnboarding}
-    >
+    <dialog ref={ref} className="modal ob" aria-labelledby={titleId} aria-busy={busy} onCancel={(e) => busy && e.preventDefault()} onClose={closeOnboarding}>
       {done ? (
         <>
-          <h2 id={titleId} className="dialog-title">You're set</h2>
-          <p className="onboard-done">
-            {dripped ? '1,000 test dollars are in your account.' : 'Your account is ready and already holds test dollars.'}{' '}
-            {smart ? 'Network fees are covered, so every dollar goes to your bets.' : ''}
-          </p>
-          {round === undefined ? (
-            <p className="onboard-note" aria-live="polite">
-              Looking for a round you can trade now…
-            </p>
-          ) : round ? (
-            <p className="onboard-note">
-              {displayName(round.market.symbol)} is trading now. Trading stops at{' '}
-              {localTime(Number(round.market.close_ts) * 1000)} your time.
-            </p>
-          ) : (
-            <p className="onboard-note">Nothing is trading this minute. The markets page shows when the next round opens.</p>
-          )}
-          <div className="dialog-foot">
-            <a ref={primary} className="btn btn-act" href={round ? `#/market/${round.market.id}` : '#/'} onClick={close}>
-              {round ? `Trade ${displayName(round.market.symbol)}` : 'See the markets'}
+          <div className="ob-done">
+            <span className="ob-check" aria-hidden="true">
+              <WIcon name="check" size={28} />
+            </span>
+            <h2 id={titleId} className="modal-title">
+              You&rsquo;re set
+            </h2>
+            <p className="ob-amount num">{dripped ? '+$1,000.00' : 'Ready to trade'}</p>
+            <p className="muted">{dripped ? 'Test dollars added to your account.' : 'Your account already holds test dollars.'}</p>
+          </div>
+          <div className="ob-actions">
+            <a ref={primary} className="btn btn-primary btn-lg btn-block" href={round ? `#/market/${round.market.id}` : '#/'} onClick={close}>
+              {round === undefined ? 'Finding a market…' : round ? `Trade ${displayName(round.market.symbol)}` : 'See markets'}
             </a>
-            <button className="btn btn-calm" onClick={close}>
-              Look around first
+            <button className="btn btn-ghost btn-block" onClick={close}>
+              Later
             </button>
           </div>
-          {stepList()}
+          {smart && <FeesCovered className="ob-fees" />}
         </>
       ) : (
         <>
-          <h2 id={titleId} className="dialog-title" aria-live="polite">
-            {s ? progressLabel(s) : ''}
-          </h2>
-          {busy && wallet?.prompts && (
-            <p className="onboard-note">{wallet.kind === 'passkey' ? 'Confirm with your passkey when your device asks.' : `Approve each step in ${wallet.label} when it asks.`}</p>
-          )}
-          {stepList()}
-          {smart && <FeesCovered />}
-          <div className="dialog-foot">
-            {s?.error && (
-              <button className="btn btn-act" onClick={() => void setupAccount()}>
-                Try again
-              </button>
-            )}
-            <button className="btn btn-calm" disabled={busy} onClick={close}>
-              Close
+          <div className="modal-head">
+            <h2 id={titleId} className="modal-title" aria-live="polite">
+              {s ? progressLabel(s) : ''}
+            </h2>
+            <button type="button" className="modal-close" aria-label="Close" disabled={busy} onClick={close}>
+              <WIcon name="x" size={18} />
             </button>
           </div>
+          {busy && wallet?.prompts && (
+            <p className="ob-note">{wallet.kind === 'passkey' ? 'Confirm with your passkey when asked.' : `Approve each step in ${wallet.label}.`}</p>
+          )}
+          <ol className="ob-steps" aria-label="Setup steps">
+            {(s?.order ?? STEP_ORDER).map((id) => {
+              const st = s?.steps[id] ?? { status: 'pending' as const };
+              return (
+                <li key={id} className={`ob-step is-${st.status}`}>
+                  <span className="ob-mark" aria-hidden="true">
+                    {st.status === 'done' || st.status === 'skipped' ? <WIcon name="check" size={14} /> : st.status === 'error' ? <WIcon name="x" size={14} /> : null}
+                  </span>
+                  <span className="ob-text">
+                    <span className="ob-title">{STEP_TEXT[id].title}</span>
+                    {st.status === 'error' && st.detail ? <span className="ob-err">{st.detail}</span> : <span className="sr-only">{STATE[st.status]}</span>}
+                  </span>
+                  {st.hash && (
+                    <a href={txUrl(st.hash)} target="_blank" rel="noreferrer" className="ob-tx" aria-label={`${STEP_TEXT[id].title}: view transaction`}>
+                      <WIcon name="external" size={14} />
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          {s?.error && (
+            <div className="ob-actions">
+              <button className="btn btn-primary btn-block" onClick={() => void setupAccount()}>
+                Try again
+              </button>
+            </div>
+          )}
+          {smart && <FeesCovered className="ob-fees" />}
         </>
       )}
     </dialog>
   );
-
-  function stepList() {
-    const order = s?.order ?? STEP_ORDER;
-    return (
-      <ol className={`onboard-steps${done ? ' is-done' : ''}`} aria-label="Setup steps">
-        {order.map((id) => {
-          const st = s?.steps[id] ?? { status: 'pending' as const };
-          return (
-            <li key={id} className={`onboard-step is-${st.status}`}>
-              <span className="onboard-state">{STATE[st.status]}</span>
-              <div>
-                <strong>{STEP_TEXT[id].title}</strong>
-                {st.detail && <span className="onboard-detail">{st.detail}</span>}
-                {st.hash && (
-                  <a href={txUrl(st.hash)} target="_blank" rel="noreferrer" className="onboard-tx">
-                    View transaction
-                  </a>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    );
-  }
 }

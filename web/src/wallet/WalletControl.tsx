@@ -1,19 +1,25 @@
 import './wallet.css';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../state';
-import { num, toUsdc } from '../lib/format';
-import { AccountChip } from './AccountChip';
+import { shortAddr, toUsdc, usd } from '../lib/format';
+import { addressUrl } from '../lib/aa/explorer';
 import { FeesCovered } from './FeesCovered';
 import { QuickTradesToggle } from './QuickTradesToggle';
+import { WIcon } from './icons';
 
-const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+/** A small gradient dot from the address, so the account button looks like a wallet's. */
+function Blob({ address, size = 20 }: { address: string; size?: number }) {
+  let h = 0;
+  for (const ch of address) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const a = h % 360;
+  return <span className="wb-blob" style={{ width: size, height: size, background: `linear-gradient(135deg, hsl(${a} 80% 60%), hsl(${(a + 90) % 360} 75% 50%))` }} aria-hidden="true" />;
+}
 
 /**
- * The top-bar wallet control: "Sign in to trade" when signed out; otherwise the balance and a
- * disclosure button that opens a small panel (account, get test dollars, copy address, Quick
- * trades, fees line, sign out). A disclosure, not an ARIA menu: plain buttons and links in a list,
- * Tab moves through them, Escape or a click outside closes it and returns focus to the button.
- * Drop-in replacement for WalletButton in components/Wallet.tsx.
+ * The header's account control. Signed out: one "Sign in" button. Signed in: the balance (with
+ * "+ Get test $" when it's empty) and an account button that opens a menu like a normal wallet's:
+ * address with copy, balance, get test dollars, Quick trades, sign out. A disclosure, not an ARIA
+ * menu: plain buttons and links, Tab moves through them, Escape or a click outside closes it.
  */
 export function WalletControl() {
   const { client, address, balance, wallet, connect, connecting, disconnect, setupAccount, run, refreshWallet } = useApp();
@@ -41,76 +47,120 @@ export function WalletControl() {
       document.removeEventListener('pointerdown', onDown);
     };
   }, [open]);
-  useEffect(() => setCopied(false), [open]);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
 
   if (!address) {
     return (
-      <button className="btn btn-calm btn-sm" onClick={() => void connect()} disabled={connecting}>
-        {connecting ? 'Signing in…' : client.mode === 'mock' ? 'Use demo wallet' : 'Sign in'}
+      <button className="btn btn-primary btn-sm" onClick={() => void connect()} disabled={connecting}>
+        {connecting ? 'Signing in…' : 'Sign in'}
       </button>
     );
   }
 
   const notSetUp = balance !== null && balance < 0n;
-  // Bronze only when this is the thing to do next (nothing to bet with yet).
-  const broke = balance !== null && balance >= 0n && toUsdc(balance) < 1;
+  const bal = balance === null || notSetUp ? null : toUsdc(balance);
+  const broke = notSetUp || (bal !== null && bal < 1);
+  const testnet = client.mode === 'testnet';
   const getMoney = () => {
     setOpen(false);
     if (client.mode === 'mock') {
       if (client.faucet) void run('Get 1,000 test dollars', () => client.faucet!(address)).then(refreshWallet);
     } else void setupAccount();
   };
-  const name = client.mode === 'mock' ? 'Demo wallet' : wallet?.kind === 'burner' ? 'Test wallet' : wallet?.account === 'smart' ? 'Your account' : short(address);
+  const kind =
+    client.mode === 'mock'
+      ? 'Demo wallet'
+      : wallet?.kind === 'burner'
+        ? 'Test wallet'
+        : wallet?.kind === 'passkey'
+          ? 'Passkey account'
+          : wallet?.kind === 'privy'
+            ? 'Google or email'
+            : (wallet?.label ?? 'Stellar wallet');
 
   return (
-    <div className="wallet" ref={root}>
-      <span className="wallet-bal" title="Test dollars (test USDC) in your account">
-        {balance === null ? '…' : notSetUp ? 'Not set up' : `$${num(toUsdc(balance))}`}
-      </span>
+    <div className="wb" ref={root}>
+      {broke ? (
+        <button type="button" className="btn btn-sm btn-secondary wb-fund" onClick={getMoney}>
+          + Get test $
+        </button>
+      ) : (
+        <span className="wb-bal num" title="Test dollars in your account">
+          {bal === null ? '…' : usd(bal)}
+        </span>
+      )}
       <button
         ref={button}
         type="button"
-        className="btn btn-calm btn-sm wallet-toggle"
+        className="btn btn-sm btn-secondary wb-acct"
         aria-expanded={open}
         aria-controls={panelId}
+        aria-label={`Account ${shortAddr(address)}`}
         onClick={() => setOpen((o) => !o)}
       >
-        {name}
+        <Blob address={address} />
+        <span className="wb-addr">{shortAddr(address)}</span>
+        <WIcon name="chevron" size={16} />
       </button>
-      <div id={panelId} className="wallet-pop" hidden={!open}>
-        <p className="wallet-pop-bal">
-          {balance === null ? 'Reading your balance…' : notSetUp ? 'Your account is not set up yet.' : <>You have <span className="fig">${num(toUsdc(balance))}</span> in test dollars.</>}
-        </p>
-        {client.mode === 'testnet' ? <AccountChip /> : <p className="wallet-who">A pretend wallet. Nothing here touches a network.</p>}
-        <ul className="wallet-actions">
+      <div id={panelId} className="wb-menu" hidden={!open}>
+        <div className="wb-head">
+          <Blob address={address} size={36} />
+          <div className="wb-who">
+            <span className="wb-kind">{kind}</span>
+            <span className="wb-line">
+              <span className="mono" title={address}>
+                {shortAddr(address)}
+              </span>
+              <button
+                type="button"
+                className="wb-icon-btn"
+                aria-label={copied ? 'Address copied' : 'Copy address'}
+                title={copied ? 'Copied' : 'Copy address'}
+                onClick={() => void navigator.clipboard?.writeText(address).then(() => setCopied(true))}
+              >
+                <WIcon name={copied ? 'check' : 'copy'} size={14} />
+              </button>
+              {testnet && (
+                <a className="wb-icon-btn" href={addressUrl(address)} target="_blank" rel="noreferrer" aria-label="View on stellar.expert" title="View on stellar.expert">
+                  <WIcon name="external" size={14} />
+                </a>
+              )}
+            </span>
+          </div>
+        </div>
+        <div className="wb-balance">
+          <span className="wb-balance-num num">{bal === null ? (notSetUp ? 'Not set up' : '…') : usd(bal)}</span>
+          <span className="muted small">Test dollars</span>
+        </div>
+        <ul className="wb-list">
           <li>
-            <button className={`btn btn-sm ${broke || notSetUp ? 'btn-act' : 'btn-calm'}`} onClick={getMoney}>
-              {notSetUp ? 'Set up my account' : 'Get 1,000 test dollars'}
+            <button type="button" className="wb-row" onClick={getMoney}>
+              <WIcon name="coins" size={18} />
+              {notSetUp ? 'Set up account' : 'Get test dollars'}
             </button>
           </li>
-          {client.mode === 'testnet' && (
-            <>
-              <li>
-                <button className="btn btn-calm btn-sm" onClick={() => void navigator.clipboard.writeText(address).then(() => setCopied(true))}>
-                  {copied ? 'Address copied' : 'Copy address'}
-                </button>
-              </li>
-              <li>
-                <button
-                  className="btn btn-calm btn-sm"
-                  onClick={() => {
-                    setOpen(false);
-                    void disconnect();
-                  }}
-                >
-                  Sign out
-                </button>
-              </li>
-            </>
+          {testnet && (
+            <li>
+              <button
+                type="button"
+                className="wb-row"
+                onClick={() => {
+                  setOpen(false);
+                  void disconnect();
+                }}
+              >
+                <WIcon name="logout" size={18} />
+                Sign out
+              </button>
+            </li>
           )}
         </ul>
         <QuickTradesToggle />
-        <FeesCovered />
+        <FeesCovered className="wb-fees" />
       </div>
     </div>
   );
