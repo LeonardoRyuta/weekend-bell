@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import { DEMO_KEYS_FILE, cliAvailable, selectDeployment } from "./config.ts";
 import { cmdBots } from "./commands/bots.ts";
 import { cmdDemo } from "./commands/demo.ts";
-import { cmdDeploy, cmdFaucet, cmdSetFeeds } from "./commands/deploy.ts";
+import { cmdDeploy, cmdFaucet, cmdSetFeeds, cmdTopup } from "./commands/deploy.ts";
+import { cmdGuard, cmdLiveCheck, cmdLiveOneshot, cmdLiveStatus, cmdLiveTick } from "./commands/live.ts";
 import { cmdReplay } from "./commands/replay.ts";
 import { cmdSandboxCycle, cmdSandboxDeploy } from "./commands/sandbox.ts";
 import { cmdScoreboard } from "./commands/scoreboard.ts";
@@ -16,6 +17,7 @@ const COMMANDS: Record<string, (argv: string[]) => Promise<unknown>> = {
   "fetch-pyth": cmdFetchPyth, "open-weekend": cmdOpenWeekend, settle: cmdSettle, claim: cmdClaim, withdraw: cmdWithdraw,
   replay: cmdReplay, bots: cmdBots, status: cmdStatus, scoreboard: cmdScoreboard, "extend-ttl": cmdExtendTtl,
   "sandbox:deploy": cmdSandboxDeploy, "sandbox:cycle": cmdSandboxCycle,
+  "live:tick": cmdLiveTick, "live:oneshot": cmdLiveOneshot, "live:status": cmdLiveStatus, "live:check": cmdLiveCheck, guard: cmdGuard, topup: cmdTopup,
 };
 
 const [cmd, ...rest] = process.argv.slice(2);

@@ -10,7 +10,7 @@ import { priorForSymbol } from "../prior.ts";
 import { errMsg } from "../soroban.ts";
 import { currentWeekend, fmtNy, fmtUs, liveTimeProblems, nyDate, parseTsArg, scheduleFromRefDate } from "../time.ts";
 import { Market, WeekendBell, bucketLabels } from "../wb.ts";
-import { allMarkets, contract, openMarketIds, toBase, usdc, waitForLedgerTime } from "../util.ts";
+import { allMarkets, contract, sleep, toBase, usdc, waitForLedgerTime } from "../util.ts";
 
 export async function cmdFetchPyth(argv: string[]) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
@@ -31,9 +31,26 @@ export async function cmdFetchPyth(argv: string[]) {
 
 interface OpenOpts { b: number; fee: number; dryRun: boolean; edges: number[] }
 
+/**
+ * A reference already saved by `fetch-pyth --step-back` (or the timed open): the first usable message at
+ * `refTsUs`, stepping back 200 ms up to 5 s, from the local archive only. Lets markets open after the key is gone.
+ */
+export function archivedReference(sym: string, refTsUs: bigint, maxBackMs = 5000): { rec: PythRecord; steppedBackMs: number } | undefined {
+  for (let back = 0; back <= maxBackMs; back += 200) {
+    const rec = findArchived(sym, refTsUs - BigInt(back) * 1000n);
+    if (rec && isRegularWithPrice(rec)) return { rec: { ...rec, kind: "reference" }, steppedBackMs: back };
+  }
+  return undefined;
+}
+
+/** The live (non-replay) market for `symbol` that opens at `openTsUs`, if one exists (any status). */
+export function existingLive(markets: Market[], symbol: string, openTsUs: bigint): Market | undefined {
+  return markets.find((m) => !m.replay && m.symbol === symbol.toUpperCase() && m.open_ts_us === openTsUs);
+}
+
 async function openOne(sym: string, refTsUs: bigint, openTsUs: bigint, closeTs: bigint, o: OpenOpts) {
   sym = sym.toUpperCase();
-  const { rec, steppedBackMs } = await fetchReference(sym, refTsUs);
+  const { rec, steppedBackMs } = archivedReference(sym, refTsUs) ?? await fetchReference(sym, refTsUs);
   if (steppedBackMs) console.log(`  ${sym}: reference stepped back ${steppedBackMs}ms`);
   saveLive(rec);
   const { payload } = decodeSigned(Buffer.from(rec.payload_hex, "hex"));
@@ -50,11 +67,11 @@ async function openOne(sym: string, refTsUs: bigint, openTsUs: bigint, closeTs: 
   if (o.dryRun) {
     const s = await wb.simulateCreate(params);
     console.log(`  DRY RUN ok: simulation passed (real Pyth verifier), resource fee ${s.minResourceFee} stroops`);
-    return;
+    return { id: -1, hash: "", existed: false, dryRun: true };
   }
   const r = await wb.createMarket(params);
   console.log(`  created market ${r.value} tx ${r.hash}`);
-  return { id: Number(r.value), hash: r.hash };
+  return { id: Number(r.value), hash: r.hash, existed: false };
 }
 
 export async function cmdOpenWeekend(argv: string[]) {
@@ -83,12 +100,18 @@ export async function cmdOpenWeekend(argv: string[]) {
     closeTs = BigInt(Math.floor(Date.now() / 1000) + 600); // contract needs close_ts > ledger time
     console.log(`  (dry run: close_ts in the past, simulating with close = now + 10 min)`);
   }
-  const out = [];
-  for (const s of values.symbols!.split(",")) {
-    try { out.push(await openOne(s, sched.refTsUs, openTsUs, closeTs, { b: Number(values.b), fee: Number(values.fee), dryRun: !!values["dry-run"], edges })); }
-    catch (e) { console.error(`  ${s}: FAILED ${errMsg(e)}`); process.exitCode = 1; }
+  // idempotent: a symbol that already has a live market for this open is skipped (a re-run never duplicates)
+  const existing = await allMarkets(contract());
+  const results: { symbol: string; id: number; hash?: string; existed: boolean; dryRun?: boolean }[] = [];
+  const failed: { symbol: string; error: string }[] = [];
+  for (const raw of values.symbols!.split(",")) {
+    const s = raw.trim().toUpperCase();
+    const dup = existingLive(existing, s, openTsUs);
+    if (dup) { console.log(`${s}: market ${dup.id} for this open already exists (${dup.status}); skipping`); results.push({ symbol: s, id: dup.id, existed: true }); continue; }
+    try { results.push({ symbol: s, ...(await openOne(s, sched.refTsUs, openTsUs, closeTs, { b: Number(values.b), fee: Number(values.fee), dryRun: !!values["dry-run"], edges })) }); }
+    catch (e) { console.error(`  ${s}: FAILED ${errMsg(e)}`); failed.push({ symbol: s, error: errMsg(e).split("\n")[0] }); process.exitCode = 1; }
   }
-  return out;
+  return { results, failed };
 }
 
 // ------------------------------------------------------------------ settle (v2 settle, v3 stale-primary fallback)
@@ -158,28 +181,65 @@ export async function settleOne(wb: WeekendBell, id: number, opts: { payloadFile
   return r;
 }
 
+/** Is a market's open far enough in the past to settle (the 09:30:00.000 message exists)? */
+export const settleDue = (m: Pick<Market, "status" | "open_ts_us">, nowMs = Date.now()) =>
+  m.status === "Open" && BigInt(nowMs) * 1000n >= m.open_ts_us + 5_000_000n;
+
+/**
+ * Settles each market on its own: one failure (no message yet, RPC trouble, no key) never stops the others.
+ * Each market gets `tries` attempts `gapS` seconds apart. Returns the ids that are still unsettled.
+ */
+export async function settleMany(wb: WeekendBell, ids: number[], o: { tries?: number; gapS?: number; payloadFile?: string; wait?: boolean } = {}) {
+  const failed: { id: number; error: string }[] = [];
+  for (const id of ids) {
+    for (let k = 1; ; k++) {
+      try { await settleOne(wb, id, { payloadFile: o.payloadFile, wait: o.wait }); break; } catch (e) {
+        const msg = errMsg(e);
+        const last = k >= (o.tries ?? 3) || /PYTH_API_KEY is not set/.test(msg);
+        console.error(`  market ${id}: settle attempt ${k} failed: ${msg.split("\n")[0]}${last ? "" : `; retrying in ${o.gapS ?? 30}s`}`);
+        if (last) { failed.push({ id, error: msg.split("\n")[0] }); break; }
+        await sleep((o.gapS ?? 30) * 1000);
+      }
+    }
+  }
+  return failed;
+}
+
 export async function cmdSettle(argv: string[]) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    "payload-file": { type: "string" }, wait: { type: "boolean" },
+    "payload-file": { type: "string" }, wait: { type: "boolean" }, tries: { type: "string", default: "3" }, gap: { type: "string", default: "30" },
   } });
   const wb = contract();
-  const ids = positionals.length ? positionals.map(Number) : await openMarketIds(wb);
-  for (const id of ids) await settleOne(wb, id, { payloadFile: values["payload-file"], wait: !!values.wait });
+  let ids = positionals.map(Number);
+  if (!ids.length) {
+    // every live or replay market that is still Open and whose open has passed (not-yet-due ones are listed)
+    const open = (await allMarkets(wb)).filter((m) => m.status === "Open");
+    for (const m of open.filter((x) => !settleDue(x) && !values.wait)) console.log(`market ${m.id} ${m.symbol}: not due until ${fmtUs(m.open_ts_us)}`);
+    ids = open.filter((m) => values.wait || settleDue(m)).map((m) => m.id);
+  }
+  if (!ids.length) { console.log("nothing to settle"); return; }
+  const failed = await settleMany(wb, ids, { tries: Number(values.tries), gapS: Number(values.gap), payloadFile: values["payload-file"], wait: !!values.wait });
+  if (failed.length) {
+    process.exitCode = 1;
+    console.error(`UNSETTLED: ${failed.map((f) => `#${f.id} (${f.error})`).join(", ")}`);
+  }
 }
 
 // ------------------------------------------------------------------ claim / withdraw
 export async function claimAll(wb: WeekendBell, id: number, wallets: readonly string[] = BOTS, funder = "wb-funder") {
   const m = await wb.getMarket(id);
   for (const name of wallets) {
-    const kp = keypair(name);
-    const pos = await wb.position(id, kp.publicKey());
-    if (m.status === "Settled" && pos[m.winning] > 0n) {
-      const r = await wb.claim(kp, id);
-      console.log(`  ${name} claimed ${usdc(r.value)} tx ${r.hash}`);
-    } else if (m.status === "Voided" && pos.some((p) => p > 0n)) {
-      const r = await wb.refund(kp, id);
-      console.log(`  ${name} refunded ${usdc(r.value)} tx ${r.hash}`);
-    } else console.log(`  ${name}: nothing to claim`);
+    try {
+      const kp = keypair(name);
+      const pos = await wb.position(id, kp.publicKey());
+      if (m.status === "Settled" && pos[m.winning] > 0n) {
+        const r = await wb.claim(kp, id);
+        console.log(`  ${name} claimed ${usdc(r.value)} tx ${r.hash}`);
+      } else if (m.status === "Voided" && pos.some((p) => p > 0n)) {
+        const r = await wb.refund(kp, id);
+        console.log(`  ${name} refunded ${usdc(r.value)} tx ${r.hash}`);
+      } else console.log(`  ${name}: nothing to claim`);
+    } catch (e) { console.error(`  ${name}: claim failed: ${errMsg(e)}`); process.exitCode = 1; }
   }
   try {
     const r = await wb.withdrawFunder(keypair(funder), id);
@@ -203,7 +263,7 @@ export async function cmdClaim(argv: string[]) {
       if (funderOwes === 0n && held.every((p) => p.every((x) => x === 0n))) continue;
     }
     console.log(`market ${id}:`);
-    await claimAll(wb, id);
+    try { await claimAll(wb, id); } catch (e) { console.error(`  market ${id}: claim FAILED ${errMsg(e)}`); process.exitCode = 1; }
   }
 }
 

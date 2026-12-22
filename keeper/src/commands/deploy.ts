@@ -2,13 +2,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { Asset, Operation } from "@stellar/stellar-sdk";
+import { Asset, Keypair, Operation } from "@stellar/stellar-sdk";
 import {
   BOTS, DEPLOYMENTS_FILE, Deployments, FEEDS, HORIZON_URL, IDENTITIES, NETWORK, NETWORK_PASSPHRASE, PYTH_VERIFIER_TESTNET,
   RPC_URL, TOKEN_CODE, WEB_DEPLOYMENTS_FILE, address, generateIdentity, identityExists, identityForAddress, keypair,
   readDeploymentsPartial, writeDeployments,
 } from "../config.ts";
-import { accountExists, classicBalance, classicTx, contractExists, ensureTrustline, friendbot, submitOp, sv } from "../soroban.ts";
+import { accountExists, classicBalance, classicTx, contractExists, ensureTrustline, friendbot, submitOp, sv, xlmBalance } from "../soroban.ts";
 import { WeekendBell } from "../wb.ts";
 import { contract, deployWasm, findWasm, tokenAsset } from "../util.ts";
 
@@ -103,4 +103,56 @@ export async function cmdFaucet(argv: string[]) {
   if (!positionals[0]) throw new Error("usage: faucet <G...|identity> [--amount 1000]");
   const to = positionals[0].startsWith("G") ? positionals[0] : address(positionals[0]);
   await sendUsdc(to, Number(values.amount));
+}
+
+// ------------------------------------------------------------------ XLM top-up (testnet fees)
+/**
+ * Testnet Soroban rent is priced by total network state; when that is over target, fees climb fast
+ * (22 Dec 2026: create_market ~350 XLM, a trade ~25 XLM). Friendbot only funds new accounts, so a top-up
+ * creates a throwaway account with friendbot (10,000 XLM) and merges it into the target. Testnet only.
+ */
+/** XLM floors and refill targets per identity, sized to the 22 Dec 2026 fees (see docs/RUNBOOK.md, fee budget). */
+export const XLM_POLICY: Record<string, { min: number; target: number }> = {
+  "wb-admin": { min: 15_000, target: 30_000 },
+  "wb-funder": { min: 15_000, target: 30_000 },
+  "wb-sbx-admin": { min: 15_000, target: 30_000 },
+  "wb-guard": { min: 10_000, target: 25_000 },
+  "wb-alice": { min: 3_000, target: 10_000 },
+  "wb-bob": { min: 3_000, target: 10_000 },
+  "wb-carol": { min: 3_000, target: 10_000 },
+};
+export const LIVE_IDENTITIES = ["wb-admin", "wb-funder", "wb-guard", "wb-alice", "wb-bob", "wb-carol"];
+
+export async function topUpXlm(name: string, minXlm = XLM_POLICY[name]?.min ?? 3000, targetXlm = XLM_POLICY[name]?.target ?? 10_000, maxMerges = 4): Promise<number> {
+  const kp = keypair(name);
+  let bal = await xlmBalance(kp.publicKey());
+  if (bal === undefined) throw new Error(`${name} has no account`);
+  let merges = 0;
+  if (bal >= minXlm) return 0;
+  while (bal < targetXlm && merges < maxMerges) {
+    const tmp = Keypair.random();
+    await friendbot(tmp.publicKey());
+    const h = await classicTx(tmp, [Operation.accountMerge({ destination: kp.publicKey() })], `topup ${name}`);
+    merges++;
+    bal = (await xlmBalance(kp.publicKey())) ?? bal;
+    console.log(`  topped up ${name} via friendbot + merge: now ${bal.toFixed(0)} XLM  tx ${h}`);
+  }
+  return merges;
+}
+
+/** topup [identity...] [--min 3000] [--target 8000]: default the live identities. */
+export async function cmdTopup(argv: string[]) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
+    min: { type: "string" }, target: { type: "string" },
+  } });
+  const names = positionals.length ? positionals : LIVE_IDENTITIES;
+  for (const n of names) {
+    try {
+      const min = values.min ? Number(values.min) : XLM_POLICY[n]?.min ?? 3000;
+      const target = values.target ? Number(values.target) : XLM_POLICY[n]?.target ?? 10_000;
+      const before = await xlmBalance(address(n));
+      const k = await topUpXlm(n, min, target);
+      if (!k) console.log(`${n}: ${before?.toFixed(0)} XLM (>= ${min}, no top-up)`);
+    } catch (e) { console.error(`${n}: top-up FAILED ${e instanceof Error ? e.message : String(e)}`); process.exitCode = 1; }
+  }
 }

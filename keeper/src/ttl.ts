@@ -4,7 +4,7 @@ import {
   Address, BASE_FEE, Contract, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, nativeToScVal, rpc, xdr,
 } from "@stellar/stellar-sdk";
 import { NETWORK_PASSPHRASE } from "./config.ts";
-import { server, txLog } from "./soroban.ts";
+import { server, signAssembled, txLog } from "./soroban.ts";
 
 /** testnet state-archival maxEntryTTL is 3,110,400 ledgers (~180 days); extend to just under it. */
 export const MAX_ENTRY_TTL = Number(process.env.WB_MAX_ENTRY_TTL ?? 3_110_400);
@@ -41,7 +41,12 @@ export async function liveUntil(keys: xdr.LedgerKey[]): Promise<(number | undefi
 }
 
 /** One ExtendFootprintTTL tx over `keys`, to `extendTo` ledgers from now. Returns the tx hash. */
-export async function extendTtl(payer: Keypair, keys: xdr.LedgerKey[], label: string, extendTo = MAX_ENTRY_TTL - 1): Promise<string> {
+/** WB_TTL_DAYS caps every extension (rent is priced by network state; 180 days can be very expensive). */
+export const TTL_TARGET = process.env.WB_TTL_DAYS ? Math.floor(Number(process.env.WB_TTL_DAYS) * 17_280) : MAX_ENTRY_TTL - 1;
+/** WB_TTL_DRY=1: build and price the extension, print the fee, submit nothing. */
+const TTL_DRY = !!process.env.WB_TTL_DRY;
+
+export async function extendTtl(payer: Keypair, keys: xdr.LedgerKey[], label: string, extendTo = TTL_TARGET): Promise<string> {
   for (let to = extendTo; ; to = Math.floor(to / 2)) {
     try {
       const acct = await server.getAccount(payer.publicKey());
@@ -49,8 +54,12 @@ export async function extendTtl(payer: Keypair, keys: xdr.LedgerKey[], label: st
         .setSorobanData(new SorobanDataBuilder().setReadOnly(keys).build())
         .addOperation(Operation.extendFootprintTtl({ extendTo: to }))
         .setTimeout(120).build();
-      const prepared = await server.prepareTransaction(tx);
-      prepared.sign(payer);
+      const sim = await server.simulateTransaction(tx);
+      if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
+      const fee = Number(sim.minResourceFee) / 1e7;
+      if (TTL_DRY) { console.log(`  [dry] ${label}: extend ${keys.length} entr${keys.length === 1 ? "y" : "ies"} to ${(to / 17_280).toFixed(0)} d would cost ${fee.toFixed(2)} XLM`); return "(dry run)"; }
+      console.log(`  ${label}: extend to ${(to / 17_280).toFixed(0)} d, resource fee ${fee.toFixed(2)} XLM`);
+      const prepared = signAssembled(tx, sim, payer);
       const sent = await server.sendTransaction(prepared);
       if (sent.status === "ERROR") throw new Error(`send ERROR ${sent.errorResult?.toXDR("base64")}`);
       const res = await server.pollTransaction(sent.hash, { attempts: 60, sleepStrategy: () => 1000 });

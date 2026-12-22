@@ -1,0 +1,101 @@
+// Live tick schedule logic: Christmas weekend (Thu 24 Dec early close, Fri 25 Dec holiday), phases, cadence. No network.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { blackouts, gapAt, guardRefreshEveryS, nextWeekendGap, phaseOf, sessionOpenAt, voidAfterS } from "../src/commands/live.ts";
+import { archivedReference, existingLive, settleDue } from "../src/commands/weekend.ts";
+import { botTurn } from "../src/commands/bots.ts";
+import { Market } from "../src/wb.ts";
+
+const T = (iso: string) => Date.parse(iso);
+const us = (iso: string) => BigInt(T(iso)) * 1000n;
+
+function mk(symbol: string, id: number, status = "Open", replay = false): Market {
+  return {
+    id, symbol, feed_id: 1, funder: "G", ref_ts_us: us("2026-12-24T17:59:59.800Z"), ref_price: 1n, exponent: -2,
+    open_ts_us: us("2026-12-28T14:30:00Z"), close_ts: BigInt(T("2026-12-27T23:00:00Z") / 1000), b: 1n, fee_bps: 100,
+    edges_bps: [0], prior_bps: [5000, 5000], shares: [0n, 0n], collateral: 0n, fees: 0n, deposit: 0n,
+    status, open_price: 0n, winning: 0, replay, created_at: 0n, last_trade_ts: 0n,
+  };
+}
+const xmas = ["TSLA", "QQQ", "VOO"].map((s, i) => mk(s, 2 + i));
+
+test("next weekend from Tue 22 Dec is the Christmas gap: markets open Thu 24 Dec 18:00 UTC (13:00 ET early close)", () => {
+  const g = nextWeekendGap(T("2026-12-22T14:00:00Z"));
+  assert.equal(g.refDate, "2026-12-24");
+  assert.equal(g.openDate, "2026-12-28");
+  assert.equal(g.refTsUs, us("2026-12-24T17:59:59.800Z"));
+  assert.equal(g.closeTs, BigInt(T("2026-12-27T23:00:00Z") / 1000));
+});
+
+test("gapAt: inside the gap only after Thursday's close; Wed→Thu overnight is not a weekend", () => {
+  assert.equal(gapAt(T("2026-12-24T17:59:00Z")), undefined);
+  assert.equal(gapAt(T("2026-12-24T18:00:05Z"))?.openDate, "2026-12-28");
+  assert.equal(gapAt(T("2026-12-25T12:00:00Z"))?.openDate, "2026-12-28"); // Christmas holiday
+  assert.equal(gapAt(T("2026-12-28T14:30:00Z")), undefined);
+  assert.equal(gapAt(T("2026-12-23T23:00:00Z")), undefined);
+  assert.equal(nextWeekendGap(T("2026-12-28T15:00:00Z")).refDate, "2026-12-31"); // New Year: Thu 31 Dec, Fri 1 Jan closed
+});
+
+test("session hours follow the early close", () => {
+  assert.equal(sessionOpenAt(T("2026-12-24T17:55:00Z")), true);
+  assert.equal(sessionOpenAt(T("2026-12-24T18:00:00Z")), false);
+  assert.equal(sessionOpenAt(T("2026-12-25T15:00:00Z")), false);
+  assert.equal(sessionOpenAt(T("2026-12-28T14:30:00Z")), true);
+});
+
+test("guard Pyth refresh only before the weekend close and in Monday's first hour", () => {
+  assert.equal(guardRefreshEveryS(T("2026-12-24T17:30:00Z")), undefined);
+  assert.equal(guardRefreshEveryS(T("2026-12-24T17:45:40Z")), 270);
+  assert.equal(guardRefreshEveryS(T("2026-12-24T17:55:40Z")), 270);
+  assert.equal(guardRefreshEveryS(T("2026-12-24T18:00:40Z")), undefined);
+  assert.equal(guardRefreshEveryS(T("2026-12-28T14:30:40Z")), 570);
+  assert.equal(guardRefreshEveryS(T("2026-12-28T16:00:00Z")), undefined);
+  assert.equal(guardRefreshEveryS(T("2026-12-22T15:00:00Z")), undefined);
+});
+
+test("phases across the Christmas weekend", () => {
+  assert.equal(phaseOf(T("2026-12-22T15:00:00Z"), [], true).phase, "between");
+  assert.equal(phaseOf(T("2026-12-24T18:00:10Z"), [], true).phase, "opening");
+  assert.equal(phaseOf(T("2026-12-24T18:02:00Z"), xmas.slice(0, 2), true).phase, "opening");
+  assert.equal(phaseOf(T("2026-12-25T21:00:00Z"), xmas, true).phase, "trading");
+  assert.equal(phaseOf(T("2026-12-28T02:00:00Z"), xmas, true).phase, "closed");
+  assert.equal(phaseOf(T("2026-12-28T14:31:00Z"), xmas, true).phase, "settling");
+  assert.equal(phaseOf(T("2026-12-28T14:31:00Z"), xmas, null).phase, "awaiting-pyth");
+  assert.equal(phaseOf(T("2026-12-28T14:31:00Z"), xmas, false).phase, "awaiting-pyth");
+  assert.equal(phaseOf(T("2026-12-28T15:00:00Z"), xmas.map((m) => ({ ...m, status: "Settled" })), null).phase, "between");
+  // missed the whole open window: nothing pretends to be live
+  assert.equal(phaseOf(T("2026-12-27T22:30:00Z"), [], true).phase, "between");
+});
+
+test("idempotent open: a live market with the same open blocks a second one; replays don't", () => {
+  const open = us("2026-12-28T14:30:00Z");
+  assert.equal(existingLive(xmas, "tsla", open)?.id, 2);
+  assert.equal(existingLive([mk("TSLA", 9, "Open", true)], "TSLA", open), undefined);
+  assert.equal(existingLive(xmas, "TSLA", us("2027-01-04T14:30:00Z")), undefined);
+});
+
+test("settle is due 5 s after the open; void deadline is 72 h after", () => {
+  assert.equal(settleDue(xmas[0], T("2026-12-28T14:30:04Z")), false);
+  assert.equal(settleDue(xmas[0], T("2026-12-28T14:30:05Z")), true);
+  assert.equal(settleDue({ ...xmas[0], status: "Settled" }, T("2026-12-28T15:00:00Z")), false);
+  assert.equal(voidAfterS(xmas[0]), T("2026-12-31T14:30:00Z") / 1000);
+});
+
+test("relay blackouts cover the timed open and Monday's settle", () => {
+  const b = blackouts(T("2026-12-24T12:00:00Z"));
+  const inAny = (iso: string) => b.some(([a, z]) => T(iso) / 1000 >= a && T(iso) / 1000 <= z);
+  assert.ok(inAny("2026-12-24T17:45:00Z"));
+  assert.ok(inAny("2026-12-24T18:05:00Z"));
+  assert.ok(inAny("2026-12-28T14:35:00Z"));
+  assert.ok(!inAny("2026-12-26T12:00:00Z"));
+});
+
+test("bot rotation changes every cadence slot", () => {
+  const s = T("2026-12-25T21:00:00Z") / 1000;
+  assert.notEqual(botTurn(s, 1800), botTurn(s + 1800, 1800));
+  assert.equal(botTurn(s, 1800), botTurn(s + 1799 - (s % 1800), 1800));
+});
+
+test("no saved reference on a fresh clone", () => {
+  assert.equal(archivedReference("ZZZZ", us("2026-12-24T17:59:59.800Z")), undefined);
+});

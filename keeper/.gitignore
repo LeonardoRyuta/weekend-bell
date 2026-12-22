@@ -1,1 +1,3 @@
 node_modules/
+.live-state.json
+.live-oneshot.lock

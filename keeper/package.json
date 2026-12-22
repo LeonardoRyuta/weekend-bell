@@ -23,6 +23,12 @@
     "scoreboard": "tsx src/cli.ts scoreboard",
     "fetch-pyth": "tsx src/cli.ts fetch-pyth",
     "claim": "tsx src/cli.ts claim",
+    "live:tick": "tsx src/cli.ts live:tick",
+    "live:oneshot": "tsx src/cli.ts live:oneshot",
+    "live:status": "tsx src/cli.ts live:status",
+    "live:check": "tsx src/cli.ts live:check",
+    "guard": "tsx src/cli.ts guard",
+    "topup": "tsx src/cli.ts topup",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
     "lint": "eslint ."

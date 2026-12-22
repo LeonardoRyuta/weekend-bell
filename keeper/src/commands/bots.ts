@@ -135,11 +135,39 @@ export function bucketMid(edges: number[], i: number) {
   return (edges[i - 1] + edges[i]) / 2;
 }
 
+/**
+ * Spaced-out trading for live weekends. Every trade adds a point to the market's mark history (32 points),
+ * so the bots together trade each market at most once per `cadenceMin` (30 min = 16 h of history).
+ * The bot whose turn it is goes first; if an informed bot sees no edge, the next one tries, and the
+ * noise trader (carol) always trades, so `lastprice` never goes stale. Returns the tx hash or undefined.
+ */
+export async function cadenceTrade(wb: WeekendBell, m: Market, r: () => number, o: { cadenceMin?: number; nowS?: number; signalBps?: number } = {}) {
+  const nowS = o.nowS ?? Math.floor(Date.now() / 1000);
+  const cadenceS = (o.cadenceMin ?? 30) * 60;
+  if (m.status !== "Open" || nowS >= Number(m.close_ts)) return undefined;
+  if (nowS - Number(m.last_trade_ts) < cadenceS) return undefined;
+  const turn = botTurn(nowS, cadenceS);
+  for (let k = 0; k < WEEKEND_BOTS.length; k++) {
+    const spec = WEEKEND_BOTS[(turn + k) % WEEKEND_BOTS.length];
+    try {
+      const h = await beliefTrade(wb, m, spec, r, o.signalBps);
+      if (h) return h;
+    } catch (e) { console.log(`  ${spec.wallet}: ${errMsg(e)}`); }
+  }
+  return undefined;
+}
+
+/** Which bot starts this cadence slot (rotates alice, bob, carol). */
+export const botTurn = (nowS: number, cadenceS: number) => Math.floor(nowS / cadenceS) % WEEKEND_BOTS.length;
+
 export async function cmdBots(argv: string[]) {
   const { values } = parseArgs({ args: argv, options: {
     market: { type: "string" }, rounds: { type: "string", default: "1" }, seed: { type: "string" },
     strategy: { type: "string", default: "random" }, loop: { type: "string" }, "write-labels": { type: "boolean" },
+    cadence: { type: "string" },
   } });
+  // --cadence <min> (weekend strategy): at most one bot trade per market per <min> minutes (see cadenceTrade)
+  const cadenceMin = values.cadence ? Number(values.cadence) : undefined;
   if (values["write-labels"]) {
     const d = readDeployments();
     writeDeployments({ ...d, bots: botLabels(WEEKEND_BOTS, (w) => keypair(w).publicKey()) });
@@ -161,6 +189,11 @@ export async function cmdBots(argv: string[]) {
       if (values.strategy === "random") { await botTrades(wb, id, Number(values.rounds), seed); continue; }
       const signal = values.strategy === "weekend" ? await perpMoveBps(m).catch(() => undefined) : undefined;
       if (values.strategy === "weekend" && signal === undefined) console.log("  no perp signal for this symbol: informed bots fall back to the noisy view");
+      if (cadenceMin !== undefined) {
+        const h = await cadenceTrade(wb, m, r, { cadenceMin, signalBps: signal });
+        if (!h) console.log(`  no trade (last trade ${Math.round((now - Number(m.last_trade_ts)) / 60)} min ago, cadence ${cadenceMin} min)`);
+        continue;
+      }
       for (let k = 0; k < Number(values.rounds); k++) {
         for (const spec of WEEKEND_BOTS) {
           try { await beliefTrade(wb, m, spec, r, signal); } catch (e) { console.log(`  ${spec.wallet}: ${errMsg(e)}`); }
