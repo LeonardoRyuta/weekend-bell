@@ -16,6 +16,10 @@ export interface Toast {
   kind: 'ok' | 'error' | 'info';
   text: string;
   hash?: string;
+  /** Label of the transaction link (default "View on Stellar"). */
+  hashLabel?: string;
+  /** A second, quieter line under the text. */
+  detail?: string;
   /** Extra links under the text ("Who uses this price? ›"). */
   actions?: { label: string; href: string }[];
 }

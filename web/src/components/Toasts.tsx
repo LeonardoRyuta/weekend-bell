@@ -60,9 +60,10 @@ export function Toasts() {
           <span className="status-glyph" aria-hidden="true" />
           <div className="status-main">
             <p className="status-title">{t.text}</p>
+            {t.detail && <p className="status-body">{t.detail}</p>}
             {(t.hash || t.actions?.length) && (
               <div className="status-actions">
-                {t.hash && <Receipt hash={t.hash} label="View on Stellar" />}
+                {t.hash && <Receipt hash={t.hash} label={t.hashLabel ?? 'View on Stellar'} />}
                 {t.actions?.map((a) => (
                   <a key={a.href} className="status-link" href={a.href} onClick={() => dismiss(t.id)}>
                     {a.label}

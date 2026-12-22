@@ -70,3 +70,9 @@ export function moveText(d: number): string {
   const s = v < 0.005 ? '$0.00' : `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   return `${d < 0 && v >= 0.005 ? '−' : '+'}${s}`;
 }
+
+/** The buy confirmation: "Bet placed: $10 on Tesla higher. Result at 22:30." */
+export function boughtText(o: { amount: number; name: string; side: Side; resultAt: string }): string {
+  const amt = Number.isInteger(o.amount) ? `$${o.amount}` : `$${o.amount.toFixed(2)}`;
+  return `Bet placed: ${amt} on ${o.name} ${o.side}. Result at ${o.resultAt}.`;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moveText, multipleText, sideQuote } from './sides';
+import { boughtText, moveText, multipleText, sideQuote } from './sides';
 import { EDGES_12_BPS } from '../lib/mock';
 import * as L from '../lib/lmsr';
 import type { Market, MarketSnapshot } from '../lib/types';
@@ -44,5 +44,12 @@ describe('Higher / Lower quotes', () => {
     expect(moveText(0.071)).toBe('+$0.07');
     expect(moveText(-0.12)).toBe('−$0.12');
     expect(moveText(0.001)).toBe('+$0.00');
+  });
+});
+
+describe('boughtText', () => {
+  it('says what was bought and when the result comes', () => {
+    expect(boughtText({ amount: 10, name: 'Tesla', side: 'higher', resultAt: '22:30' })).toBe('Bet placed: $10 on Tesla higher. Result at 22:30.');
+    expect(boughtText({ amount: 2.5, name: 'US500', side: 'lower', resultAt: 'Monday’s open (9:30 ET)' })).toBe('Bet placed: $2.50 on US500 lower. Result at Monday’s open (9:30 ET).');
   });
 });

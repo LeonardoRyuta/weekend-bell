@@ -10,7 +10,7 @@ import { maxCostFor } from '../lib/draw';
 import { recordTrade } from '../bets/ledger';
 import { explainError } from '../status/errors';
 import type { MarketSnapshot } from '../lib/types';
-import { moveText, multipleText, sideQuote, type Side, type SideQuote } from './sides';
+import { boughtText, moveText, multipleText, sideQuote, type Side, type SideQuote } from './sides';
 import { alreadyBought, feeTrouble, clearPick, heldOn, isInAppBrowser, loadPick, savePick } from './quickPick';
 import { describeBuckets } from './ticket';
 import { bucketRanges } from '../lib/format';
@@ -144,20 +144,28 @@ export function QuickTicket({ snap, side, onClose, onDone, resumed }: { snap: Ma
     recordTrade(client.contractId, user, m.id, paid, { symbol: m.symbol, where: describeBuckets(bucketRanges(m), plan.buckets) });
     clearPick();
     bump();
+    // A buy that landed although its answer was an error has no hash here: find it in the events.
+    let tx = hash;
+    if (!tx && client.recentTrades) {
+      const mine = (await client.recentTrades(m.id, 50).catch(() => [])).find((t) => t.kind === 'buy' && t.user === user);
+      tx = mine?.txHash ?? '';
+    }
     notify({
       kind: 'ok',
-      text: practice ? `You moved ${name}’s ${at} price ${moveText(moved)}.` : `You moved ${name}’s Monday forecast ${moveText(moved)}.`,
-      hash: hash || undefined,
+      text: boughtText({ amount, name, side, resultAt: practice ? at : mode === 'mock' ? 'the open' : 'Monday’s open (9:30 ET)' }),
+      detail: practice ? `You moved the crowd’s ${at} price ${moveText(moved)}.` : `You moved ${name}’s Monday forecast ${moveText(moved)}.`,
+      hash: tx || undefined,
+      hashLabel: 'View transaction',
       actions: practice ? [{ label: 'How it works ›', href: '#/about' }] : [{ label: 'Who uses this price? ›', href: '#/developers' }],
     });
-    onDone({ marketId: m.id, side, moved, hash });
+    onDone({ marketId: m.id, side, moved, hash: tx });
   };
 
   const step = stage.kind === 'running' ? (stage.step ?? (quick?.phase === 'money' ? 2 : quick?.phase === 'ready' ? 3 : 1)) : null;
   const stepText = step === 1 ? 'Setting up your free account… 1/3' : step === 2 ? 'Adding $1,000 test money… 2/3' : 'Placing your bet… 3/3';
   const slow = stage.kind === 'running' && now - stage.since > SLOW_MS;
   const shown = stage.kind === 'changed' ? stage.q : q;
-  const free = client.mode === 'testnet' || client.mode === 'mock';
+  const free = client.mode === 'testnet';
 
   return (
     <div className="qt-wrap">
@@ -226,7 +234,7 @@ export function QuickTicket({ snap, side, onClose, onDone, resumed }: { snap: Ma
         )}
 
         <button type="button" className={`btn btn-lg btn-block qt-buy ${side === 'higher' ? 'btn-up' : 'btn-down'}`} disabled={running || !q || stage.kind === 'changed'} onClick={() => void buy()}>
-          {stage.kind === 'error' ? 'Try again' : `Buy $${amount}${free ? ': free' : ''}`}
+          {stage.kind === 'error' ? 'Try again' : `Buy $${amount}${free ? ' (fees covered)' : ''}`}
         </button>
         <p className="muted small qt-fine">
           {address ? 'Free test money. What you pay is the most you can lose.' : 'No wallet needed. Free test money.'}

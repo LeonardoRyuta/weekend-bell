@@ -112,6 +112,18 @@
 .hero-ref {
   font-size: 14px;
 }
+.hero-why {
+  margin-top: -4px;
+}
+.hero-why a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+.hero-why a:hover {
+  color: var(--text);
+}
 .hero-foot {
   display: flex;
   align-items: center;
@@ -428,6 +440,7 @@
   .hero-chart { order: 5; }
   .hero-down { order: 6; }
   .hero-btns { order: 7; }
+  .hero-why { order: 7; }
   .hero-closed { order: 8; }
   .hero-foot { order: 9; }
 }

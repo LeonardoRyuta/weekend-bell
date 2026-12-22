@@ -316,6 +316,14 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow }: { snap: MarketS
           <div ref={btnRef} className="hero-btns">
             <SideButtons snap={snap} onPick={onPick} disabled={!trading} />
           </div>
+          {!mock && (
+            <p className="hero-why small">
+              <a href="#/developers">
+                {practice ? 'Weekend markets turn these bets into a price that lending apps on Stellar read' : 'These bets make the weekend price that lending apps on Stellar read'}{' '}
+                ›
+              </a>
+            </p>
+          )}
           {!trading && <p className="muted small hero-closed">{practice ? 'Bets on this round are closed. The next round opens in a moment.' : 'Trading has closed. The result comes at the 09:30 ET open.'}</p>}
 
           <div className="hero-foot">
