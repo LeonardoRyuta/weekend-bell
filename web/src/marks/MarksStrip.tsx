@@ -48,15 +48,17 @@ function MarkCard({ pick, now, mode }: { pick: MarkPick; now: number; mode: Site
   const view = useMark(pick.symbol);
   const name = displayName(pick.symbol);
   const practice = isPracticeSymbol(pick.symbol);
-  const onChain = view?.price != null ? markUsd(view.price, view.decimals) : null;
+  // lastprice answers for the newest market per symbol, and practice rounds overlap. So a card's
+  // number always comes from its own market (implied_open / get_market), never from lastprice.
   const open = pick.open;
   const settled = !open ? pick.settled : null;
 
   if (open) {
     const m = open.market;
     const ref = refUsd(m);
-    // The contract's lastprice is the headline; it equals implied_open while this market trades.
-    const mark = onChain ?? open.impliedOpen;
+    // Each card shows its own market's implied open (the contract's implied_open). On the live site that
+    // is also what lastprice returns while the newest market trades.
+    const mark = open.impliedOpen;
     const ch = changeVs(ref, mark);
     const band = markBand(ref, open.odds, m.edges_bps);
     const trading = phaseOf(m, now) === 'Trading';
@@ -105,7 +107,7 @@ function MarkCard({ pick, now, mode }: { pick: MarkPick; now: number; mode: Site
   if (settled) {
     const m = settled.market;
     const ref = refUsd(m);
-    const opened = onChain ?? openUsd(m);
+    const opened = openUsd(m);
     const ch = changeVs(ref, opened);
     const day = nyDate(openDate(m), { weekday: 'short', day: 'numeric', month: 'short' });
     return (
