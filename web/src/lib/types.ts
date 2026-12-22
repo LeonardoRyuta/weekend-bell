@@ -129,7 +129,8 @@ export interface WeekendBellClient {
   readonly contractId: string;
   readonly deployments?: Deployments;
 
-  listMarkets(): Promise<MarketSnapshot[]>;
+  /** The deployment's markets (a rolling sandbox: the newest ones) plus any ids in `include`, newest first. */
+  listMarkets(opts?: { include?: readonly number[] }): Promise<MarketSnapshot[]>;
   getMarket(id: number): Promise<MarketSnapshot>;
   quoteBuy(id: number, shares: bigint[]): Promise<bigint>;
   quoteSell(id: number, shares: bigint[]): Promise<bigint>;

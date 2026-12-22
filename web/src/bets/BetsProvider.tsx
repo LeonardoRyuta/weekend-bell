@@ -5,11 +5,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../state';
 import { DEPLOYMENT_FILES, loadDeployments, type DeploymentName } from '../lib/client';
-import { toUsdc } from '../lib/format';
-import type { MarketSnapshot, WeekendBellClient } from '../lib/types';
-import { marketMode } from '../copy';
-import { aggregate, collectable, type Bet, type BetInput } from './aggregate';
+import { marketsFeed } from '../lib/useMarkets';
+import { aggregate, collectable, type Bet } from './aggregate';
 import { readLedger, type Ledger } from './ledger';
+import { newCaches, readSource, type Source } from './sources';
 import { applyMarks, reconcileMarks } from './optimistic';
 
 export interface BetsView {
@@ -38,54 +37,6 @@ export function useBets(): BetsView {
   return v;
 }
 
-/** Runs fn over xs with at most n in flight. */
-async function pool<T, R>(xs: T[], n: number, fn: (x: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(xs.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(n, xs.length) }, async () => {
-      while (next < xs.length) {
-        const i = next++;
-        out[i] = await fn(xs[i]);
-      }
-    }),
-  );
-  return out;
-}
-
-interface Source {
-  name: string;
-  client: WeekendBellClient;
-}
-
-/** Positions and what was paid, for every market one client lists. */
-async function readSource(src: Source, address: string, paidCache: Map<string, number>): Promise<BetInput[]> {
-  const { client } = src;
-  const markets = await client.listMarkets();
-  const ledger = readLedger(client.contractId, address);
-  const rows = await pool(markets, 8, async (snap: MarketSnapshot) => {
-    const position = await client.position(snap.market.id, address).catch(() => null);
-    return position ? { snap, position } : null;
-  });
-  const held = rows.filter((r): r is { snap: MarketSnapshot; position: bigint[] } => !!r && r.position.some((s) => s > 0n));
-  return pool(held, 4, async ({ snap, position }) => {
-    const id = snap.market.id;
-    let paid: number | null = ledger[id]?.paid ?? null;
-    const cacheKey = `${client.contractId}:${id}:${address}`;
-    if (paid === null && paidCache.has(cacheKey)) paid = paidCache.get(cacheKey)!;
-    if (paid === null && client.recentTrades) {
-      const trades = await client.recentTrades(id, 200).catch(() => []);
-      const mine = trades.filter((t) => t.user === address);
-      if (mine.length) {
-        paid = mine.reduce((a, t) => a + (t.kind === 'buy' ? 1 : -1) * toUsdc(t.amount), 0);
-        paidCache.set(cacheKey, paid);
-      }
-    }
-    const voidPrices = snap.market.status === 'Voided' ? await client.voidPrices(id).catch(() => null) : null;
-    return { deployment: src.name, mode: marketMode(client, snap.market), snap, position, paid, voidPrices };
-  });
-}
-
 export function BetsProvider({ children }: { children: ReactNode }) {
   const { client, address, version, deployment, available } = useApp();
   const [bets, setBets] = useState<Bet[] | null>(null);
@@ -93,7 +44,7 @@ export function BetsProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [others, setOthers] = useState<Source[]>([]);
-  const paidCache = useRef(new Map<string, number>());
+  const caches = useRef(newCaches());
   const here = client.mode === 'mock' ? 'mock' : deployment;
   // Collected in this session but maybe not yet visible to the network (marketId -> when).
   const [marks, setMarks] = useState<Map<number, number>>(() => new Map());
@@ -127,7 +78,12 @@ export function BetsProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     const startedAt = Date.now();
     const sources: Source[] = [{ name: here, client }, ...others];
-    void Promise.all(sources.map((s) => readSource(s, address, paidCache.current).catch((e: Error) => (s.client === client ? Promise.reject(e) : []))))
+    // The deployment in use shares the app's markets feed (one poller); the other one is read on
+    // demand at most once a minute. Settled markets come from the shared cache either way.
+    const list = (s: Source) => () => marketsFeed(s.client).latest(s.client === client ? 20_000 : 60_000);
+    void Promise.all(
+      sources.map((s) => readSource(s, address, caches.current, version, list(s)).catch((e: Error) => (s.client === client ? Promise.reject(e) : []))),
+    )
       .then((lists) => {
         if (!alive) return;
         const fresh = aggregate(lists.flat(), Date.now());
@@ -142,11 +98,16 @@ export function BetsProvider({ children }: { children: ReactNode }) {
     };
   }, [client, address, version, tick, others, here]);
 
-  // Re-read every 30 s so open bets move to waiting and then won or lost on their own.
+  // Re-read every 30 s (not while the tab is hidden) so open bets move to waiting and then won or lost on their own.
   useEffect(() => {
     if (!address) return;
-    const t = setInterval(() => setTick((n) => n + 1), 30_000);
-    return () => clearInterval(t);
+    const t = setInterval(() => document.visibilityState !== 'hidden' && setTick((n) => n + 1), 30_000);
+    const vis = () => document.visibilityState === 'visible' && setTick((n) => n + 1);
+    document.addEventListener('visibilitychange', vis);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', vis);
+    };
   }, [address]);
 
   const reload = useCallback(() => setTick((n) => n + 1), []);

@@ -30,7 +30,7 @@ import { friendbotAndWait } from './aa/friendbot';
 import { Buffer } from 'buffer';
 import * as L from './lmsr';
 import { pythToUsd } from './format';
-import { SnapshotLoader } from './snapshots';
+import { MarketCache, marketCacheFor } from './marketCache';
 import {
   ContractError,
   ERROR_TEXT,
@@ -202,35 +202,41 @@ export class StellarClient implements WeekendBellClient {
     return scValToNative(sim.result.retval) as T;
   }
 
-  private snapshots = new SnapshotLoader((id) => this.snapshot(id));
+  /** Shared by every client for this contract: final markets are read once, open ones cheaply. */
+  private get cache(): MarketCache {
+    return marketCacheFor(`${this.deployments.rpcUrl}|${this.contractId}`, () =>
+      new MarketCache({
+        count: async () => Number(await this.read(this.contract, 'market_count')),
+        market: async (id) => decodeMarket(await this.read<Record<string, unknown>>(this.contract, 'get_market', u32(id))),
+        derived: (m) => this.derived(m),
+      }),
+    );
+  }
 
-  private async snapshot(id: number): Promise<MarketSnapshot> {
-    const idv = u32(id);
-    const [raw, oddsRaw, implied] = await Promise.all([
-      this.read<Record<string, unknown>>(this.contract, 'get_market', idv),
+  private async derived(market: Market): Promise<{ odds: number[]; impliedOpen: number }> {
+    const idv = u32(market.id);
+    const [oddsRaw, implied] = await Promise.all([
       this.read<unknown[]>(this.contract, 'odds', idv),
       this.read<unknown>(this.contract, 'implied_open', idv).catch(() => null),
     ]);
-    const market = decodeMarket(raw);
     const odds = oddsRaw.map((x) => Number(big(x)) / ODDS_SCALE);
     const ref = pythToUsd(market.ref_price, market.exponent);
     const impliedOpen = implied !== null ? Number(big(implied)) / 1e7 : L.impliedOpen(ref, odds, market.edges_bps);
-    return { market, odds, impliedOpen };
+    return { odds, impliedOpen };
   }
 
-  async listMarkets(): Promise<MarketSnapshot[]> {
-    const count = Number(await this.read(this.contract, 'market_count'));
-    // A rolling sandbox adds a round per symbol every 30 minutes: read only the newest ones.
-    const from = this.deployments.rolling ? Math.max(0, count - ROLLING_WINDOW) : 0;
-    const ids = Array.from({ length: count - from }, (_, i) => from + i);
-    // At most a few reads in flight, each retried with backoff; a read that still fails keeps
-    // the last good snapshot (marked stale) instead of dropping the round from the list.
-    const res = await this.snapshots.load(ids);
-    return res.sort((a, b) => b.market.id - a.market.id);
+  /**
+   * The newest markets (a rolling sandbox: the last ROLLING_WINDOW) plus any ids in `include`
+   * (old bets), newest first. Settled markets come from the shared cache; open ones are re-read.
+   * A read that keeps failing returns the last good snapshot (marked stale), never a gap.
+   */
+  listMarkets(opts?: { include?: readonly number[] }): Promise<MarketSnapshot[]> {
+    return this.cache.list(this.deployments.rolling ? ROLLING_WINDOW : null, opts?.include ?? []);
   }
 
+  /** Always re-reads an open market (before a trade); a settled one comes from the cache. */
   getMarket(id: number) {
-    return this.snapshot(id);
+    return this.cache.one(id, true);
   }
 
   async quoteBuy(id: number, shares: bigint[]) {
@@ -321,10 +327,17 @@ export class StellarClient implements WeekendBellClient {
     }
   }
 
+  /** decimals() never changes: read once. */
+  private decimals: Promise<unknown> | null = null;
+
   async oracle(symbol: string): Promise<OracleView> {
     const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(symbol)]);
+    this.decimals ??= this.read<unknown>(this.contract, 'decimals').catch((e) => {
+      this.decimals = null;
+      throw e;
+    });
     const [decimals, last] = await Promise.all([
-      this.read<unknown>(this.contract, 'decimals'),
+      this.decimals,
       this.read<{ price?: unknown; timestamp?: unknown } | null | undefined>(this.contract, 'lastprice', asset),
     ]);
     return {

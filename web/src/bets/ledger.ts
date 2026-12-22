@@ -56,3 +56,35 @@ export function recordCollect(contractId: string, address: string, marketId: num
   l[marketId] = { ...e, ...meta, paid, collected: amount, collectedAt: now };
   write(contractId, address, l, store);
 }
+
+const heldKey = (contractId: string, address: string) => `weekend-bell.held.v1:${contractId}:${address}`;
+
+/**
+ * Every market id this browser has seen the address hold a position on, or has a ledger entry for.
+ * The portfolio reads these explicitly, so a bet stays collectable after it leaves the rolling window.
+ */
+export function knownMarketIds(contractId: string, address: string, store: Store | null = storage()): number[] {
+  const ids = new Set(Object.keys(readLedger(contractId, address, store)).map(Number));
+  try {
+    const raw = store?.getItem(heldKey(contractId, address));
+    const v = raw ? (JSON.parse(raw) as unknown) : null;
+    if (Array.isArray(v)) for (const x of v) if (typeof x === 'number') ids.add(x);
+  } catch {
+    /* unreadable: the ledger ids still count */
+  }
+  return [...ids].filter((x) => Number.isInteger(x) && x >= 0).sort((a, b) => a - b);
+}
+
+/** Remembers market ids where the address holds a position (see knownMarketIds). */
+export function rememberHeld(contractId: string, address: string, ids: readonly number[], store: Store | null = storage()): void {
+  const before = knownMarketIds(contractId, address, store);
+  const all = [...new Set([...before, ...ids])].sort((a, b) => a - b);
+  if (all.length === before.length) return;
+  try {
+    const raw = store?.getItem(heldKey(contractId, address));
+    const prev = raw ? (JSON.parse(raw) as number[]) : [];
+    store?.setItem(heldKey(contractId, address), JSON.stringify([...new Set([...(Array.isArray(prev) ? prev : []), ...ids])].sort((a, b) => a - b)));
+  } catch {
+    /* storage full or blocked */
+  }
+}

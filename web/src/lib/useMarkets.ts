@@ -1,26 +1,30 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useApp } from '../state';
-import type { MarketSnapshot } from './types';
+import { Feed } from './feed';
+import type { MarketSnapshot, WeekendBellClient } from './types';
 
-/** Every market on this deployment, re-read every 15 s and after each write. */
+/** Every view of a client's markets shares this feed: one poller, paused while the tab is hidden. */
+const feeds = new WeakMap<WeekendBellClient, Feed<MarketSnapshot[]>>();
+export function marketsFeed(client: WeekendBellClient): Feed<MarketSnapshot[]> {
+  let f = feeds.get(client);
+  if (!f) feeds.set(client, (f = new Feed(() => client.listMarkets(), { intervalMs: 15_000 })));
+  return f;
+}
+
+/** Every market on this deployment, re-read every 15 s (while the tab is visible) and after each write. */
 export function useMarkets() {
   const { client, version } = useApp();
-  const [markets, setMarkets] = useState<MarketSnapshot[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [tries, setTries] = useState(0);
+  const feed = marketsFeed(client);
+  const state = useSyncExternalStore(feed.subscribe, feed.getState);
+  // After a write (version bump) every view wants fresh figures: one shared read.
+  const first = useRef(true);
   useEffect(() => {
-    let live = true;
-    const load = () =>
-      client
-        .listMarkets()
-        .then((m) => live && (setMarkets(m), setError(null)))
-        .catch((e: Error) => live && setError(e.message));
-    void load();
-    const t = setInterval(load, 15_000);
-    return () => {
-      live = false;
-      clearInterval(t);
-    };
-  }, [client, version, tries]);
-  return { markets, error, retry: useCallback(() => setTries((n) => n + 1), []) };
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    void feed.refresh();
+  }, [feed, version]);
+  const retry = useCallback(() => void feed.refresh(), [feed]);
+  return { markets: state.value, error: state.value === null ? state.error : null, retry };
 }
