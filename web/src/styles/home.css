@@ -562,3 +562,94 @@
   flex-wrap: wrap;
   gap: var(--s-2);
 }
+
+/* More rounds + the weekend price feed side by side */
+.home-row {
+  display: grid;
+  gap: var(--s-5);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .home-row {
+    grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+  }
+  .home-row-solo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+}
+.feed-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+.feed-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.feed-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.feed-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.feed-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.feed-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: none;
+}
+.feed-live .feed-dot {
+  background: var(--up);
+}
+.feed-weekend .feed-dot {
+  background: var(--brand);
+}
+.feed-held .feed-dot {
+  background: var(--warn);
+}
+.feed-refused .feed-dot {
+  background: var(--down);
+}
+.feed-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-weight: 600;
+}
+.feed-fc {
+  color: var(--brand);
+  font-weight: 600;
+}
+.feed-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.proof-unscored .proof-cell .num {
+  color: var(--muted);
+}

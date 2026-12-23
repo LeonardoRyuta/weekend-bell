@@ -37,9 +37,10 @@ export function ProofStrip() {
       </header>
       <ul className="proof-rows">
         {rows.map((m) => {
-          const v = verdict(m);
+          // A market nobody traded is not scored: no winner highlighted.
+          const v = m.trades === 0 ? null : verdict(m);
           return (
-            <li key={`${m.contractId ?? ''}${m.marketId}`} className="proof-row">
+            <li key={`${m.contractId ?? ''}${m.marketId}`} className={`proof-row${m.trades === 0 ? ' proof-unscored' : ''}`}>
               <span className="proof-name">
                 <Avatar symbol={m.symbol} size="sm" />
                 {displayName(m.symbol)}
@@ -52,7 +53,7 @@ export function ProofStrip() {
                 <span className="muted small">Friday close</span>
                 <span className={`num ${v === 'friday' ? 'up' : ''}`}>off {missPct(m.fridayErrorBps)}</span>
               </span>
-              <span className="proof-cell proof-note muted small">{m.trades === 0 ? 'No trades: forecast was the starting guess' : `${m.trades} trades`}</span>
+              <span className="proof-cell proof-note muted small">{m.trades === 0 ? 'No trades, not scored' : `${m.trades} trades`}</span>
             </li>
           );
         })}

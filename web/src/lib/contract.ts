@@ -366,6 +366,18 @@ export class StellarClient implements WeekendBellClient {
     };
   }
 
+  /**
+   * Weekend Guard's quote(Asset::Stellar(token)): what a lender reading lastprice gets now, and why.
+   * Read-only simulation; the guard id comes from the caller (marks/onchain.ts).
+   */
+  async guardQuote(guardId: string, token: string): Promise<GuardQuote> {
+    const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Stellar'), new Address(token).toScVal()]);
+    const raw = await this.read<[unknown, { price?: unknown; timestamp?: unknown } | null | undefined]>(new Contract(guardId), 'quote', asset);
+    const v = Array.isArray(raw?.[0]) ? String((raw[0] as unknown[])[0]) : String(raw?.[0] ?? '');
+    const p = raw?.[1];
+    return { verdict: v, price: p && p.price !== undefined ? big(p.price) : null, timestamp: p && p.timestamp !== undefined ? big(p.timestamp) : null };
+  }
+
   async settleTxHash(id: number): Promise<string | null> {
     // RPC keeps about 7 days of events and scans a limited window per request, so start
     // near the market's trading cutoff (settlement always comes after it) and page forward.
@@ -562,6 +574,15 @@ export class StellarClient implements WeekendBellClient {
     const res = await this.signAndSend(user, tx);
     return { hash: res.hash };
   }
+}
+
+export interface GuardQuote {
+  /** The guard's Verdict variant: "Regular", "Weekend", "WeekendClamped", "Held", "StalePrice"… */
+  verdict: string;
+  /** 7 decimals, USD. */
+  price: bigint | null;
+  /** Unix seconds. */
+  timestamp: bigint | null;
 }
 
 /** Public testnet RPC used for reads when the deployment's own RPC stops answering (CORS-open). */

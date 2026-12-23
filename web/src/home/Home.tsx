@@ -22,6 +22,8 @@ import { pickHero } from './pick';
 import { ProofStrip } from './ProofStrip';
 import { PreHero } from './PreHero';
 import { MyRounds } from './MyRounds';
+import { FeedPanel } from './FeedPanel';
+import { deploymentHref } from '../onboarding/site';
 import { BetweenWeekends } from './BetweenWeekends';
 import { HowSheet } from '../pages/About';
 import { QuickTicket, type Bought } from '../trade/QuickTicket';
@@ -184,7 +186,8 @@ export function HomePage() {
         </section>
       )}
 
-      {others.filter((s) => phaseOf(s.market, now) === 'Trading').length > 0 && (
+      <div className={`home-row${others.filter((s) => phaseOf(s.market, now) === 'Trading').length ? '' : ' home-row-solo'}`}>
+        {others.filter((s) => phaseOf(s.market, now) === 'Trading').length > 0 && (
         <section className="home-more" aria-labelledby="more-h">
           <div className="home-more-head">
             <h2 id="more-h" className="section-title">
@@ -201,6 +204,9 @@ export function HomePage() {
           </div>
         </section>
       )}
+
+        {client.mode === 'testnet' && <FeedPanel />}
+      </div>
 
       {markets && <ProofStrip />}
 
@@ -338,7 +344,15 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow }: { snap: MarketS
           <h1 id="hero-h" className="hero-title">
             {headline}
           </h1>
-          <p className="hero-sub">{sub}</p>
+          <p className="hero-sub">
+            {sub}
+            {practice && ww.inWeekend && client.mode === 'testnet' && (
+              <>
+                {' '}
+                <a href={deploymentHref('main')}>The weekend market is open ›</a>
+              </>
+            )}
+          </p>
 
           <div className="hero-figure">
             <p className="hero-label muted">{live ? 'Live price' : practice ? 'Crowd expects' : 'Monday open forecast'}</p>
