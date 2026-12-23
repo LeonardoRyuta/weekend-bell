@@ -10,6 +10,7 @@ Explorer: `https://stellar.expert/explorer/testnet/tx/<hash>`. All on Stellar **
 | [Weekend Guard and lender](#weekend-guard-and-demo-lender-21-dec-2026) | `CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT`, `CDNZHUSMHCZVSU4WAM33RC7CFUDSNDQW7MAEFGGGQKLYP4A5OCTTMDNS` |
 | [Weekend 2 preparation](#weekend-2-preparation-operations-22-dec-2026) | top-ups, TTLs, fee bumps, holiday check, rehearsal |
 | [Rolling practice sandbox](#rolling-practice-sandbox-synthetic-oracle-21-dec-2026) | `CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q` |
+| [On-chain grader](#on-chain-grader-wb_grader-23-dec-2026) | `wb_grader` `CDVUMOJGEJT666MASY47NQ37NG5CKND4RCSCLLBO5WNBWMWDTEXUCRTH` |
 | [Live weekend 1](#live-weekend-1-18-21-dec) and [v2](#contract-v2-17-dec-2026-security-review-fixes) | `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` |
 | [v1 (superseded)](#superseded-contract-v1-17-dec-2026) | `CBC6DCBAFZUTG22AARCABYXBSJ6KBS6RW52J55BHM2DVHLT43BS4XKCF` |
 
@@ -193,6 +194,21 @@ A fresh test wallet signed in through the web app on the sandbox. The account is
 | settle #2 SYNTH_C (bucket 7) / withdraw / bot claims | `bffcc041308ffbd17cbed4f627a227319f213e01297a6501582b433017a19afa` / `9bf37a37e486ec77beeb339b88170bf12878aa5d5cf1b158cee3289ed8375f5e` / `86330ba0ecd66490663df1a11ab87570cd33f90c879be1928ffb0e9b4883b7f0`, `cf7256d206bcf80e911d8a1a205fb80681dbf16a154a75b42bb23cec515d8c76` |
 | next round: create #3 / #4 / #5 | `8e258011836a9a6d353f845e0fac47780e1d0196fc672af2ac05fb585b2aeb19` / `42fded0be4c9c82aec0de5a94585a0c6c87b7eabfb8319a7e60d8b5263c2b644` / `0c23572eb937e08b7f75007ecf9d6ea3c9f916060412a55f9d4e0ee5b8d7691f` |
 | bot buys on #3 / #4 | `a7a7faad6f89d3fa8c3f152095160ef377973c8d5a47e55a72139f98555224e7` / `56d288dcc6be3ec3338906ec4ed666bdf503603aa3018991075b341ad92509ab` |
+
+## On-chain grader `wb_grader` (23 Dec 2026)
+Admin-less, permissionless report card ([contracts/wb-grader](../contracts/wb-grader/README.md)): `grade(bell, market_id)` stores a settled market's closing forecast, Friday close and verified open, and both errors in bps; `record(symbol)` keeps the tally. Bells fixed at deploy: v2 `CB63FPWJ…CAGT` and v3 `CBY7KWF4…SZ6D`. Deployed and graded from fresh friendbot accounts.
+
+| Step | Transaction |
+|---|---|
+| upload wasm `77ed7c34bef55ef411c3ff780fbb65a64d0306bab7c2f6c248223b95c7500259` | `d4c3be2f798ada3d625f7815b8e711405b17957e9dbb468bbd079e20cd73dfca` |
+| deploy `CDVUMOJGEJT666MASY47NQ37NG5CKND4RCSCLLBO5WNBWMWDTEXUCRTH` (no admin) | `1c4b841d702ea8f642916d7b3277c7b3fca8c8b5ecfb3b1b5326a7eba5083197` |
+| grade weekend 1, v2 #2 TSLA: not scored (no trades) | `11de9c2b171c1b19a5cac4387e45544d4b3f3038d158777628f3d528a1a63a4f` |
+| grade weekend 1, v2 #3 QQQ: not scored (no trades) | `f71eb68eae36ac00634fa6bbdc9f85ee6b1c8eac13653a65a6e856e81c3d5442` |
+| grade weekend 1, v2 #4 VOO: not scored (no trades) | `01d74bfce21201f94b4e531cdd7fe6e2b1fc105fd1ed26c446a11e9ec91782ba` |
+| `grade` on v3 #0 (replay proof) | refused in simulation: #4 Replay |
+
+`scorecard()` after weekend 1: graded 3, scored 0. Weekend 2 (trades from house bots run by us) is graded with `npm run grade` after Mon 28 Dec 16:00 UTC.
+<!-- TODO-MON: weekend 2 grade txs -->
 
 ## Live weekend 1 (18-21 Dec)
 Opened 2026-12-18 22:36 UTC with `npm run open-weekend -- --symbols TSLA,QQQ,VOO` on the official v2 contract `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` (`replay=false`).

@@ -1,0 +1,17 @@
+[package]
+name = "wb_grader"
+version = "0.1.0"
+edition = "2021"
+description = "Weekend Bell grader: a permissionless, admin-less on-chain report card that grades each settled Weekend Bell market's closing forecast against Monday's verified open and Friday's close"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+wb_pyth_sign = { path = "../pyth-sign" }

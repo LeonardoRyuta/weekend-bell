@@ -67,6 +67,7 @@ It exits 1 on any failure.
 | 14:35:40 | Tick: any market whose 09:30 price was stale is settled with `settle_late` and the 09:35:00.000 message. Failures retry every 5 min. |
 | next tick | Claims for the bots, funder withdraw, Pages dispatch |
 | 15:00 | Save the scorecard: run `npm run scoreboard -w keeper` and commit `web/public/scoreboard.json` (rows vanish from RPC after ~7 days) |
+| after 16:00 | Grade weekend 2 on chain, from any PC (fresh friendbot signer, no key): `npm run grade`. It grades every settled market of v2 and v3 not graded yet and prints each grade tx and `record(symbol)`. Check first with `npm run grade -- --dry`. A market that is still open is skipped; rerun after it settles. Add the txs to [TESTNET_LOG](TESTNET_LOG.md#on-chain-grader-wb_grader-23-dec-2026). Grade before the next weekend trades (the mark history keeps 32 points) |
 | Thu 31 Dec 14:30 | Void deadline: after this the tick voids any unsettled market, and the bots get refunds |
 
 **No Pyth key on Monday:** the tick does not spin. It logs `no Pyth key (awaiting access)` each tick and the status phase becomes `awaiting-pyth`.

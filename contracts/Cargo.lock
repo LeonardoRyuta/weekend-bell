@@ -2125,6 +2125,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "wb_grader"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+ "wb_pyth_sign",
+]
+
+[[package]]
 name = "wb_mock_verifier"
 version = "0.1.0"
 dependencies = [

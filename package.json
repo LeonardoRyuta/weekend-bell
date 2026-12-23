@@ -13,6 +13,7 @@
     "status": "npm run status -w keeper --",
     "verify": "npm run --silent verify -w keeper --",
     "test": "npm test -w keeper",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "grade": "tsx tools/grade.ts"
   }
 }
