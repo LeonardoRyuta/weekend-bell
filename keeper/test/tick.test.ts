@@ -79,6 +79,7 @@ beforeEach(() => {
   const g = WeekendGuard.prototype;
   mock.method(g, "weekendWindow", async () => chain.window);
   mock.method(g, "markSnapshot", async () => undefined);
+  mock.method(g, "markSource", async () => chain.window && { price: 1n, timestamp: chain.window + 60n });
   mock.method(g, "quote", async () => ({ verdict: chain.window ? "Mark" : "StalePrice" }));
   mock.method(g, "oldestPythTs", async () => undefined);
   mock.method(g, "refreshPyth", async () => { chain.writes.push("refreshPyth"); throw new Error("unexpected refreshPyth"); });

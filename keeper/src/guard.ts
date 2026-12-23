@@ -73,6 +73,21 @@ export class WeekendGuard {
     const [v, p] = await view<[unknown, { price: bigint; timestamp: bigint } | null]>(this.id, "quote", asset);
     return { verdict: variant(v), price: p?.price, timestamp: p?.timestamp };
   }
+  /**
+   * The mark `refresh_mark` would read right now: the guard's mark oracle (`mark_oracle()`) asked `lastprice` with
+   * the asset's `mark_asset`, exactly as the contract does. undefined = no asset config or no published mark.
+   */
+  async markSource(token: string): Promise<{ price: bigint; timestamp: bigint } | undefined> {
+    const [oracle, cfg] = await Promise.all([
+      view<string>(this.id, "mark_oracle"),
+      view<{ mark_asset: [string, string] } | null>(this.id, "asset_config", sv.addr(token)),
+    ]);
+    if (!cfg?.mark_asset) return undefined;
+    const [kind, v] = cfg.mark_asset;
+    const asset = xdr.ScVal.scvVec([sv.sym(kind), kind === "Stellar" ? sv.addr(v) : sv.sym(v)]);
+    const p = await view<{ price: bigint; timestamp: bigint } | null>(oracle, "lastprice", asset);
+    return p ? { price: BigInt(p.price), timestamp: BigInt(p.timestamp) } : undefined;
+  }
   /** Oldest stored Pyth price across the guard's tokens (seconds), or undefined if any token has none. */
   async oldestPythTs(): Promise<bigint | undefined> {
     const obs = await Promise.all(this.tokens.map((a) => this.pythPrice(a.token)));

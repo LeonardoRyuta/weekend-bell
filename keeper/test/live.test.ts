@@ -1,7 +1,7 @@
 // Live tick schedule logic: Christmas weekend (Thu 24 Dec early close, Fri 25 Dec holiday), phases, cadence. No network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blackouts, gapAt, guardRefreshEveryS, liveProblems, nextWeekendGap, phaseOf, sessionOpenAt, voidAfterS } from "../src/commands/live.ts";
+import { blackouts, gapAt, guardRefreshEveryS, liveProblems, markDecision, nextWeekendGap, phaseOf, sessionOpenAt, voidAfterS } from "../src/commands/live.ts";
 import { archivedReference, existingLive, settleDue } from "../src/commands/weekend.ts";
 import { botTurn } from "../src/commands/bots.ts";
 import { Market } from "../src/wb.ts";
@@ -128,4 +128,37 @@ test("guard v2 (Blend: prices older than 24 h are refused) refreshes hourly in e
   // worst overnight age with hourly in-session refreshes: from the last pre-close refresh to the next session's first tick
   const worstH = (T("2026-12-23T14:35:40Z") - T("2026-12-22T20:56:00Z")) / 3_600_000;
   assert.ok(worstH < 24);
+});
+
+test("guard snapshots: never of a mark from before the window; heartbeat every 45 min; a changed mark after min_interval", () => {
+  const S = (iso: string) => BigInt(T(iso) / 1000);
+  const win = S("2026-12-24T18:00:00Z"); // the Christmas closure joins the weekend window
+  const o = { everyS: 45 * 60 - 30, minIntervalS: 300 };
+  const now = T("2026-12-24T18:00:40Z");
+  // Thu 18:00:40, this weekend's markets not created yet: Bell's lastprice is last Monday's settled open
+  const monday = { price: 4_000_000_000n, timestamp: S("2026-12-21T14:30:00Z") };
+  const d = markDecision(now, win, undefined, monday, o);
+  assert.equal(d.refresh, false);
+  assert.equal(d.stale, true);
+  assert.match(d.why, /predates the window/);
+  // also when an old snapshot is in place, and a mark one second before the window start
+  assert.equal(markDecision(now, win, { price: 1n, timestamp: S("2026-12-21T12:00:00Z"), window: S("2026-12-18T21:00:00Z") }, monday, o).refresh, false);
+  assert.equal(markDecision(now, win, undefined, { price: 1n, timestamp: win - 1n }, o).refresh, false);
+  // the market exists (mark stamped at creation): first snapshot of the window
+  const mark = { price: 4_100_000_000n, timestamp: S("2026-12-24T18:00:06Z") };
+  assert.deepEqual(markDecision(now, win, undefined, mark, o), { refresh: true, why: "no snapshot in this window" });
+  assert.equal(markDecision(now, win, { price: 1n, timestamp: win - 60n, window: win - 86_400n }, mark, o).refresh, true);
+  // same price as the snapshot: only the heartbeat (the guard serves a snapshot for 1 h)
+  const snap = (iso: string, price = mark.price) => ({ price, timestamp: S(iso), window: win });
+  const at = T("2026-12-26T12:00:00Z");
+  assert.equal(markDecision(at, win, snap("2026-12-26T11:20:00Z"), mark, o).refresh, false);
+  assert.equal(markDecision(at, win, snap("2026-12-26T11:15:30Z"), mark, o).refresh, true);
+  // the mark moved, a step was capped, or an outsider snapshotted a pushed mark (buy, refresh_mark, sell in one tx):
+  // refresh as soon as min_interval allows, not 45 min later
+  const pushed = snap("2026-12-26T11:55:00Z", (mark.price * 103n) / 100n);
+  assert.equal(markDecision(at, win, pushed, mark, o).refresh, true);
+  assert.equal(markDecision(at, win, snap("2026-12-26T11:56:00Z", pushed.price), mark, o).refresh, false); // 4 min: TooSoon
+  // no published mark: the old rule (the contract answers MarkUnavailable)
+  assert.equal(markDecision(at, win, undefined, undefined, o).refresh, true);
+  assert.equal(markDecision(at, win, snap("2026-12-26T11:55:00Z"), undefined, o).refresh, false);
 });

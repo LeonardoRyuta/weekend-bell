@@ -55,7 +55,7 @@ It exits 1 on any failure.
 | UTC | What |
 |---|---|
 | Thu 18:00 → Fri 20:00 | The guard answers `StalePrice` (no fresh Pyth price, not yet in its window). This is expected: the lender pauses for the holiday. |
-| Fri 20:00 → Mon 14:30 | Guard weekend window. The tick calls `refresh_mark` for each token every ~45 min (a snapshot stays valid for 1 h). The guard serves `Weekend`. |
+| Fri 20:00 → Mon 14:30 | Guard weekend window. The tick calls `refresh_mark` for each token every ~45 min (a snapshot stays valid for 1 h), and sooner (at most every 5 min, the guard's `min_interval`) when Bell's mark no longer equals the stored snapshot: after a bot trade, a capped step, or someone else's snapshot of a pushed mark. It never snapshots a mark stamped before the window start (see [Stale marks](#stale-marks-before-the-window)). The guard serves `Weekend`. |
 | during the weekend | Capture the three proofs: a weekend `refresh_mark` tx; a lender borrow priced from the mark next to one priced from Friday's close; a big push that the guard caps at 3% per update. |
 | Sun 27 Dec 23:00 | Trading closes (the contract enforces it) |
 
@@ -106,7 +106,7 @@ Single steps, if the tick itself is broken:
 | save the references at ≥ 18:00:05 | `for s in TSLA QQQ VOO; do npm run fetch-pyth -w keeper -- $s 2026-12-24T17:59:59.800Z --step-back --kind reference; done` |
 | open (idempotent, uses the saved references; b = 300 by default) | `npm run open-weekend -w keeper -- --symbols TSLA,QQQ,VOO` |
 | bots | `npm run bots -w keeper -- --strategy weekend --cadence 30 --loop 5` |
-| guard snapshots (weekend window) | `npm run guard -w keeper -- mark` (every ~45 min) |
+| guard snapshots (weekend window) | `npm run guard -w keeper -- mark` (every ~45 min; add `--v2` for Guard v2; it skips a mark from before the window) |
 | guard state | `npm run guard -w keeper -- quote` |
 | settle (Mon ≥ 14:30:05; retries each market, exits 1 if any is left) | `npm run settle -w keeper -- --tries 5 --gap 120` |
 | claim + withdraw | `npm run claim -w keeper -- --all` |
@@ -115,6 +115,47 @@ Single steps, if the tick itself is broken:
 | does testnet match the repo (read-only) | `npm run verify` |
 
 On the PC, `live:tick --pages` also dispatches `pages.yml` with the status, using your `gh` login.
+
+## Christmas fallbacks (24–31 Dec)
+Nobody may be at a computer over Christmas, so these need only a terminal, the repo and Node. None of them needs a `wb-*` key.
+
+### Settle from a fresh account
+`settle` and `settle_late` are **permissionless** in `weekend_bell` v3: no `require_auth` (`contracts/weekend-bell/src/lib.rs`). The signer only pays the fee (about 0.001 XLM), so any friendbot account can settle. The keeper signs settle as `wb-admin` and reads that identity from env `WB_SECRET_ADMIN` before the Stellar CLI, so point the variable at a fresh account for this one command:
+```bash
+export STELLAR_CLI=~/tools/stellar-cli-30.0.1/stellar.exe
+"$STELLAR_CLI" keys generate xmas-settler --network testnet --fund     # fresh friendbot account, not a wb-* key
+export PYTH_API_KEY="$(cat <keyfile>)"                                # never echo it
+WB_SECRET_ADMIN="$("$STELLAR_CLI" keys show xmas-settler)" npm run settle -w keeper -- --tries 5 --gap 120
+unset PYTH_API_KEY
+```
+- When: Mon 28 Dec from 14:30:05 UTC (`settle` with the 09:30:00.000 message; the command switches to `settle_late` with 09:35:00.000 if the first is stale), until the void deadline **Thu 31 Dec 14:30 UTC**.
+- With no market ids, it settles every live market whose open has passed and lists the rest. Running it while the runner also settles is harmless: the second settle of a market fails with `AlreadySettled`, and the fresh account has its own sequence numbers.
+- Check: `npm run status -w keeper -- --last 3` shows `Settled`. Claims for the bots and the funder's withdraw need their own keys: leave them to the runner (no deadline).
+- Without the Stellar CLI: create a keypair with the SDK, fund it at `https://friendbot.stellar.org/?addr=<G…>`, and pass its secret the same way.
+
+### If the Pyth key dies
+| When it dies | What breaks | What to do |
+|---|---|---|
+| before Thu 18:00:05 | the timed open cannot fetch the references: no markets this weekend | Add a working key (below). The tick retries the open every 5 min until Sun 22:00 UTC. Meanwhile Guard v2 serves `Held` (its last Pyth price) and never snapshots last Monday's open (see [Stale marks](#stale-marks-before-the-window)). |
+| Thu 18:00:05 → Mon 14:30 | nothing yet: the references are saved locally (`fixtures/pyth/live/`, gitignored), so a late open retry needs no key; weekend snapshots need no key | Add a key before Monday. |
+| Mon 14:30 → Thu 31 Dec 14:30 | settle (needs the signed 09:30 open message) and the guards' Monday Pyth refresh. Guard v2 then serves `Held` (its last weekend snapshot); Blend refuses it 24 h after that snapshot, about Tue 29 Dec 14:30, until a refresh lands. | Any working Pyth Pro key settles, any time before the deadline. Then run the fresh-account settle above. |
+| past Thu 31 Dec 14:30 | settle is no longer allowed | The tick voids each market (needs `wb-admin`, so the runner) and the bots get refunds. Say so in the scorecard notes; never back-fill a result. |
+
+Adding a key: `gh secret set PYTH_API_KEY_2 < <keyfile>` (key 2 is tried after a 401/402/403 on key 1), then [re-dispatch the runner](#re-dispatch-the-runner) outside the blackout windows: a running slice only sees a new secret after a relay. `live:check` (the `watch` job) alerts while every key is rejected.
+
+**Archive the open while a key works.** The settle path first looks for a saved message in `fixtures/pyth/live/` and needs no key if it finds one. If the key is about to expire on Monday, save the open messages on the PC right after 14:30:05 (`settle` saves them too, after it fetches them), then settle from there with no key at all:
+```bash
+for s in TSLA QQQ VOO; do npm run fetch-pyth -w keeper -- $s 2026-12-28T14:30:00Z --kind open; done
+# and from 14:35:05 the 09:35 fallback, in case a 09:30 price is stale (settle_late)
+for s in TSLA QQQ VOO; do npm run fetch-pyth -w keeper -- $s 2026-12-28T14:35:00Z --kind open-fallback; done
+```
+Never commit those files (they are Pyth payloads).
+
+### Stale marks before the window
+Bell's `lastprice` is the newest mark of a symbol's latest live market. Between weekends that is the **previous** settled open (last Monday 09:30). The guard's `refresh_mark` does not check that timestamp, so a snapshot taken before this weekend's markets exist would step the guard toward last Monday's price, 3% at a time. The window can open before the markets do: the Christmas closure starts at Thu 18:00:00 and the markets are created at about 18:00:10; on winter Fridays the guard's window starts at 20:00 and the markets at 21:00; and if the open fails, all weekend.
+- The tick (and `guard mark`) reads the mark the guard would read (`mark_oracle().lastprice(mark_asset)`) and **skips** the snapshot when its timestamp is before the window start, with the log line `skipped: the mark (…) predates the window (…)`. The guard then serves its Friday reference or `Held` price.
+- If that is still the case 30 min after the close while markets should be trading, the tick raises an alert (exit 2; the runner job fails at the end of its slice and GitHub emails).
+- Anyone can still call the permissionless `refresh_mark` by hand at that moment; the contract-side check is the Guard v2 upgrade's `MarkBeforeWindow` (#14). The keeper treats `MarkBeforeWindow` like `TooSoon`: logged, not an error.
 
 ## Secrets and variables (names only)
 | Name | Kind | Maps to | Used by |
@@ -155,7 +196,7 @@ gh run list -w sandbox-runner.yml -L 3  # the new run is in progress
 ## Weekend Guard v2 (the Blend pool's oracle)
 Guard v2 `CCIMYFD6…JXQV5` (`contracts/weekend-guard/deployment.v2.testnet.json`) prices a real Blend v2 testnet pool, `CDSZ2MMA…3HTZ`. Blend refuses any price older than 24 h, so the tick looks after v2 in the same steps as v1:
 - **Pyth refresh:** every regular session, whenever v2's oldest stored price is over an hour old. That's hourly from 14:30 to the close, so the worst overnight age is about 18 h. Before each weekend or holiday close it refreshes every ~4.5 min, like v1, and in Monday's first hour every ~10 min.
-- **Weekend marks:** `refresh_mark` every ~45 min while v2's window is open. Its market closures join onto that window, so the Christmas closure runs from Thu 24 Dec 18:00 to Fri 25 20:00, then straight into the weekend.
+- **Weekend marks:** `refresh_mark` every ~45 min while v2's window is open, sooner when the mark changed (at most every 5 min), never of a mark from before the window. Its market closures join onto that window, so the Christmas closure runs from Thu 24 Dec 18:00 to Fri 25 20:00, then straight into the weekend.
 - **Timed open:** the one-shot refreshes both guards at close − 15 min and close − 5 min.
 - **Source:** `refresh` and `refresh_mark` are permissionless in v2 (no `require_auth`; checked in `contracts/weekend-guard/src/lib.rs` at the deployed commit). wb-guard pays, and v2's admin key isn't needed.
 - **Check:** `npm run verify` fails if v2's oldest Pyth price is over 24 h old outside its window, and warns over 20 h. `npm run guard -w keeper -- quote --v2` shows v2's verdicts (`Held` between sessions in Hold mode).

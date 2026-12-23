@@ -76,7 +76,8 @@ interface Chain {
   markets: Market[];
   writes: string[];
   window?: bigint;
-  snap?: { timestamp: bigint; window: bigint };
+  snap?: { timestamp: bigint; window: bigint; price?: bigint };
+  src?: { price: bigint; timestamp: bigint }; // the mark the guard would read (default: 1, stamped a minute into the window)
   oldest?: bigint;
   markErr?: Error;
   owed: bigint;
@@ -134,6 +135,7 @@ beforeEach(() => {
   const g = WeekendGuard.prototype;
   mock.method(g, "weekendWindow", async () => chain.window);
   mock.method(g, "markSnapshot", async () => chain.snap && { price: 1n, raw: 1n, source_ts: 0n, ...chain.snap });
+  mock.method(g, "markSource", async () => chain.src ?? (chain.window && { price: 1n, timestamp: chain.window + 60n }));
   mock.method(g, "quote", async () => ({ verdict: chain.verdict }));
   mock.method(g, "pythPrice", async () => chain.oldest && { price: 1n, timestamp: chain.oldest, ts_us: 0n, publishers: 9 });
   mock.method(g, "oldestPythTs", async () => chain.oldest);
@@ -267,6 +269,39 @@ test("refresh_mark inside the weekend window: fresh snapshots are left alone, st
   chain.markErr = undefined;
   await liveTick({ noBots: true });
   assert.deepEqual(only("refreshMark"), []);
+});
+
+test("refresh_mark never snapshots a mark from before the window (last Monday's open); alerts 30 min after the close; re-snapshots a changed mark at min_interval", async () => {
+  chain.window = S("2031-04-04T20:00:00Z");
+  chain.src = { price: 4_000_000_000n, timestamp: S("2031-03-31T13:30:00Z") }; // last Monday's settled open
+  // 10 s into the window, markets not open yet: nothing submitted, no error, no alert
+  at("2031-04-04T20:00:10Z");
+  let r = await liveTick({ noBots: true, noOpen: true });
+  assert.deepEqual(only("refreshMark"), []);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.alerts, []);
+  // 45 min later the markets exist but the mark is still from before the window: still skipped, now alerted
+  chain.markets = weekend();
+  at("2031-04-04T20:45:00Z");
+  r = await liveTick({ noBots: true });
+  assert.deepEqual(only("refreshMark"), []);
+  assert.equal(r.alerts.length, 6); // 3 tokens x 2 guards
+  assert.match(r.alerts[0], /^guard wbTSLA: skipped: the mark \(2031-03-31T13:30:00.000Z\) predates the window \(2031-04-04T20:00:00.000Z\), 45 min after the close$/);
+  // the manual command applies the same rule
+  await cmdGuard(["mark"]);
+  assert.deepEqual(only("refreshMark"), []);
+
+  // a mark from this window, same price as a 10-min-old snapshot: fresh; a different price: snapshot now
+  chain.src = { price: 1n, timestamp: S("2031-04-05T11:40:00Z") };
+  chain.snap = { timestamp: S("2031-04-05T11:50:00Z"), window: chain.window };
+  at("2031-04-05T12:00:00Z");
+  await liveTick({ noBots: true });
+  assert.deepEqual(only("refreshMark"), []);
+  chain.src = { price: 2n, timestamp: S("2031-04-05T11:58:00Z") };
+  r = await liveTick({ noBots: true });
+  assert.equal(only("refreshMark").length, 6);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.alerts, []);
 });
 
 // ---------------------------------------------------------------- open, forecast log

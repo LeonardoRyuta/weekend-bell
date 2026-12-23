@@ -8,7 +8,8 @@
 //   live:check    read-only alert check for a cron job: exits 1 when something needs a human
 //
 // Every step has its own try/catch; a failed step is retried by the next tick. Running a tick twice is harmless:
-// markets are keyed by (symbol, open_ts, live), settled markets are skipped, the guard rate-limits snapshots.
+// markets are keyed by (symbol, open_ts, live), settled markets are skipped, the guard rate-limits snapshots
+// (and the tick never snapshots a mark from before the weekend window: see markDecision).
 // The Pyth key is read only from env PYTH_API_KEY (fallback PYTH_API_KEY_2, tried on 401/402/403) and never printed or written.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -93,6 +94,32 @@ export function guardRefreshEveryS(nowMs: number, weekdayMin = Number(process.en
   const openMs = nyToUtcMs(d, 9, 30);
   if (prevGap.openDate === d && isWeekendGap(prevGap) && nowMs < openMs + 3_600_000) return 570;
   return weekdayMin > 0 ? weekdayMin * 60 - 30 : undefined;
+}
+
+/**
+ * Should the tick take a guard weekend snapshot of one asset now? (pure, tested)
+ * - Never when the mark the guard would read (`src`, its mark oracle's lastprice) predates the window: that is an
+ *   earlier weekend's settled open (e.g. Thu 18:00 before this weekend's markets exist, or all weekend if the open
+ *   fails). The guard then keeps serving the Friday reference / its held price instead of stepping toward it.
+ * - Otherwise when there is no snapshot for this window, the snapshot is `everyS` old (heartbeat: the guard serves
+ *   a snapshot for 1 h), or the snapshot no longer equals the mark and is `minIntervalS` old: the mark moved, the
+ *   last step was capped, or someone else snapshotted a pushed mark (buy, refresh_mark, sell); the honest
+ *   snapshot then replaces it at the next tick instead of ~45 min later.
+ * src undefined (no published mark): the old rule; the contract answers MarkUnavailable.
+ */
+export function markDecision(
+  nowMs: number, window: bigint, snap: { price: bigint; timestamp: bigint; window: bigint } | undefined,
+  src: { price: bigint; timestamp: bigint } | undefined,
+  o = { everyS: Number(process.env.WB_MARK_REFRESH_MIN ?? 45) * 60 - 30, minIntervalS: 300 },
+): { refresh: boolean; stale?: boolean; why: string } {
+  if (src && BigInt(src.timestamp) < BigInt(window)) {
+    return { refresh: false, stale: true, why: `skipped: the mark (${new Date(Number(src.timestamp) * 1000).toISOString()}) predates the window (${new Date(Number(window) * 1000).toISOString()})` };
+  }
+  if (!snap || BigInt(snap.window) !== BigInt(window)) return { refresh: true, why: "no snapshot in this window" };
+  const age = nowMs / 1000 - Number(snap.timestamp);
+  if (age >= o.everyS) return { refresh: true, why: `snapshot ${Math.round(age / 60)} min old` };
+  if (src && BigInt(src.price) !== BigInt(snap.price) && age >= o.minIntervalS) return { refresh: true, why: `mark ${src.price} != snapshot ${snap.price}` };
+  return { refresh: false, why: `fresh (${Math.round(age / 60)} min)` };
 }
 
 /** Void deadline of a market (unix s): max(open, close) + 72 h. */
@@ -323,18 +350,21 @@ export async function liveTick(o: TickOpts = {}) {
   //    (v2's market closures, e.g. Christmas Thu 18:00 to Fri 20:00, join onto its weekend window)
   for (const { label, guard } of guards) {
     await step(`${label} window`, async () => {
-      if ((await guard.weekendWindow()) === undefined) return;
+      const window = await guard.weekendWindow();
+      if (window === undefined) return;
       for (const a of guard.tokens) {
         try {
-          const snap = await guard.markSnapshot(a.token);
-          const markEvery = Number(process.env.WB_MARK_REFRESH_MIN ?? 45) * 60 - 30; // guard serves a snapshot for 1 h
-          const inWindow = snap && snap.window === (await guard.weekendWindow());
-          if (snap && inWindow && nowMs / 1000 - Number(snap.timestamp) < markEvery) { console.log(`  ${label} refresh_mark ${a.code}: fresh (${Math.round((nowMs / 1000 - Number(snap.timestamp)) / 60)} min)`); continue; }
+          const [snap, src] = await Promise.all([guard.markSnapshot(a.token), guard.markSource(a.token)]);
+          const d = markDecision(nowMs, window, snap, src);
+          // markets should have opened at the gap's close: a mark still from before the window 30 min later needs a human
+          if (d.stale && gap && !dry && nowMs - gapCloseMs(gap) > 30 * 60_000) alerts.push(`${label} ${a.code}: ${d.why}, ${Math.round((nowMs - gapCloseMs(gap)) / 60_000)} min after the close`);
+          if (!d.refresh) { console.log(`  ${label} refresh_mark ${a.code}: ${d.why}`); continue; }
           const r = await guard.refreshMark(keypair("wb-guard"), a.token, dry);
-          console.log(`  ${label} refresh_mark ${a.code}: tx ${r.hash}`);
+          console.log(`  ${label} refresh_mark ${a.code} (${d.why}): tx ${r.hash}`);
         } catch (e) {
           const m = guardErr(e);
-          if (/TooSoon/.test(m)) continue;
+          // TooSoon: someone snapshotted within min_interval; MarkBeforeWindow (Guard v2.1): the contract's own stale check
+          if (/TooSoon|MarkBeforeWindow/.test(m)) { console.log(`  ${label} refresh_mark ${a.code}: ${m}`); continue; }
           errors.push(`${label} refresh_mark ${a.code}: ${m}`);
           console.error(`  ! ${label} refresh_mark ${a.code}: ${m}`);
         }
@@ -590,7 +620,11 @@ export async function cmdGuard(argv: string[]) {
     const r = await guard.refreshPyth(signer(), values["dry-run"]);
     console.log(`refresh: stored ${r.stored} feed(s) tx ${r.hash}`);
   } else if (what === "mark") {
+    const w = await guard.weekendWindow();
     for (const a of guard.tokens) {
+      // the tick's rule: never snapshot a mark from before the window (an earlier weekend's settled open)
+      const src = w === undefined ? undefined : await guard.markSource(a.token);
+      if (w !== undefined && src && src.timestamp < w) { console.log(`refresh_mark ${a.code}: ${markDecision(Date.now(), w, undefined, src).why}`); continue; }
       try { console.log(`refresh_mark ${a.code}: tx ${(await guard.refreshMark(signer(), a.token, values["dry-run"])).hash}`); }
       catch (e) { console.log(`refresh_mark ${a.code}: ${guardErr(e)}`); process.exitCode = 1; }
     }
