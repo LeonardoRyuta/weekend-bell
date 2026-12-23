@@ -11,22 +11,23 @@ Machine-oriented instructions. Human overview: [README.md](README.md); integrati
 - `contracts/` Cargo workspace: `weekend-bell` (main contract), `weekend-guard` + `weekend-guard/lender`, `faucet`, `mock-verifier`, `pyth-sign` (test signer). Prebuilt Wasm with sha256 in each `dist/`.
 - `keeper/` TypeScript CLI (root npm workspace). `web/` Vite + React app (separate `npm ci`); account abstraction in `web/src/lib/aa/`, module map in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#web-app-web).
 - `.github/workflows/`: `ci.yml`, `pages.yml`, `sandbox-runner.yml` (self-relaying: a `sandbox` job for the Hyperliquid-priced practice rounds and, when the repo variable `LIVE_WEEKEND_ENABLED` is `true` (set since 22 Dec), a `live` job running `live:tick` every 5 min), `sandbox-keeper.yml` (one manual practice cycle), `live-weekend.yml` (manual live backup and watchdog). Operator timeline: [docs/RUNBOOK.md](docs/RUNBOOK.md).
-- `deployments/testnet.json` (v3 main), `deployments/sandbox.json` (practice sandbox: Hyperliquid `xyz` perp prices signed by a test key, see [docs/PRACTICE.md](docs/PRACTICE.md)), `contracts/weekend-guard/deployment.testnet.json`.
+- `deployments/testnet.json` (v3 main), `deployments/sandbox.json` (practice sandbox: Hyperliquid `xyz` perp prices signed by a test key, see [docs/PRACTICE.md](docs/PRACTICE.md)), `contracts/weekend-guard/deployment.testnet.json`, `contracts/weekend-guard/deployment.v2.testnet.json` (Guard v2 and the Blend v2 pool it prices, see `contracts/weekend-guard/BLEND.md`).
 
 ## Commands and expected results
 
 | Step | Command (from repo root) | Expected |
 |---|---|---|
 | Install | `npm ci` | exit 0 |
-| Keeper tests | `npm test` | `# tests 41`, `# pass 40`, `# skipped 1` (archived-Pyth test skipped on a fresh clone; 41 pass with the local archive), `# fail 0` |
+| Keeper tests | `npm test` | `# tests 57`, `# pass 56`, `# skipped 1` (archived-Pyth test skipped on a fresh clone; 57 pass with the local archive), `# fail 0` |
 | Keeper lint/types | `npm run lint -w keeper && npm run typecheck -w keeper` | exit 0, no output from eslint/tsc |
-| Web tests | `cd web && npm ci && npm test` | `Test Files 40 passed`, `Tests 220 passed` (count as of 23 Dec; grows as tests are added) |
+| Web tests | `cd web && npm ci && npm test` | `Test Files 47 passed`, `Tests 250 passed` (count as of 23 Dec; grows as tests are added) |
 | Web build | `cd web && npm run build` | `dist/` written, exit 0 |
 | Web dev | `cd web && npm run dev` | `http://localhost:5173/`; add `?deployment=sandbox` for practice rounds (the hosted build picks practice or live by the clock), `?mock=1` for the offline mock (header button **Sign in** uses a demo wallet that starts with 1,000 test dollars), `?aa=0` to turn smart accounts off |
-| Contract tests | `cd contracts && cargo test --lib` | `weekend_bell` 58, `wb_weekend_guard` 31, lender 4, faucet 5, mock verifier 3 passed (cold build ~5 min) |
+| Contract tests | `cd contracts && cargo test --lib` | `weekend_bell` 58, `wb_weekend_guard` 44, lender 4, faucet 5, mock verifier 3 passed (cold build ~5 min) |
 | Contract tests, Windows without MSVC | `cd contracts && RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test --lib` | same counts |
 | Wasm hashes | `for f in contracts/*/dist/*.wasm; do sha256sum "$f"; cat "$f.sha256"; done` | each pair matches |
 | End-to-end demo (synthetic) | `npm run demo:synthetic` | ~2.5 min (153 s measured); prints `SYNTHETIC ORACLE: not Pyth data`, three rejected settle attempts (#5 WrongTimestamp, #7 WrongSession, #4 BadPayload), then `market 0 SYNTH: Settled, open price $102.30, winning bucket 7 (+1.5%..+2.5%)` and 22 stellar.expert tx links |
+| Manipulation demo (synthetic) | `npm run demo:attack` | ~2.5 min (147 s measured on a Wednesday); fresh market, Weekend Guard and two 75% lenders; pushes the forecast +20% (`--push` bps); the raw-forecast lender `lent 900.0000 USDC`. Fri 00:00 to Mon 23:59 UTC it then runs up to 8 `refresh_mark` steps (3% each, refused beyond ±10%) and the guarded lender lends at most 825 USDC; on other days it prints `guard verdict StalePrice` and the guarded lender lends 0 |
 | End-to-end demo (real Pyth) | `PYTH_API_KEY=... npm run demo` | same, oracle line says `Pyth Pro signed messages, verified on chain by the Pyth Lazer verifier` |
 | Read live state | `npm run status` | every market on the v3 deployment with odds and weekend mark |
 | Read the weekend mark (SEP-40) | `stellar contract invoke --network testnet --source-account <any funded G address> --send=no --id <weekend_bell id> -- lastprice --asset '{"Other":"TSLA"}'` (v3 id in `deployments/testnet.json`, practice id in `deployments/sandbox.json`; with `--send=no` a public address is enough) | `{"price":"<7 decimals>","timestamp":<unix s>}`, or `null` before the symbol's first live market (v3: until Thu 24 Dec 18:00 UTC). More calls: [docs/INTEGRATE.md](docs/INTEGRATE.md) |

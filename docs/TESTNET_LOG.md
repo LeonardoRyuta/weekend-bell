@@ -58,6 +58,30 @@ Source of truth: `contracts/weekend-guard/deployment.testnet.json`. The guard re
 | borrow when the guard's price is stale (19:00 UTC) | `quote` → StalePrice; borrow rejected in simulation: #1 PriceUnavailable |
 | weekend `refresh_mark` | pending: needs the weekend window (from Fri 25 Dec 20:00 UTC) and a live v3 market |
 
+## Weekend Guard v2 and a Blend v2 pool (23 Dec 2026)
+
+Guard v2 (0.2.0, mode `Hold`) is a new instance; the guard above is untouched. Every id and transaction: [`deployment.v2.testnet.json`](../contracts/weekend-guard/deployment.v2.testnet.json); the story: [BLEND.md](../contracts/weekend-guard/BLEND.md).
+
+| What | Id or tx |
+|---|---|
+| Weekend Guard v2 | `CCIMYFD65BWZUU7W3J74MAHGOQDZZ4CKVREPF725S3CE2F3IUZ5JXQV5`, deploy [`8c041ad4…`](https://stellar.expert/explorer/testnet/tx/8c041ad49f376fe09cec9354d46313556eccca728dc21b0879c9049db2c1e1cd), `set_mode Hold` [`42593319…`](https://stellar.expert/explorer/testnet/tx/4259331960a7704674dc4ee4ecd9d49a428a0843da7293559687190180c13bb6) |
+| Pyth refresh, Tue 22 Dec 20:59:59 UTC session close (TSLA, QQQ, VOO) | [`c8ce77dd…`](https://stellar.expert/explorer/testnet/tx/c8ce77dded16918520fbc41ef8acfba05d3c3e243760e79f2fed7f26c49248e8) |
+| Blend pool `WeekendGuard` (Blend's own Wasm, our backstop) | `CDSZ2MMAW4TR2XCOGRCZ4D3XQ7Q74UPOV3VOSIX4CY3NHYJOI2T43HTZ`, deploy [`b7672f5a…`](https://stellar.expert/explorer/testnet/tx/b7672f5a52e979473374f0dc7e8dcaebbf6cd96bf19d5c6b98aed3994adee323), active [`7af30656…`](https://stellar.expert/explorer/testnet/tx/7af3065643891504e488781e40de0ce28b4cf91b4b2218bac219f4002bba84d7) |
+| Lender supplies 1,000 USDC | [`f9a08928…`](https://stellar.expert/explorer/testnet/tx/f9a08928e2f5dc73629c94a8fe77ad82cd5b4005c48296f992c47e11a8e4b34e) |
+| Borrower: 10 wbTSLA in, 500 USDC out (weeknight, Guard v2 `Held` $392.11) | [`f7b26490…`](https://stellar.expert/explorer/testnet/tx/f7b26490ede55cc303dcbc31355e399f00fd5e49117ffa704279c5bf0de9739e) |
+| Second borrower: 1 wbTSLA, 186 USDC at the $186.25 limit; 187 refused in simulation (`#1205`) | [`ef6016ac…`](https://stellar.expert/explorer/testnet/tx/ef6016ace9fb0f40cd07ae20e01bd2d908e8e11f980794ce32a9a295dc419caa) |
+
+### `npm run demo:attack`, weekday run (23 Dec 2026, 02:00 UTC, synthetic oracle, fresh accounts)
+
+| Step | Tx |
+|---|---|
+| Guard `refresh` with the synthetic Friday reference ($100) | [`a565cec4…`](https://stellar.expert/explorer/testnet/tx/a565cec48a3d24d9fc392f4993ca99ed2186ab667d2b428019b81430a5060a40) |
+| Attacker buys the top range: forecast $100 → $120 (3,074.97 USDC) | [`31d69100…`](https://stellar.expert/explorer/testnet/tx/31d6910072d5c09aa49578693059b9ece085eb47529860a7a686a7687de8baa8) |
+| Lender reading the raw forecast lends 900 USDC on $1,000 of collateral | [`f07ff32c…`](https://stellar.expert/explorer/testnet/tx/f07ff32cc6d08b7efefbf9af9b6e8c310d61acba7a786f60a51b03895fde1687) |
+| Lender reading the guard: refused (`StalePrice`, borrow `PriceUnavailable` in simulation), because the weekend window is closed on a Wednesday | no tx |
+
+<!-- TODO-ATTACK: the weekend run (scheduled Fri 25 Dec 00:23 UTC): refresh_mark steps, capped borrows, band refusal. -->
+
 ## Weekend 2 preparation: operations (22 Dec 2026)
 Runbook: [RUNBOOK.md](RUNBOOK.md).
 
