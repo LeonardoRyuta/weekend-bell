@@ -53,7 +53,7 @@ export function Rules({ name, mode, when, closes, feeBps }: RulesProps) {
   );
 }
 
-/** Recent buys and sells: time, who, what, how much. Our test bots are tagged "Bot". */
+/** Recent buys and sells: time, who, what, how much. Our house bots are tagged "House bot". */
 export function Activity({ snap }: { snap: MarketSnapshot }) {
   const { client, version, address } = useApp();
   const bots = useBots();
@@ -118,8 +118,8 @@ export function Activity({ snap }: { snap: MarketSnapshot }) {
                       </a>
                       {address === t.user && <span className="pill pill-muted mk-who">You</span>}
                       {bot && (
-                        <span className="pill pill-muted mk-who" title={botKind(bot)}>
-                          Bot
+                        <span className="pill pill-muted mk-who" title={`Run by the Weekend Bell team, not a user: ${botKind(bot)}`}>
+                          House bot
                         </span>
                       )}
                     </td>
@@ -138,7 +138,7 @@ export function Activity({ snap }: { snap: MarketSnapshot }) {
           </table>
           {bots.size > 0 && (
             <p className="muted small mk-note">
-              Trades tagged Bot are our own labelled test traders, listed in the{' '}
+              Trades tagged House bot come from test accounts we run (wb-alice, bob and carol), not users. Each is listed in the{' '}
               <a href={TESTNET_LOG_URL} target="_blank" rel="noreferrer">
                 testnet log
               </a>

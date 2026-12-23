@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { lastRows, leadRows, leadsWithFeed, leadView, scoredForecast, weekendFlag } from './feedLead';
 import type { Market, MarketSnapshot, Status } from '../lib/types';
 
-const at = (iso: string) => new Date(iso);
-
 describe('weekendFlag', () => {
   it('reads ?weekend= from the search or the hash query', () => {
     expect(weekendFlag('?weekend=1', '')).toBe(true);
@@ -19,21 +17,11 @@ describe('weekendFlag', () => {
 });
 
 describe('leadsWithFeed', () => {
-  it('leads with the feed from the Christmas early close (Thu 18:00 UTC) to the Monday bell (14:30 UTC)', () => {
-    expect(leadsWithFeed(at('2026-12-24T17:59:00Z'))).toBe(false);
-    expect(leadsWithFeed(at('2026-12-24T18:00:00Z'))).toBe(true);
-    expect(leadsWithFeed(at('2026-12-26T12:00:00Z'))).toBe(true);
-    expect(leadsWithFeed(at('2026-12-28T14:29:00Z'))).toBe(true);
-    expect(leadsWithFeed(at('2026-12-28T14:30:00Z'))).toBe(false);
-  });
-  it('a normal weekend runs Fri 21:00 UTC to Mon 14:30 UTC (winter time)', () => {
-    expect(leadsWithFeed(at('2027-01-08T20:59:00Z'))).toBe(false);
-    expect(leadsWithFeed(at('2027-01-08T21:00:00Z'))).toBe(true);
-    expect(leadsWithFeed(at('2027-01-11T14:30:00Z'))).toBe(false);
-  });
-  it('the preview flag overrides the clock both ways', () => {
-    expect(leadsWithFeed(at('2026-12-23T12:00:00Z'), '?weekend=1')).toBe(true);
-    expect(leadsWithFeed(at('2026-12-26T12:00:00Z'), '', '#/?weekend=0')).toBe(false);
+  it('leads with the feed every day unless ?weekend=0 hides it', () => {
+    expect(leadsWithFeed()).toBe(true);
+    expect(leadsWithFeed('?weekend=1')).toBe(true);
+    expect(leadsWithFeed('', '#/?weekend=0')).toBe(false);
+    expect(leadsWithFeed('?weekend=0')).toBe(false);
   });
 });
 

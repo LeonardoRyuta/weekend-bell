@@ -154,3 +154,130 @@
     line-height: 34px;
   }
 }
+/* The staircase on #/fake */
+.fake-stairs {
+  margin: 0;
+  padding: var(--s-3) var(--s-3) var(--s-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-btn);
+}
+.fake-stairs svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.fs-band {
+  stroke: var(--down);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+  opacity: 0.8;
+}
+.fs-raw {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 2.5;
+}
+.fs-guard {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.fs-dot {
+  fill: var(--brand);
+}
+.fs-refused line {
+  stroke: var(--down);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.fs-refused text {
+  fill: var(--down);
+  font-weight: 700;
+}
+.fs-label {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.fs-raw-label { fill: var(--warn); }
+.fs-guard-label { fill: var(--brand); }
+.fs-band-label { fill: var(--down); font-weight: 500; }
+.fs-step { font-size: 12px; }
+.fs-axis {
+  font-size: 11px;
+  fill: var(--muted);
+}
+.fake-refused {
+  color: var(--down);
+  font-weight: 600;
+}
+/* Phones: the push pickers fill the card's width instead of running off it. */
+@media (max-width: 520px) {
+  .lab .segmented {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+  }
+  .lab .segmented > .seg {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 4px;
+  }
+}
+/* Phones: the 5-column table stacks, one block per price source, each value with its label. */
+@media (max-width: 640px) {
+  .lab .table-wrap {
+    overflow: visible;
+  }
+  .lab-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .lab-table,
+  .lab-table tbody,
+  .lab-table tr,
+  .lab-table td {
+    display: block;
+    width: 100%;
+  }
+  .lab-table tr {
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+  }
+  .lab-table tr:first-child {
+    border-top: 0;
+  }
+  .lab-table td {
+    padding: 2px 0;
+    border: 0;
+    background: none;
+  }
+  .lab-table td:first-child {
+    font-weight: 600;
+    padding-bottom: 4px;
+  }
+  .lab-table td[data-label] {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+  }
+  .lab-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-weight: 400;
+    text-align: left;
+  }
+  .lab-row-guard {
+    background: var(--brand-soft);
+  }
+  .lab-row-guard td {
+    background: none;
+  }
+}

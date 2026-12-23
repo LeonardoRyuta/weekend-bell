@@ -50,9 +50,13 @@ const me = () => appState(client, { address: 'GDMEXXXX', balance: 120n * UNIT, w
 describe('WeekendLead', () => {
   it('shows the lead with a skeleton table while the chain loads', () => {
     const t = render(h(WeekendLead, { now: Date.parse('2026-12-23T12:00:00Z') }));
-    expect(t).toContain('The weekend stock price Stellar lenders read');
-    expect(t).toContain('Preview');
-    expect(t).toContain('Weekend starts');
+    expect(t).toContain('A weekend stock price for Stellar lenders');
+    expect(t).toContain('Expensive to fake, capped for safety, graded by Monday’s bell.');
+    expect(t).toContain('Weekday');
+    expect(t).toContain('Next weekend from');
+    expect(t).toContain('Try to fake it');
+    expect(t).toContain('For developers');
+    expect(t).not.toMatch(/pays|odds|\bbet/i);
   });
   it('counts down to the reopening at a weekend', () => {
     const t = render(h(WeekendLead, { now: Date.parse('2026-12-26T12:00:00Z') }));
@@ -77,22 +81,29 @@ describe('LastTable (the last settled weekend, shown while no weekend market is 
     expect(html).toContain(`/tx/${'ab'.repeat(32)}`);
     expect(t).not.toContain('Lenders get now');
   });
-  it('shows "No bets" instead of a forecast when nobody traded', () => {
+  it('shows "No trades" instead of a forecast when nobody traded', () => {
     const html = ssr(h(LastTable, { rows: [{ ...rows[0], forecast: null, noBets: true }], feed: null, live: null, mock: true }), client);
     const t = textOf(html);
-    expect(t).toContain('No bets');
+    expect(t).toContain('No trades');
     expect(t).not.toContain('$393.33');
     expect(t).toContain('$401.38 +2.06%');
   });
   it('adds what lenders get now as a one-word badge, the full sentence on hover', () => {
     const feed = [{ symbol: 'TSLA', quote: { price: 3_921_100_000n, verdict: 'Held' } as never, forecast: null }];
-    const html = ssr(h(LastTable, { rows, feed, live: null, mock: false }), client);
+    const html = ssr(h(LastTable, { rows, feed, live: null, mock: false, now: Date.parse('2026-12-26T12:00:00Z') }), client);
     const t = textOf(html);
     expect(t).toContain('Lenders get now');
     expect(t).toContain('$392.11');
     expect(html).toContain('title="Market shut: last good price held"');
     expect(t).toMatch(/\$392\.11 Held/);
     expect(t).not.toContain('Market shut: last good price held');
+  });
+  it('a held price during regular hours reads as the last Pyth price, not a closure', () => {
+    const feed = [{ symbol: 'TSLA', quote: { price: 3_921_100_000n, verdict: 'Held', timestamp: BigInt(Date.parse('2026-12-23T16:00:00Z') / 1000) } as never, forecast: null }];
+    const html = ssr(h(LastTable, { rows, feed, live: null, mock: false, now: Date.parse('2026-12-23T16:37:00Z') }), client);
+    expect(html).toContain('title="Market open: last Pyth price, 37 min ago"');
+    expect(textOf(html)).toMatch(/\$392\.11 Pyth/);
+    expect(html).not.toContain('Market shut');
   });
 });
 

@@ -85,3 +85,19 @@ export function weekendWindow(now: Date): WeekendWindow {
   }
   throw new Error('no weekend found in the next five weeks');
 }
+
+/**
+ * Where the US stock market is in its day: `open` in the regular session (09:30 to 16:00 ET, or
+ * 13:00 on early closes), `shut` over a weekend or holiday closure (see weekendWindow) or on a
+ * weekday holiday, `after-hours` on a trading day outside the session.
+ */
+export type Session = 'open' | 'after-hours' | 'shut';
+
+export function marketSession(now: Date): Session {
+  if (weekendWindow(now).inWeekend) return 'shut';
+  const date = nyDateStr(now);
+  if (!isTradingDay(date)) return 'shut';
+  const p = nyParts(now);
+  const min = p.hour * 60 + p.minute;
+  return min >= 9 * 60 + 30 && min < closeHour(date) * 60 ? 'open' : 'after-hours';
+}

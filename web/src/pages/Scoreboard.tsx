@@ -138,7 +138,7 @@ export function ScoreboardPage() {
 
       {!sample && markets.length > 0 && bots.all.size > 0 && (
         <details className="details">
-          <summary>Our test bots</summary>
+          <summary>House bots (run by us, not users)</summary>
           <ul className="bot-list small">
             {[...bots.all.values()].map((b) => (
               <li key={b.address}>
@@ -251,7 +251,7 @@ function ScoreSection({
                   <td className={`r ${!quiet && crowd < fri ? 'score-better' : ''}`}>{quiet ? <span className="muted">–</span> : absPct(crowd)}</td>
                   <td className="r">{absPct(fri)}</td>
                   <td className="r">{(m.winnerFinalOdds * 100).toFixed(1)}%</td>
-                  <td className="r" title={mayBots ? 'May include our labelled test bots' : undefined}>
+                  <td className="r" title={mayBots ? 'May include trades by our house bots (test accounts we run, not users)' : undefined}>
                     {m.trades}
                     {mayBots ? '*' : ''}
                   </td>

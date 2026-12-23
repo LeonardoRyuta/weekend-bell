@@ -31,16 +31,19 @@ describe('app shell', () => {
 });
 
 describe('Home', () => {
-  it('leads with the weekend feed in preview, with plain copy and no meta wording', async () => {
-    const t = await page('#/', '?weekend=1');
-    expect(t).toContain('The weekend stock price Stellar lenders read');
-    expect(t).toContain('Bets set the forecast for Monday’s open. Lending apps read it.');
-    expect(t).not.toMatch(/How Home looks/);
-    expect(t).toMatch(/Preview|Weekend/);
+  it('leads with the weekend feed every day: tagline, Try to fake it, For developers', async () => {
+    for (const q of ['', '?weekend=1']) {
+      const t = await page('#/', q);
+      expect(t).toContain('A weekend stock price for Stellar lenders');
+      expect(t).toContain('Expensive to fake, capped for safety, graded by Monday’s bell.');
+      expect(t).toContain('Try to fake it');
+      expect(t).not.toMatch(/How Home looks|Preview/);
+      expect(t.indexOf('A weekend stock price')).toBeLessThan(t.indexOf('Higher'));
+    }
   });
-  it('shows the practice game first without the preview flag on a weekday, or the lead at a weekend', async () => {
+  it('?weekend=0 hides the lead', async () => {
     const t = await page('#/', '?weekend=0');
-    expect(t).not.toContain('The weekend stock price Stellar lenders read');
+    expect(t).not.toContain('A weekend stock price for Stellar lenders');
     expect(t.length).toBeGreaterThan(200);
   });
 });

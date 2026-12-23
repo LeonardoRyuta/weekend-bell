@@ -3,17 +3,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveClient } from '../lib/useLiveClient';
 import { pickMarks, type MarkPick } from '../marks/band';
 import { displayName } from '../copy';
-import { contractUrl, nyDate, openDate, refUsd, toUsdc, usd } from '../lib/format';
+import { contractUrl, nyDate, openDate, refUsd, toUsdc, txUrl, usd } from '../lib/format';
 import { Avatar } from '../components/ui/Avatar';
 import { Icon } from '../components/ui/Icon';
 import { GUARD_DEFAULTS, guardPath, minutesToFull } from './fakeSim';
 import { LabSwitch } from './LabSwitch';
+import { FakeStairs } from './FakeStairs';
 import type { MarketSnapshot, WeekendBellClient } from '../lib/types';
 import type { MarkCostView } from '../lib/contract';
 import { PythCredit } from '../components/PythCredit';
 
 const SYMBOLS = ['TSLA', 'QQQ', 'VOO'];
-const PUSHES = [-10, -5, -3, 3, 5, 10];
+const PUSHES = [-20, -10, -5, 5, 10, 20];
+/** The +20% closure run on testnet (docs/TESTNET_LOG.md): the attacker's buy, forecast $100 → $120. */
+const WIDE_RUN = { cost: 3_074.97, tx: '2376916196df2b62a668a2192160b45e41ca7f7b5f27be9b4411a62f8dce6095' };
 const pushText = (p: number) => `${p > 0 ? '+' : '−'}${Math.abs(p)}%`;
 
 type CostReader = WeekendBellClient & { markCost(id: number, bps: number): Promise<MarkCostView | null> };
@@ -25,7 +28,8 @@ export function FakePage() {
   const [picks, setPicks] = useState<MarkPick[] | null>(null);
   const [all, setAll] = useState<MarketSnapshot[]>([]);
   const [symbol, setSymbol] = useState('TSLA');
-  const [push, setPush] = useState(5);
+  // Opens on a push the guard refuses, so the whole staircase shows.
+  const [push, setPush] = useState(20);
   const [cost, setCost] = useState<{ key: string; v: MarkCostView | null } | null>(null);
 
   useEffect(() => {
@@ -68,7 +72,10 @@ export function FakePage() {
   const target = before * (1 + push / 100);
   const path = useMemo(() => (snap ? guardPath(before, target, ref) : []), [snap, before, target, ref]);
   const full = minutesToFull(path, target);
-  const refused = path.some((s) => s.refused);
+  const refusedStep = path.find((s) => s.refused) ?? null;
+  const refused = !!refusedStep;
+  const served = path.filter((s, i) => i > 0 && !s.refused);
+  const shown = path[path.length - 1]?.price ?? before;
   const isOpen = !!pick?.open;
 
   return (
@@ -110,10 +117,16 @@ export function FakePage() {
               {isOpen ? (
                 <>This weekend&rsquo;s {displayName(symbol)} market, live now.</>
               ) : (
-                <>
-                  No weekend market is open right now, so this uses the latest {displayName(symbol)} market on the live contract ({snap.market.replay ? 'a replay of ' : ''}
-                  {nyDate(openDate(snap.market), { weekday: 'short', day: 'numeric', month: 'short' })}) as it stands.
-                </>
+                snap.market.replay ? (
+                  <>
+                    No weekend market is open now, so this uses our latest {displayName(symbol)} test market. It re-runs a past weekend (the one before{' '}
+                    {nyDate(openDate(snap.market), { weekday: 'short', day: 'numeric', month: 'short' })}) on testnet, so its numbers are real contract reads.
+                  </>
+                ) : (
+                  <>
+                    No weekend market is open now, so this uses the last one: {displayName(symbol)}, the weekend before {nyDate(openDate(snap.market), { weekday: 'short', day: 'numeric', month: 'short' })}, as it closed.
+                  </>
+                )
               )}{' '}
               Forecast {usd(before)}, Friday close {usd(ref)}.
             </p>
@@ -133,7 +146,13 @@ export function FakePage() {
                 ) : (
                   <>
                     <span className="lab-big">Out of reach</span>
-                    <span className="muted small">The market&rsquo;s ranges stop at ±6%: no single trade can push its forecast {pushText(push)}.</span>
+                    <span className="muted small">
+                      This market&rsquo;s ranges stop at ±6%, so no trade can push it {pushText(push)}. On a wider test market we paid{' '}
+                      <a href={txUrl(WIDE_RUN.tx)} target="_blank" rel="noreferrer">
+                        {usd(WIDE_RUN.cost, 0)}
+                      </a>{' '}
+                      for a +20% push.
+                    </span>
                   </>
                 )}
               </div>
@@ -144,30 +163,26 @@ export function FakePage() {
               </div>
               <div className="fake-step fake-guard">
                 <span className="lab-kicker">3. Weekend Guard shows</span>
-                <span className="lab-big num lab-guard">{refused ? usd(before) : usd(path[1]?.price ?? before)}</span>
+                <span className="lab-big num lab-guard">{refused ? usd(shown) : usd(path[1]?.price ?? before)}</span>
                 <span className="muted small">
-                  {refused
-                    ? `It refuses: ${pushText(push)} lands more than ${GUARD_DEFAULTS.bandBps / 100}% from Friday’s close, so it holds the last good price.`
-                    : full !== null && full <= GUARD_DEFAULTS.minIntervalMin
-                      ? `after its next refresh (at most every ${GUARD_DEFAULTS.minIntervalMin} min). A push this small passes, and costs the money above.`
-                      : `after 5 minutes: at most ${GUARD_DEFAULTS.maxMoveBps / 100}% per ${GUARD_DEFAULTS.minIntervalMin} min. The full push takes ${full} minutes, held all along against everyone betting it back.`}
+                  {refused ? (
+                    <>
+                      {served.length > 0 ? `Steps ${served.map((x) => usd(x.price)).join(', ')}, ${GUARD_DEFAULTS.maxMoveBps / 100}% per ${GUARD_DEFAULTS.minIntervalMin} min. ` : ''}
+                      <span className="fake-refused">Then it refuses {usd(refusedStep?.tried ?? target)}</span>: past ±{GUARD_DEFAULTS.bandBps / 100}% of Friday&rsquo;s close. Lenders keep {usd(shown)}.
+                    </>
+                  ) : full !== null && full <= GUARD_DEFAULTS.minIntervalMin ? (
+                    `after its next refresh (at most every ${GUARD_DEFAULTS.minIntervalMin} min). A push this small passes, and costs the money above.`
+                  ) : (
+                    `after 5 minutes: at most ${GUARD_DEFAULTS.maxMoveBps / 100}% per ${GUARD_DEFAULTS.minIntervalMin} min. The full push takes ${full} minutes.`
+                  )}
                 </span>
               </div>
             </div>
 
-            {!refused && path.length > 2 && (
-              <ol className="fake-path" aria-label="What Weekend Guard returns, minute by minute">
-                {path.map((s) => (
-                  <li key={s.min}>
-                    <span className="muted small">{s.min === 0 ? 'Now' : `+${s.min} min`}</span>
-                    <span className="num">{usd(s.price)}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
+            {path.length > 2 && <FakeStairs path={path} target={target} ref={ref} bandBps={GUARD_DEFAULTS.bandBps} />}
 
             <p className="muted small fake-note">
-              <Icon name="info" size={14} /> And the trade is a bet: if Monday opens where it really was, the pushed ranges pay nothing. Anyone can bet the forecast back in the meantime.
+              <Icon name="info" size={14} /> A push held over time is a trade: if Monday opens where it really was, the pushed ranges pay nothing, and anyone can trade the forecast back. A push bought and sold in one transaction costs only fees; the guard&rsquo;s caps still limit what lenders see.
             </p>
             <PythCredit what="Friday close" real />
           </>

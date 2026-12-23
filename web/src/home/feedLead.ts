@@ -2,12 +2,11 @@
 // Pure; tested in feedLead.test.ts.
 
 import { isReplay, openUsd, refDate, refUsd } from '../lib/format';
-import { weekendWindow } from '../lib/nytime';
 import type { MarketSnapshot } from '../lib/types';
 
 /**
- * The preview flag: `?weekend=1` (or `#/?weekend=1`) forces the weekend lead on a weekday,
- * `weekend=0` hides it at a weekend. null when neither is given.
+ * The lead flag: `?weekend=0` (or `#/?weekend=0`) hides the weekend lead, `weekend=1` shows it
+ * (the old weekday preview link, kept working). null when neither is given.
  */
 export function weekendFlag(search: string, hash: string): boolean | null {
   const read = (q: string) => new URLSearchParams(q.replace(/^[?#]/, '')).get('weekend');
@@ -19,11 +18,11 @@ export function weekendFlag(search: string, hash: string): boolean | null {
 }
 
 /**
- * True while US stocks are shut for a weekend or holiday (Fri close, or Thu 13:00 ET before
- * Christmas, to the 09:30 ET reopening), unless the preview flag says otherwise.
+ * Home leads with the weekend price feed every day (judges review on weekdays; the feed is the
+ * product, the practice game is the try-it), unless the flag hides it.
  */
-export function leadsWithFeed(now: Date, search = '', hash = ''): boolean {
-  return weekendFlag(search, hash) ?? weekendWindow(now).inWeekend;
+export function leadsWithFeed(search = '', hash = ''): boolean {
+  return weekendFlag(search, hash) ?? true;
 }
 
 export interface LeadRow {

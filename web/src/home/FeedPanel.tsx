@@ -7,6 +7,7 @@ import { GUARD_V2 } from '../marks/onchain';
 import { guardUsd, guardWords } from '../lib/guard';
 import { contractUrl, usd } from '../lib/format';
 import { markAge } from '../lib/markAge';
+import { marketSession } from '../lib/nytime';
 import { displayName } from '../copy';
 import { Avatar } from '../components/ui/Avatar';
 import { Icon } from '../components/ui/Icon';
@@ -71,7 +72,7 @@ export function FeedPanel() {
       <PythCredit what="Weekday and Friday prices" real />
       <ul className="feed-rows">
         {(rows ?? GUARD_V2.assets.map((a) => ({ symbol: a.symbol, quote: undefined, forecast: null }))).map((r) => {
-          const w = r.quote ? guardWords(r.quote.verdict) : null;
+          const w = r.quote ? guardWords(r.quote.verdict, { session: marketSession(new Date(now)) }) : null;
           const age = r.quote?.timestamp ? markAge(Number(r.quote.timestamp) * 1000, now) : null;
           return (
             <li key={r.symbol} className="feed-row">

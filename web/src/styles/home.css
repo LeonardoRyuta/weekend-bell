@@ -69,6 +69,22 @@
   font-size: 15px;
   line-height: 22px;
 }
+/* The practice card under the weekend lead: a smaller title, the round's question under it. */
+.hero-title-2 {
+  font-size: 22px;
+  line-height: 28px;
+}
+@media (min-width: 960px) {
+  .hero-title-2 {
+    font-size: 26px;
+    line-height: 32px;
+  }
+}
+.hero-q {
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+}
 .hero-figure {
   display: flex;
   flex-direction: column;
@@ -436,6 +452,7 @@
   }
   .hero-status { order: 1; }
   .hero-title { order: 2; }
+  .hero-q { order: 2; }
   .hero-sub { order: 3; }
   .hero-figure { order: 4; }
   .hero-chart { order: 5; }
@@ -856,6 +873,16 @@ a.lead-tr:hover {
   }
 }
 @media (max-width: 959px) {
-  .lead-side { order: 4; }
-  .lead-ctas { order: 5; }
+  .lead-ctas { order: 4; }
+  .lead-side { order: 5; }
+}
+@media (max-width: 520px) {
+  .hero-title.hero-title-2 {
+    font-size: 20px;
+    line-height: 26px;
+  }
+  .hero-q {
+    font-size: 15px;
+    line-height: 22px;
+  }
 }

@@ -10,7 +10,7 @@ export function useBots(): Map<string, BotInfo> {
   return useMemo(() => botDirectory(client.deployments), [client]);
 }
 
-/** An address, with "our test bot, strategy" when it is one of ours. */
+/** An address, with "house bot, strategy" when it is one of ours. */
 export function Trader({ address, bots, me }: { address: string; bots: Map<string, BotInfo>; me?: string | null }) {
   const bot = bots.get(address);
   return (
@@ -20,22 +20,22 @@ export function Trader({ address, bots, me }: { address: string; bots: Map<strin
       </a>
       {me && address === me && <span className="label label-you"> (you)</span>}
       {bot && (
-        <span className="label label-bot" title={`${bot.label ?? 'Weekend Bell test bot'}${bot.strategy ? `: ${bot.strategy}` : ''}`}>
-          {' '}our test bot, {botKind(bot)}
+        <span className="label label-bot" title={`${bot.label ?? 'Weekend Bell house bot'}, run by the Weekend Bell team, not a user${bot.strategy ? `. ${bot.strategy}` : ''}`}>
+          {' '}house bot, {botKind(bot)}
         </span>
       )}
     </span>
   );
 }
 
-/** The honest note on live markets: some trades are ours. */
+/** The honest note on live markets: some trades come from our house bots. */
 export function LiveBotsNote() {
   const bots = useBots();
   if (bots.size === 0) return null;
   const names = [...bots.values()].map((b) => botName(b) ?? shortAddr(b.address));
   return (
     <p className="bots-note small">
-      Some trades here come from our own labelled test bots ({names.join(' and ')}). Every one is listed in the{' '}
+      Some trades here come from our house bots ({names.join(', ')}): test accounts we run, not users. Every one is listed in the{' '}
       <a href={TESTNET_LOG_URL} target="_blank" rel="noreferrer">
         testnet log
       </a>

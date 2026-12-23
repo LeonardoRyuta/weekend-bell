@@ -1,8 +1,8 @@
-// Home's lead while US stocks are shut (a weekend or the Christmas closure): the weekend price feed
-// first, per stock (Friday's close, the crowd's forecast for the reopening, what lenders read from
-// Weekend Guard), with the forecast chart for the first stock that trades. The practice game sits
-// below. `?weekend=1` previews it on a weekday (see feedLead.ts). With no weekend market open (a
-// preview, or between weekends) it shows how the last settled weekend went, labelled as such.
+// Home's lead, every day: the weekend price feed per stock (Friday's close, the crowd's forecast for
+// the reopening, what lenders read from Weekend Guard now), with the forecast chart for the first
+// stock that trades, and the two ways in for a judge: Try to fake it and For developers. The
+// practice game sits below. With no weekend market open (a weekday, or between weekends) it shows
+// how the last settled weekend went, labelled as such. `?weekend=0` hides it (see feedLead.ts).
 
 import { useEffect, useState } from 'react';
 import { useApp } from '../state';
@@ -10,7 +10,7 @@ import { useLiveClient } from '../lib/useLiveClient';
 import { GUARD_V2 } from '../marks/onchain';
 import { guardUsd, guardWords } from '../lib/guard';
 import { nyDate, refDate, shortIn, txUrl, usd } from '../lib/format';
-import { weekendWindow } from '../lib/nytime';
+import { marketSession, weekendWindow } from '../lib/nytime';
 import { forecastHistory, type Point } from '../lib/forecastHistory';
 import { changeVs } from '../marks/band';
 import { displayName } from '../copy';
@@ -88,9 +88,9 @@ function usePreviousMarkets(previous: WeekendBellClient | null): MarketSnapshot[
 }
 
 /** The guard's answer for one stock: the price lenders get and a one-word badge (full words on hover). */
-function GuardCell({ q, loading }: { q: { price: bigint | null; verdict: string } | null | undefined; loading: boolean }) {
+function GuardCell({ q, loading, now }: { q: { price: bigint | null; verdict: string; timestamp?: bigint | null } | null | undefined; loading: boolean; now: number }) {
   if (q === undefined && loading) return <span className="skeleton" style={{ width: 90, height: 14 }} />;
-  const w = q ? guardWords(q.verdict) : null;
+  const w = q ? guardWords(q.verdict, { session: marketSession(new Date(now)), at: q.timestamp ? Number(q.timestamp) * 1000 : null, now }) : null;
   return (
     <>
       <span className="lead-guard-label muted small">Lenders get now</span>
@@ -129,9 +129,7 @@ export function WeekendLead({ now }: { now: number }) {
     <section className="card hero lead" aria-labelledby="lead-h">
       <div className="hero-main">
         <div className="hero-status">
-          <span className="badge badge-weekend" title={shut ? undefined : 'Preview: how Home looks while stocks are shut'}>
-            {shut ? 'Weekend' : 'Preview'}
-          </span>
+          <span className={`badge ${shut ? 'badge-weekend' : 'badge-muted'}`}>{shut ? 'Weekend' : 'Weekday'}</span>
           <span className="clock-chip num">
             <Icon name="clock" size={14} />
             {shut ? (
@@ -140,34 +138,41 @@ export function WeekendLead({ now }: { now: number }) {
               </>
             ) : (
               <>
-                Weekend starts <b>{etAt(ww.fridayClose)}</b>
+                Next weekend from <b>{etAt(ww.fridayClose)}</b>
               </>
             )}
           </span>
-          <span className="muted hero-result-at">Result {etAt(ww.mondayBell)}</span>
+          <span className="muted hero-result-at">Graded {etAt(ww.mondayBell)}</span>
         </div>
         <h1 id="lead-h" className="hero-title">
-          The weekend stock price Stellar lenders read
+          A weekend stock price for Stellar lenders
         </h1>
-        <p className="hero-sub">Bets set the forecast for Monday&rsquo;s open. Lending apps read it.</p>
+        <p className="hero-sub">Expensive to fake, capped for safety, graded by Monday&rsquo;s bell.</p>
         <div className="lead-ctas">
-          <a className="btn btn-primary" href={first ? href(first) : onLive ? '#/markets' : deploymentHref('main')}>
-            {first ? 'Move the forecast' : 'See markets'}
+          <a className="btn btn-primary" href="#/fake">
+            <Icon name="shieldCheck" size={16} />
+            Try to fake it
           </a>
-          {!onLive && (
-            <button type="button" className="btn btn-secondary" onClick={() => document.getElementById('practice')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-              Practice free
-            </button>
+          <a className="btn btn-secondary" href="#/developers">
+            For developers
+          </a>
+          {first ? (
+            <a className="btn-text small" href={href(first)}>
+              Move the forecast ›
+            </a>
+          ) : (
+            !onLive && (
+              <button type="button" className="btn-text small" onClick={() => document.getElementById('practice')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                Practice free ›
+              </button>
+            )
           )}
-          <a className="btn-text small" href="#/developers">
-            For developers ›
-          </a>
         </div>
       </div>
 
       <div className="lead-side">
         {last ? (
-          <LastTable rows={last} feed={feed} live={live} mock={mock} />
+          <LastTable rows={last} feed={feed} live={live} mock={mock} now={now} />
         ) : (
           <div className="lead-table" role="table" aria-label="Weekend price feed">
             <div className="lead-tr lead-th muted small" role="row">
@@ -201,7 +206,7 @@ export function WeekendLead({ now }: { now: number }) {
                   </span>
                   {!mock && (
                     <span className="lead-guard" role="cell">
-                      <GuardCell q={q} loading={canGuard(live)} />
+                      <GuardCell q={q} loading={canGuard(live)} now={now} />
                     </span>
                   )}
                 </a>
@@ -219,7 +224,7 @@ export function WeekendLead({ now }: { now: number }) {
 }
 
 /** The last settled weekend: Friday's close, the closing forecast ("No bets" when nobody traded) and the Monday open it settled on. */
-export function LastTable({ rows, feed, live, mock }: { rows: LastRow[]; feed: ReturnType<typeof useFeed>; live: WeekendBellClient | null; mock: boolean }) {
+export function LastTable({ rows, feed, live, mock, now = Date.now() }: { rows: LastRow[]; feed: ReturnType<typeof useFeed>; live: WeekendBellClient | null; mock: boolean; now?: number }) {
   const when = nyDate(rows[0].ref, { weekday: 'short', day: 'numeric', month: 'short' });
   return (
     <div className="lead-table lead-last" role="table" aria-label={`Last weekend, from ${when}`}>
@@ -249,8 +254,8 @@ export function LastTable({ rows, feed, live, mock }: { rows: LastRow[]; feed: R
             </span>
             <span className="num lead-fc" role="cell">
               {r.noBets ? (
-                <span className="muted small" title="Nobody bet, so there was no forecast, only the starting spread">
-                  No bets
+                <span className="muted small" title="Nobody traded, so there was no forecast, only the starting spread">
+                  No trades
                 </span>
               ) : r.forecast !== null ? (
                 <>
@@ -272,7 +277,7 @@ export function LastTable({ rows, feed, live, mock }: { rows: LastRow[]; feed: R
             </span>
             {!mock && (
               <span className="lead-guard" role="cell">
-                <GuardCell q={q} loading={canGuard(live)} />
+                <GuardCell q={q} loading={canGuard(live)} now={now} />
               </span>
             )}
           </div>

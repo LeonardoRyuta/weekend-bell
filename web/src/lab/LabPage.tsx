@@ -167,10 +167,10 @@ export function LabPage() {
               ).map(([label, r]) => (
                 <tr key={label} className={label === 'Weekend Guard' ? 'lab-row-guard' : undefined}>
                   <td>{label}</td>
-                  <td className="num">{int(r.wrong_liquidations)}</td>
-                  <td className="num">{int(r.missed_liquidations)}</td>
-                  <td className="num">{money0(r.wrong_liq_cost_per_1m)}</td>
-                  <td className="num">{money0(r.missed_debt_per_1m)}</td>
+                  <td className="num" data-label="Wrong liquidations">{int(r.wrong_liquidations)}</td>
+                  <td className="num" data-label="Missed liquidations">{int(r.missed_liquidations)}</td>
+                  <td className="num" data-label={`Cost of wrong ones per ${money0(lent)}`}>{money0(r.wrong_liq_cost_per_1m)}</td>
+                  <td className="num" data-label={`Debt left unliquidated per ${money0(lent)}`}>{money0(r.missed_debt_per_1m)}</td>
                 </tr>
               ))}
             </tbody>

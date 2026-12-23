@@ -1,5 +1,6 @@
-// "Recent bets" strip on Home: the latest buys and sells on this deployment's newest rounds, read
-// from the contract's events. Our labelled test bots are tagged "Bot".
+// "Recent trades" strip on Home: the latest buys and sells on this deployment's newest rounds, read
+// from the contract's events. Our house bots (wb-alice, bob, carol: labelled
+// test accounts we run) are tagged "House bot".
 
 import { useEffect, useMemo, useState } from 'react';
 import { useApp, useNow } from '../state';
@@ -52,10 +53,10 @@ export function TradeTicker() {
 
   if (!items || items.length === 0) return null;
   return (
-    <section className="ticker" aria-label="Recent bets">
+    <section className="ticker" aria-label="Recent trades">
       <span className="ticker-label">
         <span className="live-dot" aria-hidden="true" />
-        Recent bets
+        Recent trades
       </span>
       <ul className="ticker-list">
         {items.map(({ t, snap }) => {
@@ -67,9 +68,9 @@ export function TradeTicker() {
             <li key={`${t.txHash}:${t.kind}:${t.user}:${snap.market.id}`} className="ticker-item">
               <Avatar symbol={snap.market.symbol} size="sm" />
               <span className="mono muted">{address === t.user ? 'You' : shortAddr(t.user)}</span>
-              {bot && <span className="pill pill-muted ticker-bot">Bot</span>}
+              {bot && <span className="pill pill-muted ticker-bot" title="A labelled test account run by the Weekend Bell team, not a user">House bot</span>}
               <span>
-                {t.kind === 'buy' ? 'bet' : 'sold'} <a href={txUrl(t.txHash)} target="_blank" rel="noreferrer" className="num">{usd(toUsdc(t.amount))}</a>{' '}
+                {t.kind === 'buy' ? 'bought' : 'sold'} <a href={txUrl(t.txHash)} target="_blank" rel="noreferrer" className="num">{usd(toUsdc(t.amount))}</a>{' '}
                 <span className={`ticker-side ${tone}`}>{side}</span> on {displayName(snap.market.symbol)}
               </span>
               <span className="muted small">{t.at ? ago(now - t.at) : ''}</span>
