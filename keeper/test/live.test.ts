@@ -1,7 +1,7 @@
 // Live tick schedule logic: Christmas weekend (Thu 24 Dec early close, Fri 25 Dec holiday), phases, cadence. No network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blackouts, gapAt, guardRefreshEveryS, liveProblems, markDecision, nextWeekendGap, phaseOf, sessionOpenAt, voidAfterS } from "../src/commands/live.ts";
+import { blackouts, gapAt, guardRefreshEveryS, liveProblems, markDecision, markUnavailableVerdict, nextWeekendGap, phaseOf, sessionOpenAt, voidAfterS } from "../src/commands/live.ts";
 import { archivedReference, existingLive, settleDue } from "../src/commands/weekend.ts";
 import { botTurn } from "../src/commands/bots.ts";
 import { Market } from "../src/wb.ts";
@@ -161,4 +161,48 @@ test("guard snapshots: never of a mark from before the window; heartbeat every 4
   // no published mark: the old rule (the contract answers MarkUnavailable)
   assert.equal(markDecision(at, win, undefined, undefined, o).refresh, true);
   assert.equal(markDecision(at, win, snap("2026-12-26T11:55:00Z"), undefined, o).refresh, false);
+});
+
+test("Guard v2.1 TWAP snapshot vs a stable spot: refreshes at most once per min_interval, and stops once the average reaches the spot", () => {
+  const S = (iso: string) => BigInt(T(iso) / 1000);
+  const win = S("2026-12-24T18:00:00Z");
+  const o = { everyS: 45 * 60 - 30, minIntervalS: 300 };
+  const spot = { price: 4_100_000_000n, timestamp: S("2026-12-26T11:58:00Z") }; // a trade 2 min before the snapshot
+  // the stored TWAP still lags the spot: a 2-tick-per-5-min runner refreshes only once min_interval has passed
+  let snap = { price: 4_090_000_000n, timestamp: S("2026-12-26T12:00:00Z"), window: win };
+  let n = 0;
+  for (let t = T("2026-12-26T12:00:00Z"); t <= T("2026-12-26T13:00:00Z"); t += 150_000) {
+    const d = markDecision(t, win, snap, spot, o);
+    if (!d.refresh) continue;
+    n++;
+    assert.ok(t / 1000 - Number(snap.timestamp) >= o.minIntervalS);
+    // after the spot has been in force for mark_twap seconds the guard stores it exactly
+    snap = { price: t / 1000 - Number(spot.timestamp) >= 300 ? spot.price : (snap.price + spot.price) / 2n, timestamp: BigInt(t / 1000), window: win };
+  }
+  assert.equal(n, 2); // 12:05 (min_interval; the average then equals the spot) and the 44.5-min heartbeat at 12:50
+});
+
+test("refresh_mark MarkUnavailable (Guard v2.1 TWAP): quiet for mark_twap after a market is created, alert if it persists", () => {
+  const S = (iso: string) => BigInt(T(iso) / 1000);
+  const close = T("2026-12-24T18:00:00.200Z");
+  const created = Number(S("2026-12-24T18:00:06Z"));
+  const at = (iso: string) => ({ nowMs: T(iso), sinceCloseMs: T(iso) - close });
+  // 2 min after creation: expected, logged
+  let x = at("2026-12-24T18:02:06Z");
+  assert.equal(markUnavailableVerdict(x.nowMs, { twapS: 300, srcTs: BigInt(created), createdS: created, sinceCloseMs: x.sinceCloseMs }).quiet, true);
+  // 6 min after creation, newest mark 1 min old (a bot trade), soon after the close: still quiet
+  x = at("2026-12-24T18:06:06Z");
+  assert.equal(markUnavailableVerdict(x.nowMs, { twapS: 300, srcTs: S("2026-12-24T18:05:06Z"), createdS: created, sinceCloseMs: x.sinceCloseMs }).quiet, true);
+  // 6 min after creation with an old mark: the history should cover the period, an error but not yet an alert
+  const v = markUnavailableVerdict(x.nowMs, { twapS: 300, srcTs: BigInt(created), createdS: created, sinceCloseMs: x.sinceCloseMs });
+  assert.deepEqual([v.quiet, v.alert], [false, false]);
+  // 40 min after the close, newest mark 1 min old: it persists, alert
+  x = at("2026-12-24T18:40:00Z");
+  const late = markUnavailableVerdict(x.nowMs, { twapS: 300, srcTs: S("2026-12-24T18:39:00Z"), createdS: created, sinceCloseMs: x.sinceCloseMs });
+  assert.deepEqual([late.quiet, late.alert], [false, true]);
+  // a market (re)created late is still in its first mark_twap: quiet (the open's own alert covers the lateness)
+  assert.equal(markUnavailableVerdict(x.nowMs, { twapS: 300, createdS: Number(S("2026-12-24T18:38:00Z")), sinceCloseMs: x.sinceCloseMs }).quiet, true);
+  // a longer mark_twap read from the guard widens the quiet period; outside a gap: an error, never an alert
+  assert.equal(markUnavailableVerdict(T("2026-12-24T18:10:06Z"), { twapS: 900, createdS: created }).quiet, true);
+  assert.deepEqual(markUnavailableVerdict(T("2026-12-24T19:00:00Z"), { twapS: 300, createdS: created }), { quiet: false, alert: false, why: "history does not cover mark_twap" });
 });

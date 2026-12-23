@@ -107,6 +107,9 @@ export function guardRefreshEveryS(nowMs: number, weekdayMin = Number(process.en
  *   last step was capped, or someone else snapshotted a pushed mark (buy, refresh_mark, sell); the honest
  *   snapshot then replaces it at the next tick instead of ~45 min later.
  * src undefined (no published mark): the old rule; the contract answers MarkUnavailable.
+ * Guard v2.1 stores the 5-min average, so the spot differs from it while the average converges; the `minIntervalS`
+ * floor (the guard's min_interval) bounds that to one refresh per 5 min per token, and once the spot has been in
+ * force for mark_twap the guard stores it exactly and the refreshes stop (tested).
  */
 export function markDecision(
   nowMs: number, window: bigint, snap: { price: bigint; timestamp: bigint; window: bigint } | undefined,
@@ -121,6 +124,23 @@ export function markDecision(
   if (age >= o.everyS) return { refresh: true, why: `snapshot ${Math.round(age / 60)} min old` };
   if (src && BigInt(src.price) !== BigInt(snap.price) && age >= o.minIntervalS) return { refresh: true, why: `mark ${src.price} != snapshot ${snap.price}` };
   return { refresh: false, why: `fresh (${Math.round(age / 60)} min)` };
+}
+
+/**
+ * How the tick reports `refresh_mark` failing with #12 MarkUnavailable (pure, tested). Guard v2.1 averages the mark
+ * over `twapS` seconds and refuses while the bell's history does not cover that period: for the first `twapS` after a
+ * market is created that is expected, so it is logged, not counted as an error. A mark newer than `twapS` is also
+ * logged quietly until 30 min after the gap's close; after that (or with an older mark) it is an error, and 30 min
+ * after the close an alert, like the stale-mark alert. createdS: the newest market's created_at for the asset.
+ */
+export function markUnavailableVerdict(
+  nowMs: number, o: { twapS: number; srcTs?: bigint; createdS?: number; sinceCloseMs?: number },
+): { quiet: boolean; alert: boolean; why: string } {
+  const now = nowMs / 1000;
+  const late = o.sinceCloseMs !== undefined && o.sinceCloseMs > 30 * 60_000;
+  if (o.createdS !== undefined && now - o.createdS < o.twapS) return { quiet: true, alert: false, why: `market created ${Math.round(now - o.createdS)} s ago, < mark_twap ${o.twapS} s` };
+  if (o.srcTs !== undefined && now - Number(o.srcTs) < o.twapS && !late) return { quiet: true, alert: false, why: `newest mark ${Math.round(now - Number(o.srcTs))} s old, < mark_twap ${o.twapS} s` };
+  return { quiet: false, alert: late, why: late ? `${Math.round(o.sinceCloseMs! / 60_000)} min after the close` : "history does not cover mark_twap" };
 }
 
 /** Void deadline of a market (unix s): max(open, close) + 72 h. */
@@ -353,9 +373,12 @@ export async function liveTick(o: TickOpts = {}) {
     await step(`${label} window`, async () => {
       const window = await guard.weekendWindow();
       if (window === undefined) return;
+      const twapS = await guard.markTwap();
       for (const a of guard.tokens) {
+        let src: { price: bigint; timestamp: bigint } | undefined;
         try {
-          const [snap, src] = await Promise.all([guard.markSnapshot(a.token), guard.markSource(a.token)]);
+          let snap;
+          [snap, src] = await Promise.all([guard.markSnapshot(a.token), guard.markSource(a.token)]);
           const d = markDecision(nowMs, window, snap, src);
           // markets should have opened at the gap's close: a mark still from before the window 30 min later needs a human
           if (d.stale && gap && !dry && nowMs - gapCloseMs(gap) > 30 * 60_000) alerts.push(`${label} ${a.code}: ${d.why}, ${Math.round((nowMs - gapCloseMs(gap)) / 60_000)} min after the close`);
@@ -366,6 +389,13 @@ export async function liveTick(o: TickOpts = {}) {
           const m = guardErr(e);
           // TooSoon: someone snapshotted within min_interval; MarkBeforeWindow (Guard v2.1): the contract's own stale check
           if (/TooSoon|MarkBeforeWindow/.test(m)) { console.log(`  ${label} refresh_mark ${a.code}: ${m}`); continue; }
+          if (/MarkUnavailable/.test(m)) {
+            const sym = a.code.replace(/^wb/, "");
+            const created = live.filter((x) => x.symbol === sym).reduce((t, x) => Math.max(t, Number(x.created_at)), 0);
+            const v = markUnavailableVerdict(nowMs, { twapS, srcTs: src?.timestamp, createdS: created || undefined, sinceCloseMs: gap ? nowMs - gapCloseMs(gap) : undefined });
+            if (v.quiet) { console.log(`  ${label} refresh_mark ${a.code}: ${m} (expected: ${v.why})`); continue; }
+            if (v.alert && !dry) alerts.push(`${label} refresh_mark ${a.code}: ${m}, ${v.why}`);
+          }
           errors.push(`${label} refresh_mark ${a.code}: ${m}`);
           console.error(`  ! ${label} refresh_mark ${a.code}: ${m}`);
         }

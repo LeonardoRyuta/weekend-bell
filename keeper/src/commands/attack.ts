@@ -24,15 +24,11 @@ import { priorBps } from "../prior.ts";
 import { classicTx, errMsg, friendbot, invoke, latestLedgerCloseTime, simulateRaw, submitOp, sv, txLog, view } from "../soroban.ts";
 import { SYNTHETIC_BANNER, SYNTHETIC_FEED_ID, SYNTHETIC_SYMBOL, TestSigner, syntheticMessage } from "../synthetic.ts";
 import { WeekendBell } from "../wb.ts";
+import { GUARD_ERRORS } from "./live.ts"; // Weekend Guard error codes, checked against errors.rs by errors.test.ts
 import { deployWasm, sleep, toBase, usdc } from "../util.ts";
 
 const link = (kind: string, id: string) => `https://stellar.expert/explorer/testnet/${kind}/${id}`;
 const GUARD_DIR = join(ROOT, "contracts", "weekend-guard", "dist");
-/** Weekend Guard's error codes (contracts/weekend-guard/src/errors.rs). */
-const GUARD_ERRORS: Record<number, string> = {
-  1: "UnknownAsset", 2: "BadPayload", 3: "WrongFeed", 4: "WrongSession", 5: "TooFewPublishers", 6: "NoPrice",
-  7: "NotNewer", 8: "FutureTimestamp", 9: "NotWeekend", 10: "NoReference", 11: "TooSoon", 12: "MarkUnavailable", 13: "BadConfig",
-};
 /** Longest closure Weekend Guard v2 accepts (contracts/weekend-guard/src/rules.rs, MAX_CLOSURE_LEN). */
 export const MAX_CLOSURE_S = 7 * 86_400;
 

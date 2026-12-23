@@ -88,6 +88,13 @@ export class WeekendGuard {
     const p = await view<{ price: bigint; timestamp: bigint } | null>(oracle, "lastprice", asset);
     return p ? { price: BigInt(p.price), timestamp: BigInt(p.timestamp) } : undefined;
   }
+  /** `mark_twap()` (Guard v2.1: seconds the weekend mark is averaged over); 300 when the guard has no such view (v1, v2). */
+  async markTwap(): Promise<number> {
+    try {
+      const v = await view<bigint | number | null>(this.id, "mark_twap");
+      return v === null || v === undefined ? 300 : Number(v);
+    } catch { return 300; }
+  }
   /** Oldest stored Pyth price across the guard's tokens (seconds), or undefined if any token has none. */
   async oldestPythTs(): Promise<bigint | undefined> {
     const obs = await Promise.all(this.tokens.map((a) => this.pythPrice(a.token)));
