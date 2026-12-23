@@ -80,7 +80,11 @@ On 22 Dec 2026, v3's `lastprice` for `TSLA` returns `null`: weekend 1 ran on the
 
 ## Weekend Guard: the recommended consumer
 
-Point the pool's oracle at the guard and ask for `lastprice(Asset::Stellar(token))`, the call Blend already makes. Its rules (`default_config()`, also the testnet config; read it with `config()`):
+Point the pool's oracle at the guard and ask for `lastprice(Asset::Stellar(token))`, the call Blend already makes.
+
+> **Blend pools: use Guard v2, not this guard.** Blend v2's `load_price` unwraps `lastprice` and reverts when it is `None` or more than 24 h old ([pool.rs](https://github.com/blend-capital/blend-contracts-v2/blob/main/pool/src/pool/pool.rs)). The deployed guard returns `None` on weeknights and holidays (`StalePrice` below), so every borrow, withdrawal and liquidation in a Blend pool would revert then. The demo lender pauses cleanly instead. Guard v2 (a new instance, in progress) serves the last good price with its true timestamp, so Blend's own 24 h rule decides. A Blend pool's oracle is fixed when the pool is created, so this applies to new pools. <!-- TODO-BLEND: Guard v2 id and how to point a new pool at it -->
+
+The deployed guard's rules (`default_config()`, also the testnet config; read it with `config()`):
 
 | Setting | Default | Meaning |
 |---|---|---|
