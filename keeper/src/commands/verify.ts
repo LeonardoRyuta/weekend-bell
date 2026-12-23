@@ -15,6 +15,8 @@ import { Deployments, FEEDS, ROOT, readDeployments } from "../config.ts";
 import { classicBalance, errMsg, server, xlmBalance } from "../soroban.ts";
 import { codeKey, instanceKey, liveUntil, wasmHashOf } from "../ttl.ts";
 import { WeekendBell } from "../wb.ts";
+import { WeekendGuard } from "../guard.ts";
+import { GuardDeployment } from "./ttl.ts";
 import { allMarkets } from "../util.ts";
 import { XLM_POLICY } from "./deploy.ts";
 import { LiveStatus } from "./live.ts";
@@ -91,6 +93,8 @@ export async function cmdVerify(argv: string[]) {
   const sbx = existsSync(sbxFile) ? (JSON.parse(readFileSync(sbxFile, "utf8")) as Deployments) : undefined;
   const gFile = join(ROOT, "contracts", "weekend-guard", "deployment.testnet.json");
   const g = existsSync(gFile) ? (JSON.parse(readFileSync(gFile, "utf8")) as GuardFile) : undefined;
+  const g2File = join(ROOT, "contracts", "weekend-guard", "deployment.v2.testnet.json");
+  const g2 = existsSync(g2File) ? (JSON.parse(readFileSync(g2File, "utf8")) as GuardFile & { blend?: { pool?: { contractId: string } } }) : undefined;
   const checks: Check[] = [];
   const add = (c: Check | Check[]) => checks.push(...(Array.isArray(c) ? c : [c]));
   const safe = async (what: string, fn: () => Promise<void>) => {
@@ -105,6 +109,8 @@ export async function cmdVerify(argv: string[]) {
     { name: "weekend_bell sandbox (practice)", id: sbx?.contractId, dist: bell, recorded: [["deployments/sandbox.json wasmHash", sbx?.wasmHash]] },
     { name: "weekend_guard", id: g?.guard.contractId, dist: distOf("contracts/weekend-guard/dist", "wb_weekend_guard.wasm"),
       recorded: [["deployment.testnet.json guard.wasmSha256", g?.guard.wasmSha256], ["deployment.testnet.json guard.wasmHash", g?.guard.wasmHash]] },
+    { name: "weekend_guard v2 (Blend oracle)", id: g2?.guard.contractId, dist: distOf("contracts/weekend-guard/dist", "wb_weekend_guard_v2.wasm"),
+      recorded: [["deployment.v2.testnet.json guard.wasmSha256", g2?.guard.wasmSha256]] },
     { name: "weekend_lender", id: g?.lender?.contractId, dist: distOf("contracts/weekend-guard/dist", "wb_weekend_lender.wasm"),
       recorded: [["deployment.testnet.json lender.wasmSha256", g?.lender?.wasmSha256]] },
     { name: "faucet", id: t.faucet, dist: distOf("contracts/faucet/dist", "wb_faucet.wasm"), recorded: [] },
@@ -129,7 +135,7 @@ export async function cmdVerify(argv: string[]) {
       if (h) entries.push({ name: `${c.name} code`, key: codeKey(h) });
     }
     const sacs: [string, string | undefined][] = [["USDC SAC", t.token.contractId], ["Pyth verifier (real)", t.pythVerifier],
-      ...(g?.assets ?? []).map((a): [string, string] => [`${a.code} SAC`, a.token])];
+      ...(g?.assets ?? []).map((a): [string, string] => [`${a.code} SAC`, a.token]), ["Blend pool (v2 guard)", g2?.blend?.pool?.contractId]];
     for (const [name, id] of sacs) if (id) entries.push({ name: `${name} instance`, key: instanceKey(id) });
     // one entry per key (v3 and the sandbox share their code); the RPC refuses duplicate keys
     const unique = entries.filter((e, i) => entries.findIndex((x) => x.key.toXDR("base64") === e.key.toXDR("base64")) === i);
@@ -188,6 +194,20 @@ export async function cmdVerify(argv: string[]) {
       });
     }
   }
+
+  // ---- guard v2 feeds a Blend pool, which rejects a price older than 24 h (outside the weekend window or a
+  //      closure, where it serves weekend-mark snapshots instead)
+  if (g2) await safe("guard v2 price age", async () => {
+    const gv2 = new WeekendGuard(g2 as unknown as GuardDeployment);
+    const win = await gv2.weekendWindow();
+    const oldest = await gv2.oldestPythTs();
+    const ageH = oldest === undefined ? Infinity : (nowS - Number(oldest)) / 3600;
+    const verdicts = (await Promise.all(gv2.tokens.map((a) => gv2.quote(a.token)))).map((q, i) => `${gv2.tokens[i].code} ${q.verdict}`).join(", ");
+    add({
+      level: win === undefined && ageH > 24 ? "FAIL" : win === undefined && ageH > 20 ? "WARN" : "ok", what: "guard v2 price age",
+      detail: `oldest Pyth price ${Number.isFinite(ageH) ? ageH.toFixed(1) + " h" : "none"} old${win !== undefined ? " (inside the weekend window/closure: marks serve)" : " (Blend refuses > 24 h)"}; ${verdicts}`,
+    });
+  });
 
   // ---- the site's live status
   const url = values.url ?? process.env.WB_LIVE_STATUS_URL ?? "https://leonardoryuta.github.io/weekend-bell/live-status.json";

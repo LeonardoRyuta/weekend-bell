@@ -43,7 +43,7 @@ It exits 1 on any failure.
 | ≤ 14:30 | Pyth key check | `npm run verify` shows `pyth key ok`; or the `pyth key: ok (…)` line of `npm run live:tick -w keeper -- --dry-run` |
 | 17:20 | Relay blackout starts: no runner handover until 18:20 | automatic (`live:tick --blackouts`) |
 | 17:30 | Pre-flight | runner run is green and not about to relay; the status says `between` and `keyOk: true`; `npm run verify` has no failure apart from known ones (every identity at or above its floor) |
-| 17:40–17:55 | Guard Pyth refresh, every ~5 min | the tick does it automatically during the 20 min before the close. Check: `npm run guard -w keeper -- quote` shows `pyth stored` ≥ 17:45, valid until Mon ~17:55 |
+| 17:40–17:55 | Guard Pyth refresh (v1 and v2), every ~5 min | the tick does it automatically during the 20 min before the close. Check: `npm run guard -w keeper -- quote` (and `-- quote --v2`) shows `pyth stored` ≥ 17:45, valid until Mon ~17:55 |
 | 17:56 | Timed open starts | the runner starts `live:oneshot` |
 | 18:00:05 | Three reference messages fetched at 12:59:59.800 ET (steps back ≤ 5 s if needed) and saved to `fixtures/pyth/live/` (gitignored) | `live:oneshot` |
 | 18:00:10–18:03 | `create_market` for TSLA, QQQ and VOO at liquidity **b = 300** (each ~0.2 XLM at 23 Dec fees; the funder deposits 1,381.55 test USDC per market) | one-shot log: `liquidity b = 300 …`, `created market N` ×3, then `lastprice(SYM): published` |
@@ -151,6 +151,16 @@ gh run list -w sandbox-runner.yml -L 3  # the new run is in progress
 - Check: the new run's `live` job logs `slice ends …`. For a dispatch at Thu 11:00, that is about 16:38. The next slice then starts about 16:41 and covers the 18:00 open.
 - If the hourly watchdog starts a run between the cancel and your dispatch, that's fine. Your dispatch then waits behind it and exits at once.
 - Never cancel inside [17:20, 18:20] Thu or [14:15, 15:15] Mon.
+
+## Weekend Guard v2 (the Blend pool's oracle)
+Guard v2 `CCIMYFD6…JXQV5` (`contracts/weekend-guard/deployment.v2.testnet.json`) prices a real Blend v2 testnet pool, `CDSZ2MMA…3HTZ`. Blend refuses any price older than 24 h, so the tick looks after v2 in the same steps as v1:
+- **Pyth refresh:** every regular session, whenever v2's oldest stored price is over an hour old. That's hourly from 14:30 to the close, so the worst overnight age is about 18 h. Before each weekend or holiday close it refreshes every ~4.5 min, like v1, and in Monday's first hour every ~10 min.
+- **Weekend marks:** `refresh_mark` every ~45 min while v2's window is open. Its market closures join onto that window, so the Christmas closure runs from Thu 24 Dec 18:00 to Fri 25 20:00, then straight into the weekend.
+- **Timed open:** the one-shot refreshes both guards at close − 15 min and close − 5 min.
+- **Source:** `refresh` and `refresh_mark` are permissionless in v2 (no `require_auth`; checked in `contracts/weekend-guard/src/lib.rs` at the deployed commit). wb-guard pays, and v2's admin key isn't needed.
+- **Check:** `npm run verify` fails if v2's oldest Pyth price is over 24 h old outside its window, and warns over 20 h. `npm run guard -w keeper -- quote --v2` shows v2's verdicts (`Held` between sessions in Hold mode).
+- **By hand:** `npm run guard -w keeper -- pyth --v2 --source <identity>`. Only during a regular session, because the guard refuses other messages (`WrongSession`). On the PC, use an identity that Actions doesn't own.
+- **Settings:** `WB_GUARD2_WEEKDAY_REFRESH_MIN` (default 60); `WB_GUARD2=false` leaves v2 out; `GUARD2_DEPLOYMENT` points at another file.
 
 ## Fee budget
 Fees are back to normal: on 23 Dec 2026 a `create_market` costs about 0.12–0.18 XLM (simulated at 02:00 UTC with the real Pyth verifier: 0.176 XLM resource fee). Settle and withdraw cost about 0.001 XLM. The whole weekend now costs a few tens of XLM against balances of 10k–40k.

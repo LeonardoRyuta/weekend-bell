@@ -27,7 +27,7 @@ import { Market, WeekendBell } from "../wb.ts";
 import { allMarkets, contract, sleep } from "../util.ts";
 import { cadenceTrade, perpMoveBps } from "./bots.ts";
 import { LIVE_IDENTITIES, topUpXlm } from "./deploy.ts";
-import { readGuardDeployment } from "./ttl.ts";
+import { readGuardDeployment, readGuardDeployments } from "./ttl.ts";
 import { archivedReference, claimAll, cmdOpenWeekend, existingLive, settleDue, settleMany } from "./weekend.ts";
 
 export const LIVE_SYMBOLS = (process.env.WB_LIVE_SYMBOLS ?? "TSLA,QQQ,VOO").split(",").map((s) => s.trim().toUpperCase());
@@ -75,13 +75,14 @@ export function sessionOpenAt(nowMs: number): boolean {
 }
 
 /**
- * When the tick refreshes the guard's Pyth price (each refresh costs ~60 XLM at 22 Dec fees), as a minimum age in s:
+ * When the tick refreshes a guard's Pyth price, as a minimum age in s:
  * - the last 20 min before a weekend gap's close: every ~4.5 min (the weekend's Friday reference, valid 4 days);
  * - the first hour after a weekend gap's open (Monday): every ~10 min, so the lender is back on Pyth after the window;
- * - other regular-session time only if WB_GUARD_WEEKDAY_REFRESH_MIN is set (lender demo on weekdays).
+ * - other regular-session time every `weekdayMin` minutes if set (v1: WB_GUARD_WEEKDAY_REFRESH_MIN, off by default;
+ *   v2: hourly, because Blend rejects a price older than 24 h).
  * undefined = no refresh now.
  */
-export function guardRefreshEveryS(nowMs: number): number | undefined {
+export function guardRefreshEveryS(nowMs: number, weekdayMin = Number(process.env.WB_GUARD_WEEKDAY_REFRESH_MIN ?? 0)): number | undefined {
   if (!sessionOpenAt(nowMs)) return undefined;
   const next = nextWeekendGap(nowMs);
   const close = gapCloseMs(next);
@@ -90,8 +91,7 @@ export function guardRefreshEveryS(nowMs: number): number | undefined {
   const prevGap = scheduleFromRefDate(prevTradingDay(d));
   const openMs = nyToUtcMs(d, 9, 30);
   if (prevGap.openDate === d && isWeekendGap(prevGap) && nowMs < openMs + 3_600_000) return 570;
-  const weekday = Number(process.env.WB_GUARD_WEEKDAY_REFRESH_MIN ?? 0);
-  return weekday > 0 ? weekday * 60 - 30 : undefined;
+  return weekdayMin > 0 ? weekdayMin * 60 - 30 : undefined;
 }
 
 /** Void deadline of a market (unix s): max(open, close) + 72 h. */
@@ -254,8 +254,8 @@ export async function liveTick(o: TickOpts = {}) {
     try { await fn(); } catch (e) { const m = `${name}: ${errMsg(e).split("\n")[0]}`; errors.push(m); console.error(`  ! ${m}`); }
   };
   const wb = contract();
-  const g = readGuardDeployment();
-  const guard = g ? new WeekendGuard(g) : undefined;
+  const guards = readGuardDeployments().map((x) => ({ ...x, guard: new WeekendGuard(x.dep) }));
+  const guard = guards[0]?.label === "guard" ? guards[0].guard : undefined; // v1: the status file's guard
   const oneshot = lockHeld();
   console.log(`live tick ${new Date(nowMs).toISOString()}${dry ? " (DRY RUN: simulate, submit nothing)" : ""}${oneshot ? " (timed open running: open and guard refresh left to it)" : ""}`);
 
@@ -271,14 +271,16 @@ export async function liveTick(o: TickOpts = {}) {
 
   // 1. guard Pyth refresh during regular sessions (weekdays for the lender; Thu/Fri before the close it becomes
   //    the weekend's Friday reference, valid 4 days)
-  const refreshEvery = guardRefreshEveryS(nowMs);
-  if (guard && !oneshot && refreshEvery !== undefined && key.ok) {
-    await step("guard pyth refresh", async () => {
-      const oldest = await guard.oldestPythTs();
+  //    every guard (v1 and v2) in this step; refresh is permissionless, wb-guard pays
+  for (const t of guards) {
+    const refreshEvery = guardRefreshEveryS(nowMs, t.weekdayRefreshMin);
+    if (oneshot || refreshEvery === undefined || !key.ok) continue;
+    await step(`${t.label} pyth refresh`, async () => {
+      const oldest = await t.guard.oldestPythTs();
       const age = oldest === undefined ? Infinity : nowMs / 1000 - Number(oldest);
-      if (age < refreshEvery) { console.log(`  guard pyth: fresh (${Math.round(age)} s old)`); return; }
-      const r = await guard.refreshPyth(keypair("wb-guard"), dry);
-      console.log(`  guard pyth refresh: stored ${r.stored} feed(s) tx ${r.hash}`);
+      if (age < refreshEvery) { console.log(`  ${t.label} pyth: fresh (${Math.round(age)} s old)`); return; }
+      const r = await t.guard.refreshPyth(keypair("wb-guard"), dry);
+      console.log(`  ${t.label} pyth refresh: stored ${r.stored} feed(s) tx ${r.hash}`);
     });
   }
 
@@ -317,22 +319,23 @@ export async function liveTick(o: TickOpts = {}) {
   if (!dry && live.length) await step("forecast log", async () => { await recordForecast("testnet", wb, { markets: live, nowS: Math.floor(nowMs / 1000) }); });
 
   // 4. guard weekend snapshots (the contract enforces the window and min_interval; TooSoon is fine)
-  if (guard) {
-    await step("guard window", async () => {
+  //    (v2's market closures, e.g. Christmas Thu 18:00 to Fri 20:00, join onto its weekend window)
+  for (const { label, guard } of guards) {
+    await step(`${label} window`, async () => {
       if ((await guard.weekendWindow()) === undefined) return;
       for (const a of guard.tokens) {
         try {
           const snap = await guard.markSnapshot(a.token);
           const markEvery = Number(process.env.WB_MARK_REFRESH_MIN ?? 45) * 60 - 30; // guard serves a snapshot for 1 h
           const inWindow = snap && snap.window === (await guard.weekendWindow());
-          if (snap && inWindow && nowMs / 1000 - Number(snap.timestamp) < markEvery) { console.log(`  refresh_mark ${a.code}: fresh (${Math.round((nowMs / 1000 - Number(snap.timestamp)) / 60)} min)`); continue; }
+          if (snap && inWindow && nowMs / 1000 - Number(snap.timestamp) < markEvery) { console.log(`  ${label} refresh_mark ${a.code}: fresh (${Math.round((nowMs / 1000 - Number(snap.timestamp)) / 60)} min)`); continue; }
           const r = await guard.refreshMark(keypair("wb-guard"), a.token, dry);
-          console.log(`  refresh_mark ${a.code}: tx ${r.hash}`);
+          console.log(`  ${label} refresh_mark ${a.code}: tx ${r.hash}`);
         } catch (e) {
           const m = guardErr(e);
           if (/TooSoon/.test(m)) continue;
-          errors.push(`refresh_mark ${a.code}: ${m}`);
-          console.error(`  ! refresh_mark ${a.code}: ${m}`);
+          errors.push(`${label} refresh_mark ${a.code}: ${m}`);
+          console.error(`  ! ${label} refresh_mark ${a.code}: ${m}`);
         }
       }
     });
@@ -433,8 +436,7 @@ export async function cmdLiveOneshot(argv: string[]) {
   if (!values["no-wait"] && closeMs - nowMs > 6 * 3600_000) throw new Error(`the close is ${Math.round((closeMs - nowMs) / 3600_000)} h away; start this within 6 h of it (or pass --no-wait)`);
   mkdirSync(KEEPER_DIR, { recursive: true });
   writeFileSync(LOCK_FILE, String(Date.now()));
-  const g = readGuardDeployment();
-  const guard = g ? new WeekendGuard(g) : undefined;
+  const guards = readGuardDeployments().map((x) => ({ label: x.label, guard: new WeekendGuard(x.dep) }));
   const failures: string[] = [];
   try {
     // guard reference (needs the key; the regular session must still be on)
@@ -443,11 +445,13 @@ export async function cmdLiveOneshot(argv: string[]) {
       if (values["no-wait"] || Date.now() > at + 4 * 60_000) continue;
       await sleepUntil(at, `guard refresh, close - ${before} min`);
       writeFileSync(LOCK_FILE, String(Date.now()));
-      if (!guard || !hasPythKey()) { console.log("  guard refresh skipped (no guard deployment or no key)"); continue; }
-      try {
-        const r = await guard.refreshPyth(keypair("wb-guard"), dry);
-        console.log(`  guard pyth refresh: stored ${r.stored} feed(s) tx ${r.hash}`);
-      } catch (e) { console.error(`  ! guard refresh: ${guardErr(e)}`); }
+      if (!guards.length || !hasPythKey()) { console.log("  guard refresh skipped (no guard deployment or no key)"); continue; }
+      for (const { label, guard } of guards) {
+        try {
+          const r = await guard.refreshPyth(keypair("wb-guard"), dry);
+          console.log(`  ${label} pyth refresh: stored ${r.stored} feed(s) tx ${r.hash}`);
+        } catch (e) { console.error(`  ! ${label} refresh: ${guardErr(e)}`); }
+      }
     }
     if (!values["no-wait"]) await sleepUntil(closeMs + 5_000, "the reference message exists");
     writeFileSync(LOCK_FILE, String(Date.now()));
@@ -504,7 +508,8 @@ async function readOnlyView() {
   const wb: WeekendBell = contract();
   const live = (await allMarkets(wb)).filter((m) => !m.replay);
   const g = readGuardDeployment();
-  return { nowMs, wb, live, guard: g ? new WeekendGuard(g) : undefined };
+  const guards = readGuardDeployments().map((x) => ({ label: x.label, guard: new WeekendGuard(x.dep) }));
+  return { nowMs, wb, live, guard: g ? new WeekendGuard(g) : undefined, guards };
 }
 
 /** live:status: recompute phase/markets/guard from chain + clock; heartbeat, keyOk and errors carry over from the file. */
@@ -546,16 +551,17 @@ export function liveProblems(nowMs: number, live: Market[], remote: Partial<Live
 /** live:check: liveProblems from the published status (--url) or the local file, plus the guard's verdicts. */
 export async function cmdLiveCheck(argv: string[]) {
   const { values } = parseArgs({ args: argv, options: { url: { type: "string" } } });
-  const { nowMs, live, guard } = await readOnlyView();
+  const { nowMs, live, guards } = await readOnlyView();
   let remote: Partial<LiveStatus> = {};
   if (values.url) {
     try { const r = await fetch(values.url, { cache: "no-store" }); if (r.ok) remote = (await r.json()) as Partial<LiveStatus>; } catch { /* site unreachable: skip heartbeat check */ }
   } else remote = readStatus();
   const { phase, problems } = liveProblems(nowMs, live, remote);
-  if (guard && phase === "trading" && (await guard.weekendWindow().catch(() => undefined)) !== undefined) {
+  for (const { label, guard } of guards) {
+    if (phase !== "trading" || (await guard.weekendWindow().catch(() => undefined)) === undefined) continue;
     for (const a of guard.tokens) {
       const q = await guard.quote(a.token).catch(() => ({ verdict: "Unknown" }));
-      if (!["Regular", "Weekend", "WeekendClamped"].includes(q.verdict)) problems.push(`guard ${a.code}: ${q.verdict} inside the weekend window`);
+      if (!["Regular", "Weekend", "WeekendClamped"].includes(q.verdict)) problems.push(`${label} ${a.code}: ${q.verdict} inside the weekend window`);
     }
   }
   console.log(`phase ${phase}; heartbeat ${remote.heartbeat ?? "unknown"}; key ${remote.keyOk ?? "unknown"}`);
@@ -565,19 +571,26 @@ export async function cmdLiveCheck(argv: string[]) {
 }
 
 // ------------------------------------------------------------------ manual guard ops (no Stellar CLI needed)
-/** guard pyth | mark | quote [--dry-run]: the guard keeper's calls with env/CLI keys (wb-guard signs). */
+/**
+ * guard pyth | mark | quote [--dry-run] [--v2] [--source <identity>]: the guard keeper's calls with env/CLI keys.
+ * refresh and refresh_mark are permissionless: wb-guard pays by default; on the PC pass --source with an identity
+ * that Actions doesn't use (the runner owns wb-guard's sequence numbers).
+ */
 export async function cmdGuard(argv: string[]) {
-  const { positionals, values } = parseArgs({ args: argv, allowPositionals: true, options: { "dry-run": { type: "boolean" } } });
-  const g = readGuardDeployment();
-  if (!g) throw new Error("no contracts/weekend-guard/deployment.testnet.json");
+  const { positionals, values } = parseArgs({ args: argv, allowPositionals: true, options: {
+    "dry-run": { type: "boolean" }, v2: { type: "boolean" }, source: { type: "string", default: "wb-guard" },
+  } });
+  const signer = () => keypair(values.source!);
+  const g = readGuardDeployments().find((x) => x.label === (values.v2 ? "guard v2" : "guard"))?.dep;
+  if (!g) throw new Error(`no ${values.v2 ? "deployment.v2.testnet.json" : "deployment.testnet.json"} in contracts/weekend-guard`);
   const guard = new WeekendGuard(g);
   const what = positionals[0] ?? "quote";
   if (what === "pyth") {
-    const r = await guard.refreshPyth(keypair("wb-guard"), values["dry-run"]);
+    const r = await guard.refreshPyth(signer(), values["dry-run"]);
     console.log(`refresh: stored ${r.stored} feed(s) tx ${r.hash}`);
   } else if (what === "mark") {
     for (const a of guard.tokens) {
-      try { console.log(`refresh_mark ${a.code}: tx ${(await guard.refreshMark(keypair("wb-guard"), a.token, values["dry-run"])).hash}`); }
+      try { console.log(`refresh_mark ${a.code}: tx ${(await guard.refreshMark(signer(), a.token, values["dry-run"])).hash}`); }
       catch (e) { console.log(`refresh_mark ${a.code}: ${guardErr(e)}`); process.exitCode = 1; }
     }
   } else if (what === "quote") {
@@ -588,5 +601,5 @@ export async function cmdGuard(argv: string[]) {
       const ts = (t?: bigint) => (t ? new Date(Number(t) * 1000).toISOString() : "none");
       console.log(`${a.code}: ${q.verdict}  pyth stored ${ts(p?.timestamp)} (reference valid until ${p ? new Date((Number(p.timestamp) + 4 * 86400) * 1000).toISOString() : "n/a"})  mark snapshot ${ts(snap?.timestamp)}`);
     }
-  } else throw new Error("usage: guard pyth|mark|quote [--dry-run]");
+  } else throw new Error("usage: guard pyth|mark|quote [--dry-run] [--v2] [--source <identity>]");
 }

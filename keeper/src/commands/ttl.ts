@@ -48,6 +48,23 @@ export function readGuardDeployment(): GuardDeployment | undefined {
   return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) as GuardDeployment : undefined;
 }
 
+/**
+ * Every guard the keeper runs: v1 (the demo lender's) and v2 (a Blend pool's oracle;
+ * contracts/weekend-guard/deployment.v2.testnet.json, or GUARD2_DEPLOYMENT). Blend rejects prices older than
+ * 24 h, so v2 also gets an in-session refresh every `weekdayRefreshMin` (WB_GUARD2_WEEKDAY_REFRESH_MIN,
+ * default 60). v1 keeps WB_GUARD_WEEKDAY_REFRESH_MIN (off by default).
+ */
+export function readGuardDeployments(): { label: string; dep: GuardDeployment; weekdayRefreshMin: number }[] {
+  const out: { label: string; dep: GuardDeployment; weekdayRefreshMin: number }[] = [];
+  const v1 = readGuardDeployment();
+  if (v1) out.push({ label: "guard", dep: v1, weekdayRefreshMin: Number(process.env.WB_GUARD_WEEKDAY_REFRESH_MIN ?? 0) });
+  const f2 = process.env.GUARD2_DEPLOYMENT ?? join(ROOT, "contracts", "weekend-guard", "deployment.v2.testnet.json");
+  if (process.env.WB_GUARD2 !== "false" && existsSync(f2)) {
+    out.push({ label: "guard v2", dep: JSON.parse(readFileSync(f2, "utf8")) as GuardDeployment, weekdayRefreshMin: Number(process.env.WB_GUARD2_WEEKDAY_REFRESH_MIN ?? 60) });
+  }
+  return out;
+}
+
 /** Guard, demo lender and test-stock SACs (wbTSLA/wbQQQ/wbVOO), plus the lender's balances and the borrower's position. */
 export async function extendGuardSide(payer: Keypair, minDays = 0) {
   const g = readGuardDeployment();

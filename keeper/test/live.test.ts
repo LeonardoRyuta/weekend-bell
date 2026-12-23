@@ -117,3 +117,15 @@ test("live:check alerts when Pyth rejects the key, in any phase; no key only mat
   assert.deepEqual(mon.problems.map((p) => p.slice(0, 20)), ["Pyth rejected the ke"]);
   assert.equal(liveProblems(T("2026-12-28T15:10:00Z"), xmas, { ...hb("2026-12-28T15:10:00Z"), keyOk: true }).problems.length, 3);
 });
+
+test("guard v2 (Blend: prices older than 24 h are refused) refreshes hourly in every session, v1 only when asked", () => {
+  assert.equal(guardRefreshEveryS(T("2026-12-23T15:00:00Z"), 60), 3570);
+  assert.equal(guardRefreshEveryS(T("2026-12-23T20:30:00Z"), 60), 3570);
+  assert.equal(guardRefreshEveryS(T("2026-12-23T15:00:00Z"), 0), undefined);
+  assert.equal(guardRefreshEveryS(T("2026-12-23T22:00:00Z"), 60), undefined); // after the close
+  assert.equal(guardRefreshEveryS(T("2026-12-24T17:50:00Z"), 60), 270);       // Thursday pre-close: the weekend reference
+  assert.equal(guardRefreshEveryS(T("2026-12-25T15:00:00Z"), 60), undefined); // Christmas: closed (the v2 closure serves marks)
+  // worst overnight age with hourly in-session refreshes: from the last pre-close refresh to the next session's first tick
+  const worstH = (T("2026-12-23T14:35:40Z") - T("2026-12-22T20:56:00Z")) / 3_600_000;
+  assert.ok(worstH < 24);
+});
