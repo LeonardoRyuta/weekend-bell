@@ -1,0 +1,32 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Inter;src:url(../../web/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2) format('woff2');font-weight:100 900;}
+html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#0E1116;font-family:Inter,sans-serif;color:#F2F4F7;}
+.wrap{position:relative;width:1200px;height:630px;box-sizing:border-box;padding:84px 72px;}
+.brand{display:flex;align-items:center;gap:24px;}
+.brand img{width:96px;height:96px;}
+.name{font-size:64px;font-weight:700;letter-spacing:-0.03em;}
+.pitch{margin-top:48px;width:560px;font-size:40px;line-height:1.18;font-weight:600;letter-spacing:-0.015em;}
+.pitch b{color:#6E97FF;font-weight:600;}
+.foot{position:absolute;left:72px;bottom:60px;font-size:22px;color:#A3ACBA;}
+.foot span{color:#F2F4F7;font-weight:600;}
+.chips{display:flex;gap:10px;margin-top:36px;}
+.chip{font-size:18px;font-weight:600;padding:6px 14px;border-radius:999px;border:2px solid #2A303B;color:#A3ACBA;}
+svg.chart{position:absolute;left:660px;top:150px;}
+.lbl{position:absolute;font-size:18px;color:#A3ACBA;}
+.lbl.o{color:#F5A524;font-weight:600;}
+</style></head><body><div class="wrap">
+<div class="brand"><img src="logo.svg" alt=""><div class="name">Weekend Bell</div></div>
+<div class="pitch">A weekend stock price that <b>Stellar lenders can read</b>, graded every Monday.</div>
+<div class="chips"><div class="chip">SEP-40 feed</div><div class="chip">Weekend Guard</div><div class="chip">Pyth-settled</div></div>
+<svg class="chart" viewBox="0 0 1100 520" width="480" height="227">
+<path d="M0 360 L60 330 L120 350 L180 300 L240 320 L300 270 L360 290 L420 250" fill="none" stroke="#6E97FF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M420 110 C640 150 860 200 1000 214 C860 228 640 330 420 390 Z" fill="#6E97FF" fill-opacity="0.18"/>
+<path d="M420 250 L520 232 L620 228 L720 214 L820 214 L920 206 L1000 214" fill="none" stroke="#6E97FF" stroke-width="8" stroke-dasharray="4 22" stroke-linecap="round"/>
+<line x1="420" y1="40" x2="420" y2="460" stroke="#2A303B" stroke-width="5"/>
+<line x1="1000" y1="40" x2="1000" y2="460" stroke="#2A303B" stroke-width="5"/>
+<circle cx="1000" cy="214" r="28" fill="#F5A524"/>
+</svg>
+<div class="lbl" style="left:806px;top:392px;">Fri close</div>
+<div class="lbl o" style="left:1052px;top:392px;">Mon open</div>
+<div class="foot"><span>leonardoryuta.github.io/weekend-bell</span> &nbsp;·&nbsp; Stellar testnet</div>
+</div></body></html>
