@@ -8,7 +8,7 @@
 &nbsp;**Live app:** https://leonardoryuta.github.io/weekend-bell/ (Stellar **testnet**, free test money)
 <!-- TODO-VIDEO: add "· **Video (2:30):** <link>" here after Monday's recording -->
 
-<!-- TODO-GIF: docs/screenshots/v4/demo.gif (20 s: practice bet → forecast moves → For developers → settle tx). Until it exists, keep this comment and no image. -->
+![20 s demo: a practice bet on testnet moves the forecast, then For developers and a settle transaction](docs/screenshots/v4/demo.gif)
 
 ## The problem, in three lines
 

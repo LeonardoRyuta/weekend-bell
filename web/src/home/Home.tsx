@@ -26,6 +26,8 @@ import { FeedPanel } from './FeedPanel';
 import { TradeTicker } from './TradeTicker';
 import { deploymentHref } from '../onboarding/site';
 import { BetweenWeekends } from './BetweenWeekends';
+import { WeekendLead } from './WeekendLead';
+import { leadsWithFeed } from './feedLead';
 import { HowSheet } from '../pages/About';
 import { QuickTicket, type Bought } from '../trade/QuickTicket';
 import { loadPick } from '../trade/quickPick';
@@ -126,12 +128,16 @@ export function HomePage() {
     const t = setTimeout(() => setFlash(null), 1400);
     return () => clearTimeout(t);
   }, [flash]);
+  // Stocks shut (weekend or holiday): the weekend price feed leads, the game sits below. ?weekend=1 previews it.
+  const lead = typeof window !== 'undefined' && leadsWithFeed(new Date(now), window.location.search, window.location.hash);
   const dismissed = typeof window !== 'undefined' && window.localStorage.getItem(SAVE_KEY) === '1';
   const [hideSave, setHideSave] = useState(dismissed);
 
   return (
     <div className="page home">
       <MyRounds />
+      {lead && <WeekendLead now={now} />}
+      <div id="practice" className="home-practice">
       {hero ? (
         <Hero snap={hero} kind={kind} now={now} onPick={onPick} flash={flash?.id === hero.market.id ? flash.dir : null} sticky={!ticket} onHow={() => setHow(true)} />
       ) : markets === null ? (
@@ -155,6 +161,7 @@ export function HomePage() {
       ) : (
         kind === 'weekend' && client.mode === 'testnet' ? <BetweenWeekends now={now} current={markets} /> : <NothingOpen kind={kind} now={now} />
       )}
+      </div>
 
       {after && (
         <section className="card after" aria-label="Next steps">
@@ -189,7 +196,7 @@ export function HomePage() {
 
       {markets && <TradeTicker />}
 
-      <div className={`home-row${others.filter((s) => phaseOf(s.market, now) === 'Trading').length ? '' : ' home-row-solo'}`}>
+      <div className={`home-row${others.filter((s) => phaseOf(s.market, now) === 'Trading').length && !lead ? '' : ' home-row-solo'}`}>
         {others.filter((s) => phaseOf(s.market, now) === 'Trading').length > 0 && (
         <section className="home-more" aria-labelledby="more-h">
           <div className="home-more-head">
@@ -208,7 +215,7 @@ export function HomePage() {
         </section>
       )}
 
-        {client.mode === 'testnet' && <FeedPanel />}
+        {client.mode === 'testnet' && !lead && <FeedPanel />}
       </div>
 
       {markets && <ProofStrip />}

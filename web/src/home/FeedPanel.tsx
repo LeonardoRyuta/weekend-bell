@@ -10,10 +10,11 @@ import { markAge } from '../lib/markAge';
 import { displayName } from '../copy';
 import { Avatar } from '../components/ui/Avatar';
 import { Icon } from '../components/ui/Icon';
+import { PythCredit } from '../components/PythCredit';
 import type { GuardQuote } from '../lib/contract';
 import type { WeekendBellClient } from '../lib/types';
 
-interface Row {
+export interface FeedRow {
   symbol: string;
   quote: GuardQuote | null;
   /** Weekend Bell v3 lastprice: the forecast while a weekend market trades (dollars), else null. */
@@ -21,10 +22,11 @@ interface Row {
 }
 
 type GuardReader = WeekendBellClient & { guardQuote(guard: string, token: string): Promise<GuardQuote> };
-const canGuard = (c: WeekendBellClient | null): c is GuardReader => typeof (c as GuardReader | null)?.guardQuote === 'function';
+export const canGuard = (c: WeekendBellClient | null): c is GuardReader => typeof (c as GuardReader | null)?.guardQuote === 'function';
 
-function useFeed(live: WeekendBellClient | null): Row[] | null {
-  const [rows, setRows] = useState<Row[] | null>(null);
+/** Guard quote and forecast per Weekend Guard asset, re-read every 30 s. */
+export function useFeed(live: WeekendBellClient | null): FeedRow[] | null {
+  const [rows, setRows] = useState<FeedRow[] | null>(null);
   useEffect(() => {
     if (!canGuard(live)) return;
     let alive = true;
@@ -66,6 +68,7 @@ export function FeedPanel() {
           For developers ›
         </a>
       </header>
+      <PythCredit what="Weekday and Friday prices" real />
       <ul className="feed-rows">
         {(rows ?? GUARD_V2.assets.map((a) => ({ symbol: a.symbol, quote: undefined, forecast: null }))).map((r) => {
           const w = r.quote ? guardWords(r.quote.verdict) : null;

@@ -10,6 +10,7 @@ import { GUARD_DEFAULTS, guardPath, minutesToFull } from './fakeSim';
 import { LabSwitch } from './LabSwitch';
 import type { MarketSnapshot, WeekendBellClient } from '../lib/types';
 import type { MarkCostView } from '../lib/contract';
+import { PythCredit } from '../components/PythCredit';
 
 const SYMBOLS = ['TSLA', 'QQQ', 'VOO'];
 const PUSHES = [-10, -5, -3, 3, 5, 10];
@@ -168,6 +169,7 @@ export function FakePage() {
             <p className="muted small fake-note">
               <Icon name="info" size={14} /> And the trade is a bet: if Monday opens where it really was, the pushed ranges pay nothing. Anyone can bet the forecast back in the meantime.
             </p>
+            <PythCredit what="Friday close" real />
           </>
         )}
       </section>
