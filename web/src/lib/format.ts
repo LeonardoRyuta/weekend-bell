@@ -86,7 +86,8 @@ export function bucketRanges(m: Market): BucketRange[] {
   return Array.from({ length: e.length + 1 }, (_, i) => {
     const lo = i === 0 ? null : e[i - 1];
     const hi = i === e.length ? null : e[i];
-    const label = lo === null ? `below ${signedPct(hi!, 1)}` : hi === null ? `${signedPct(lo, 1)} or more` : `${signedPct(lo, 1)} to ${signedPct(hi, 1)}`;
+    // Two decimals: practice ranges are a few hundredths of a percent wide (never "+0.1% to +0.1%").
+    const label = lo === null ? `below ${signedPct(hi!, 2)}` : hi === null ? `${signedPct(lo, 2)} or more` : `${signedPct(lo, 2)} to ${signedPct(hi, 2)}`;
     const priceLabel =
       lo === null ? `under ${usd(dollars(hi!))}` : hi === null ? `${usd(dollars(lo))}+` : `${usd(dollars(lo))} – ${usd(dollars(hi))}`;
     return { index: i, loBps: lo, hiBps: hi, loUsd: lo === null ? null : dollars(lo), hiUsd: hi === null ? null : dollars(hi), label, priceLabel };

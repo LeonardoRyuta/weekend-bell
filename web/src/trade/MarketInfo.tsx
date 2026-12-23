@@ -25,7 +25,7 @@ export function Rules({ name, mode, when, closes, feeBps }: RulesProps) {
   const practice = mode === 'practice';
   const mock = mode === 'mock';
   const summary = practice
-    ? `Each share pays $1 if ${name}'s practice price at ${when} is in your range, and $0 if not. Practice prices are made up.`
+    ? `Each share pays $1 if ${name}'s practice price at ${when} is in your range, and $0 if not. Practice prices are Hyperliquid's live 24/7 perp price.`
     : mock
       ? `Each share pays $1 if ${name}'s simulated open is in your range, and $0 if not. Everything runs in this browser.`
       : `Each share pays $1 if ${name}'s Pyth price at ${when} is in your range, and $0 if not.`;

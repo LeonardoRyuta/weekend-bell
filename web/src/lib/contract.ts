@@ -12,6 +12,7 @@ import {
   BASE_FEE,
   Contract,
   Keypair,
+  Networks,
   Operation,
   TransactionBuilder,
   nativeToScVal,
@@ -140,6 +141,22 @@ export class StellarClient implements WeekendBellClient {
   readonly mode = 'testnet' as const;
   readonly contractId: string;
   private server: rpc.Server;
+  /** A second public RPC for reads when the first stops answering (testnet only). */
+  private fallback: rpc.Server | null;
+  /** Until when reads go to the fallback (ms). */
+  private onFallbackUntil = 0;
+
+  /** Runs a read on the primary RPC, or on the fallback for a minute after the primary fails. */
+  private async withRpc<T>(fn: (s: rpc.Server) => Promise<T>): Promise<T> {
+    if (this.fallback && Date.now() < this.onFallbackUntil) return fn(this.fallback);
+    try {
+      return await fn(this.server);
+    } catch (e) {
+      if (!this.fallback || !isNetworkError(e)) throw e;
+      this.onFallbackUntil = Date.now() + 60_000;
+      return fn(this.fallback);
+    }
+  }
   private contract: Contract;
   private token: Contract;
   /** Smart accounts and fee sponsorship (testnet); null when switched off. */
@@ -161,6 +178,8 @@ export class StellarClient implements WeekendBellClient {
         })
       : null;
     this.server = new rpc.Server(deployments.rpcUrl, { allowHttp: deployments.rpcUrl.startsWith('http://') });
+    const fb = fallbackRpcFor(deployments);
+    this.fallback = fb ? new rpc.Server(fb) : null;
     this.contract = new Contract(deployments.contractId);
     this.token = new Contract(deployments.token.contractId);
     if (deployments.faucet) {
@@ -196,7 +215,7 @@ export class StellarClient implements WeekendBellClient {
       .addOperation(target.call(method, ...args))
       .setTimeout(30)
       .build();
-    const sim = await this.server.simulateTransaction(tx);
+    const sim = await this.withRpc((s) => s.simulateTransaction(tx));
     if (rpc.Api.isSimulationError(sim)) throw toContractError(sim.error);
     if (!sim.result) throw new Error(`${method}: simulation returned no result`);
     return scValToNative(sim.result.retval) as T;
@@ -351,7 +370,7 @@ export class StellarClient implements WeekendBellClient {
     // RPC keeps about 7 days of events and scans a limited window per request, so start
     // near the market's trading cutoff (settlement always comes after it) and page forward.
     try {
-      const [latest, raw] = await Promise.all([this.server.getLatestLedger(), this.read<Record<string, unknown>>(this.contract, 'get_market', u32(id))]);
+      const [latest, raw] = await Promise.all([this.withRpc((s) => s.getLatestLedger()), this.read<Record<string, unknown>>(this.contract, 'get_market', u32(id))]);
       const secsSinceClose = Math.max(0, Date.now() / 1000 - Number(big(raw.close_ts)));
       const startLedger = Math.max(1, latest.sequence - Math.ceil(secsSinceClose / 5) - 120);
       const topic = (s: string) => xdr.ScVal.scvSymbol(s).toXDR('base64');
@@ -386,7 +405,7 @@ export class StellarClient implements WeekendBellClient {
         { type: 'contract', contractIds: [this.contractId], topics: [[topic('wb'), topic('sell'), idt]] },
       ];
       const out: TradeEvent[] = [];
-      let res = await this.server.getEvents({ startLedger, filters, limit: 100 });
+      let res = await this.withRpc((s) => s.getEvents({ startLedger, filters, limit: 100 }));
       for (let page = 0; page < 30; page++) {
         for (const e of res.events) {
           const kind = String(scValToNative(e.topic[1])) === 'sell' ? 'sell' : 'buy';
@@ -401,7 +420,8 @@ export class StellarClient implements WeekendBellClient {
           });
         }
         if (!res.cursor || res.events.length === 0) break;
-        res = await this.server.getEvents({ cursor: res.cursor, filters, limit: 100 });
+        const cursor = res.cursor;
+        res = await this.withRpc((s) => s.getEvents({ cursor, filters, limit: 100 }));
       }
       return out.sort((a, b) => b.at - a.at).slice(0, limit);
     } catch {
@@ -542,6 +562,23 @@ export class StellarClient implements WeekendBellClient {
     const res = await this.signAndSend(user, tx);
     return { hash: res.hash };
   }
+}
+
+/** Public testnet RPC used for reads when the deployment's own RPC stops answering (CORS-open). */
+export const TESTNET_FALLBACK_RPC = 'https://soroban-rpc.testnet.stellar.gateway.fm';
+
+/** The fallback for a deployment: its own `rpcFallbackUrl`, else the public one on testnet. */
+export function fallbackRpcFor(d: Pick<Deployments, 'rpcUrl' | 'networkPassphrase'> & { rpcFallbackUrl?: string }): string | null {
+  if (d.rpcFallbackUrl) return d.rpcFallbackUrl;
+  return d.networkPassphrase === Networks.TESTNET && d.rpcUrl !== TESTNET_FALLBACK_RPC ? TESTNET_FALLBACK_RPC : null;
+}
+
+/** A failure to reach the RPC (as opposed to the contract saying no). */
+export function isNetworkError(e: unknown): boolean {
+  if (e instanceof ContractError) return false;
+  const msg = e instanceof Error ? e.message : String(e);
+  const status = (e as { response?: { status?: number } })?.response?.status;
+  return (status !== undefined && (status >= 500 || status === 429)) || /network|fetch|timeout|ECONN|socket|503|502|504|429/i.test(msg);
 }
 
 export async function friendbot(address: string): Promise<void> {

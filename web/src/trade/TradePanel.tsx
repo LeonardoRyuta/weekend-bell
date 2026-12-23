@@ -75,7 +75,7 @@ export function TradePanel(p: Props) {
                 <span className="muted">{chanceLabel(p.chance)} chance</span>
               </>
             ) : (
-              <span className="muted">Pick a price range</span>
+              <span className="muted">Pick Higher, Lower or a price range</span>
             )}
           </div>
 

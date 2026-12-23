@@ -94,3 +94,90 @@
     line-height: 26px;
   }
 }
+
+/* v4: the bet in words (Higher / Lower), live status, phone cards */
+.pf-legs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pf-leg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pf-leg-higher svg {
+  color: var(--up);
+}
+.pf-leg-lower svg {
+  color: var(--down);
+}
+.pf-status {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--s-2);
+}
+.pf-live {
+  font-weight: 600;
+  font-size: 13px;
+}
+.pf-live.up {
+  color: var(--up);
+}
+.pf-live.down {
+  color: var(--down);
+}
+@media (max-width: 640px) {
+  .pf .table-wrap {
+    overflow: visible;
+    border: 0;
+    background: none;
+  }
+  .pf-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .pf-table,
+  .pf-table tbody {
+    display: block;
+  }
+  .pf-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 12px;
+    padding: var(--s-3) var(--s-4);
+    margin-bottom: var(--s-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+  }
+  .pf-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-2);
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    text-align: left;
+  }
+  .pf-table td[data-label='Market'],
+  .pf-table td[data-label='Bet'] {
+    grid-column: 1 / -1;
+  }
+  .pf-table td[data-label]:not([data-label='Market'])::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .pf-table td[data-label='Bet']::before {
+    display: none;
+  }
+  .pf-table .pf-act:empty {
+    display: none;
+  }
+}

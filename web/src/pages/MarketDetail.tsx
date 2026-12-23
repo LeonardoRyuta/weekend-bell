@@ -5,8 +5,7 @@ import { PythCredit } from '../components/PythCredit';
 import { Avatar } from '../components/ui/Avatar';
 import { localTime } from '../lib/rolling';
 import { maxCostFor } from '../lib/draw';
-import { bucketForGap } from '../lib/lmsr';
-import { bucketRanges, closeDate, countdown, nyDate, nyStamp, openDate, openUsd, phaseOf, refUsd, toUsdc, usd } from '../lib/format';
+import { bucketRanges, closeDate, countdown, nyDate, nyStamp, openDate, openUsd, phaseOf, refDate, refUsd, toUsdc, usd } from '../lib/format';
 import { copyFor, displayName, marketMode } from '../copy';
 import { useTx } from '../status/TxStatus';
 import { recordTrade } from '../bets/ledger';
@@ -24,7 +23,20 @@ import { buyButton, describeBuckets } from '../trade/ticket';
 import { roundTimes, type Schedule } from '../trade/schedule';
 import { presetBuckets, type PresetId } from '../trade/presets';
 import { applyPick, type PickHow, type Selection } from '../trade/selection';
-import { QUICK_PICKS, chanceLabel, openDay, pickFromHash, selectionLabel, settlesLabel } from '../trade/words';
+import { YourBet, useBetOn, useMarkPrice } from '../bets/YourBet';
+import { PriceChart } from '../components/PriceChart';
+import { pointsSince, useHlLive } from '../lib/hlStore';
+import { symbolInfo } from '../lib/symbols';
+import { QUICK_PICKS, centsLabel, chanceLabel, openDay, pickFromHash, selectionLabel, settlesLabel } from '../trade/words';
+
+/** "Your $10.00 moves the price: avg 12¢ a share vs 8¢ shown." when the fill is well above the quoted price. */
+export function fillWarning(cost: number, payout: number, chance: number, feeBps: number): string | null {
+  if (!(payout > 0) || !(cost > 0) || !(chance > 0)) return null;
+  const avg = (cost / payout) * 100;
+  const shown = chance * (1 + feeBps / 10_000) * 100;
+  if (avg <= shown * 1.3) return null;
+  return `Your ${usd(cost)} moves the price: avg ${Math.round(avg)}¢ a share vs ${centsLabel(chance, feeBps)} shown. A smaller amount fills closer to it.`;
+}
 
 /** "+0.21%" in the up colour, "−0.40%" in the down colour. */
 function Move({ from, to }: { from: number; to: number }) {
@@ -76,12 +88,16 @@ export function MarketDetailPage({ id }: { id: number }) {
     client.position(id, address).then(setPosition, () => setPosition(null));
   }, [client, id, address, version]);
 
+  const bet = useBetOn(id);
+  const mark = useMarkPrice(snap);
+  const coin = snap && marketMode(client, snap.market) === 'practice' ? symbolInfo(snap.market.symbol, client.deployments).hlCoin : undefined;
+  const hl = useHlLive(coin);
   const phase = snap ? phaseOf(snap.market, now) : null;
   const budgetNum = Math.max(0, Number(budget) || 0);
   const ref = snap ? refUsd(snap.market) : 0;
-  const markBucket = snap ? bucketForGap(((snap.impliedOpen - ref) / ref) * 10_000, snap.market.edges_bps) : 0;
   const fromLink = snap && preset ? presetBuckets(snap.market.edges_bps, preset).buckets : [];
-  const picked = sel?.selected ?? (fromLink.length ? fromLink : [markBucket]);
+  // Nothing is picked until the person picks (or a link says Higher / Lower).
+  const picked = sel?.selected ?? fromLink;
 
   const plan = useMemo(() => {
     if (!snap || phase !== 'Trading' || !picked.length) return null;
@@ -145,6 +161,7 @@ export function MarketDetailPage({ id }: { id: number }) {
   }
 
   const m = snap.market;
+  const startMs = m.created_at ? Number(m.created_at) * 1000 : refDate(m).getTime();
   const cmode = marketMode(client, m);
   const copy = copyFor(cmode);
   const practice = cmode === 'practice';
@@ -267,6 +284,9 @@ export function MarketDetailPage({ id }: { id: number }) {
     });
   };
 
+  // Higher / Lower bets are shown once, in the card above; only exact ranges are marked on their rows.
+  const sideBuckets = new Set((bet?.legs ?? []).filter((l) => l.kind !== 'range').flatMap((l) => l.buckets));
+  const rowPosition = position ? position.map((s, i) => (sideBuckets.has(i) ? 0n : s)) : null;
   const contiguous = picked.length > 0 && picked.every((x, k) => k === 0 || x === picked[k - 1] + 1);
   const panel = trading ? (
     <TradePanel
@@ -289,7 +309,7 @@ export function MarketDetailPage({ id }: { id: number }) {
         setReceipt(null);
         setSel(null);
       }}
-      warn={picked.length >= nb ? 'Every range is picked, so you can only lose the fee.' : hasTrade && payout <= cost + 0.005 ? 'Payout is not more than you pay.' : null}
+      warn={picked.length >= nb ? 'Every range is picked, so you can only lose the fee.' : hasTrade && payout <= cost + 0.005 ? 'Payout is not more than you pay.' : fillWarning(cost, payout, chance, m.fee_bps)}
       feesCovered={feesCovered}
       sell={heldAny && position ? <SellPanel market={m} position={position} /> : undefined}
       amountRef={amountRef}
@@ -327,6 +347,34 @@ export function MarketDetailPage({ id }: { id: number }) {
 
       <div className="mk-grid">
         <div className="mk-main">
+          {bet && (
+            <section className="card mk-yours" aria-label="Your position">
+              <YourBet bet={bet} mark={mark} practice={practice} closed={!trading} />
+            </section>
+          )}
+          {coin && (
+            <section className="card mk-live" aria-label={`${name} live price`}>
+              <div className="mk-live-head">
+                <span className="stat-label">Live price</span>
+                <span className="mk-live-num num">{hl.price !== null ? usd(hl.price) : '–'}</span>
+                {hl.price !== null && <Move from={ref} to={hl.price} />}
+                <span className="muted small">Hyperliquid {symbolInfo(m.symbol, client.deployments).note ?? ''}, 24/7</span>
+              </div>
+              <PriceChart
+                points={pointsSince(hl.candles, startMs - 10 * 60_000)}
+                line={ref}
+                lineLabel={bet && bet.legs.length === 1 && bet.legs[0].kind !== 'range' ? `Your line (${bet.legs[0].short})` : 'Start'}
+                from={startMs - 10 * 60_000}
+                to={times.priceAt}
+                markers={[
+                  { at: startMs, label: 'Opened' },
+                  { at: closeDate(m).getTime(), label: 'Bets close' },
+                ]}
+                height={200}
+                label={`${name} price this round against the start price`}
+              />
+            </section>
+          )}
           <section className="card mk-chart" aria-label="Prices and chances">
             <div className="stats mk-stats">
               <div className="stat">
@@ -396,7 +444,7 @@ export function MarketDetailPage({ id }: { id: number }) {
               selected={trading ? picked : []}
               onPick={onPick}
               onBuy={onRowBuy}
-              position={position}
+              position={rowPosition}
               winning={settled ? m.winning : null}
               trading={trading}
             />

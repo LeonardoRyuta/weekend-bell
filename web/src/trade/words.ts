@@ -58,8 +58,8 @@ export function profitLabel(payout: number, cost: number): string {
 
 /** Quick pick labels: the same four ideas everywhere, in two words or fewer. */
 export const QUICK_PICKS: { id: PresetId; label: string; hash: string }[] = [
-  { id: 'higher', label: 'Up', hash: 'up' },
-  { id: 'lower', label: 'Down', hash: 'down' },
+  { id: 'higher', label: 'Higher', hash: 'up' },
+  { id: 'lower', label: 'Lower', hash: 'down' },
   { id: 'flat', label: 'About flat', hash: 'flat' },
   { id: 'big', label: 'Big move', hash: 'big' },
 ];

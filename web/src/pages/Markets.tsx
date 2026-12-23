@@ -6,7 +6,7 @@ import { useApp, useNow } from '../state';
 import { PythCredit } from '../components/PythCredit';
 import { LiveBotsNote } from '../components/BotLabel';
 import { oracleKind } from '../lib/oracle';
-import { isReplay, nyDate, shortIn, bucketRanges, closeDate, nyStamp, openDate, openUsd, phaseOf, signedPct, toUsdc, usd } from '../lib/format';
+import { isReplay, nyDate, shortIn, bucketRanges, closeDate, nyStamp, openDate, openUsd, phaseOf, refUsd, signedPct, toUsdc, usd } from '../lib/format';
 import { weekendWindow } from '../lib/nytime';
 import { isNoticeablyStale } from '../lib/snapshots';
 import { displayName, isPracticeSymbol, siteMode, type SiteMode } from '../copy';
@@ -232,11 +232,8 @@ function MarketCard({ s, phase, now, mode, bet }: { s: MarketSnapshot; phase: Ph
       ? `${name} at Monday's open`
       : `${name} at ${localTime(openDate(m).getTime())}`;
   const href = `#/market/${m.id}`;
-  const ranges = bucketRanges(m);
-  const top = s.odds
-    .map((p, k) => ({ p, k }))
-    .sort((a, b) => b.p - a.p)
-    .slice(0, 2);
+  const upChance = presetBuckets(m.edges_bps, 'higher').buckets.reduce((a, k) => a + (s.odds[k] ?? 0), 0);
+  const downChance = presetBuckets(m.edges_bps, 'lower').buckets.reduce((a, k) => a + (s.odds[k] ?? 0), 0);
   const left = closeDate(m).getTime() - now;
   const verb = weekendish ? 'opens' : 'ends';
   const up = side(s, 'higher', verb);
@@ -250,7 +247,7 @@ function MarketCard({ s, phase, now, mode, bet }: { s: MarketSnapshot; phase: Ph
         Closes in {shortIn(left)}
       </span>
     ) : phase === 'Closed' ? (
-      <span className="pill pill-muted">Awaiting price</span>
+      <span className="pill pill-muted">Result at {weekendish ? nyStamp(openDate(m), false) : localTime(openDate(m).getTime())}</span>
     ) : null;
 
   return (
@@ -271,23 +268,26 @@ function MarketCard({ s, phase, now, mode, bet }: { s: MarketSnapshot; phase: Ph
       </header>
 
       <>
-          <ul className="market-card-odds" aria-label="Most likely ranges">
-            {top.map(({ p, k }) => (
-              <li key={k}>
-                <span className="num">{ranges[k]?.priceLabel}</span>
-                <span className="num market-card-pct">{pct0(p)}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="market-card-split" aria-label={`Higher ${pct0(upChance)}, Lower ${pct0(downChance)}`}>
+            <div className="split-labels num">
+              <span className="up">Higher {pct0(upChance)}</span>
+              <span className="muted small">Start {usd(refUsd(m))}</span>
+              <span className="down">Lower {pct0(downChance)}</span>
+            </div>
+            <div className="split-bar" aria-hidden="true">
+              <span className="split-up" style={{ width: `${(upChance / Math.max(1e-9, upChance + downChance)) * 100}%` }} />
+              <span className="split-down" />
+            </div>
+          </div>
           {phase === 'Trading' ? (
             <div className="market-card-actions">
-              <a className="btn btn-up-outline" href={`${href}?pick=up`} title={up.hint} aria-label={`Up on ${name}. ${up.hint}`}>
+              <a className="btn btn-up-outline" href={`${href}?pick=up`} title={up.hint} aria-label={`Higher on ${name}. ${up.hint}`}>
                 <Icon name="arrowUp" size={16} />
-                Up
+                Higher
               </a>
-              <a className="btn btn-down-outline" href={`${href}?pick=down`} title={down.hint} aria-label={`Down on ${name}. ${down.hint}`}>
+              <a className="btn btn-down-outline" href={`${href}?pick=down`} title={down.hint} aria-label={`Lower on ${name}. ${down.hint}`}>
                 <Icon name="arrowDown" size={16} />
-                Down
+                Lower
               </a>
             </div>
           ) : (
@@ -304,7 +304,7 @@ function MarketCard({ s, phase, now, mode, bet }: { s: MarketSnapshot; phase: Ph
         {bet && (
           <span className="market-card-mine">
             <span aria-hidden="true" className="dot" />
-            You have a bet
+            {bet.legs.length ? `Your bet: ${bet.legs.map((l) => l.short).join(' + ')}` : 'You have a bet'}
           </span>
         )}
       </footer>

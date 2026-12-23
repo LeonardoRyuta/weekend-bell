@@ -1,10 +1,11 @@
 // The Portfolio: every position a wallet holds, what state it is in, and the summary cards.
 // Pure; tested in aggregate.test.ts.
 
-import { bucketRanges, openUsd, phaseOf, toUsdc } from '../lib/format';
+import { bucketRanges, openUsd, phaseOf, refUsd, toUsdc } from '../lib/format';
 import type { Market, MarketSnapshot } from '../lib/types';
 import { describeBuckets } from '../trade/ticket';
 import { displayName, type CopyMode } from '../copy';
+import { legsOf, type Leg } from './position';
 
 export type BetState = 'open' | 'waiting' | 'won' | 'lost' | 'refund';
 
@@ -20,6 +21,10 @@ export interface Bet {
   shares: bigint[];
   /** "between $99.50 and $100.50" */
   where: string;
+  /** The position as Higher / Lower / range legs (opposite bets stay apart). */
+  legs: Leg[];
+  /** The start price (practice) or Friday's close (dollars). */
+  ref: number;
   /** Least and most it pays if one of your ranges wins (USDC). */
   payMin: number;
   payMax: number;
@@ -74,6 +79,8 @@ export function toBet(x: BetInput, now: number): Bet | null {
     state,
     shares: x.position,
     where: describeBuckets(bucketRanges(m), held.map((h) => h.i)),
+    legs: legsOf(m, x.position),
+    ref: refUsd(m),
     payMin: Math.min(...pays),
     payMax: Math.max(...pays),
     paid: x.paid ?? null,

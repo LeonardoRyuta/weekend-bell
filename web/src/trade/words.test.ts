@@ -14,8 +14,8 @@ describe('market page words', () => {
     expect(rangeLabel(ranges[5])).toBe('$99.50 – $100.50');
     expect(rangeLabel(ranges[0])).toBe('Under $94.00');
     expect(rangeLabel(ranges[10])).toBe('$106.00+');
-    expect(moveLabel(ranges[0])).toBe('Below −6.0%');
-    expect(moveLabel(ranges[6])).toBe('+0.5% to +1.5%');
+    expect(moveLabel(ranges[0])).toBe('Below −6.00%');
+    expect(moveLabel(ranges[6])).toBe('+0.50% to +1.50%');
   });
 
   it('a selection is one short label', () => {

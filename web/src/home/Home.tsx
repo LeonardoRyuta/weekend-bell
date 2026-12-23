@@ -5,11 +5,13 @@ import { Avatar } from '../components/ui/Avatar';
 import { Icon } from '../components/ui/Icon';
 import { PythCredit } from '../components/PythCredit';
 import { displayName, siteMode } from '../copy';
-import { closeDate, countdown, nyDate, openDate, phaseOf, refDate, refUsd, shortIn, usd } from '../lib/format';
+import { closeDate, nyDate, openDate, phaseOf, refDate, refUsd, shortIn, usd } from '../lib/format';
 import { weekendWindow } from '../lib/nytime';
 import { localTime } from '../lib/rolling';
 import { useMarkets } from '../lib/useMarkets';
-import { useHlPrice } from '../lib/useHlPrice';
+import { pointsSince, useHlLive } from '../lib/hlStore';
+import { PriceChart } from '../components/PriceChart';
+import { YourBet, useBetOn, useMarkPrice } from '../bets/YourBet';
 import { deploymentSymbols, symbolInfo } from '../lib/symbols';
 import { forecastHistory, type Point } from '../lib/forecastHistory';
 import { changeVs } from '../marks/band';
@@ -17,8 +19,9 @@ import { chanceLabel } from '../trade/words';
 import { multipleText, sideQuote, type Side, type SideQuote } from '../trade/sides';
 import type { MarketSnapshot } from '../lib/types';
 import { pickHero } from './pick';
-import { Sparkline } from './Sparkline';
 import { ProofStrip } from './ProofStrip';
+import { PreHero } from './PreHero';
+import { MyRounds } from './MyRounds';
 import { BetweenWeekends } from './BetweenWeekends';
 import { HowSheet } from '../pages/About';
 import { QuickTicket, type Bought } from '../trade/QuickTicket';
@@ -33,6 +36,15 @@ export interface Pick {
 }
 
 const PREFER = ['TSLA', 'US100', 'US500', 'QQQ', 'VOO'];
+
+/** The practice symbol the pre-chain hero shows: the first one the deployment lists with a Hyperliquid coin. */
+function preHeroProps(d: Parameters<typeof deploymentSymbols>[0]) {
+  for (const sym of [...deploymentSymbols(d), 'TSLA']) {
+    const info = symbolInfo(sym, d);
+    if (info.hlCoin) return { coin: info.hlCoin, symbol: sym, name: info.name };
+  }
+  return {};
+}
 
 /** "Fri 4 pm ET" / "Thu 1 pm ET" for the next weekend's start. */
 function etShort(d: Date): string {
@@ -116,6 +128,7 @@ export function HomePage() {
 
   return (
     <div className="page home">
+      <MyRounds />
       {hero ? (
         <Hero snap={hero} kind={kind} now={now} onPick={onPick} flash={flash?.id === hero.market.id ? flash.dir : null} sticky={!ticket} onHow={() => setHow(true)} />
       ) : markets === null ? (
@@ -126,6 +139,8 @@ export function HomePage() {
               Try again
             </button>
           </div>
+        ) : kind === 'practice' && client.mode === 'testnet' ? (
+          <PreHero {...preHeroProps(client.deployments)} />
         ) : (
           <div className="card hero hero-skel" aria-busy="true" aria-label="Loading">
             <span className="skeleton" style={{ height: 18, width: '40%' }} />
@@ -169,7 +184,7 @@ export function HomePage() {
         </section>
       )}
 
-      {others.length > 0 && (
+      {others.filter((s) => phaseOf(s.market, now) === 'Trading').length > 0 && (
         <section className="home-more" aria-labelledby="more-h">
           <div className="home-more-head">
             <h2 id="more-h" className="section-title">
@@ -180,14 +195,14 @@ export function HomePage() {
             </a>
           </div>
           <div className="home-more-grid">
-            {others.map((s) => (
+            {others.filter((s) => phaseOf(s.market, now) === 'Trading').map((s) => (
               <MiniCard key={s.market.id} snap={s} kind={kind} now={now} onPick={onPick} />
             ))}
           </div>
         </section>
       )}
 
-      <ProofStrip />
+      {markets && <ProofStrip />}
 
       <HowSheet open={how} onClose={() => setHow(false)} />
       {ticket && <QuickTicket key={`${ticket.snap.market.id}${ticket.side}`} snap={ticket.snap} side={ticket.side} resumed={ticket.resumed} onClose={() => setTicket(null)} onDone={done} />}
@@ -225,6 +240,15 @@ export function SideButtons({ snap, onPick, disabled, size = 'lg' }: { snap: Mar
   );
 }
 
+/** "28:52" / "1:04:10": the one countdown on the hero. */
+function clock(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
 function Hero({ snap, kind, now, onPick, flash, sticky, onHow }: { snap: MarketSnapshot; kind: HeroKind; now: number; onPick: (p: Pick) => void; flash: 'up' | 'down' | null; sticky: boolean; onHow: () => void }) {
   const { client } = useApp();
   const m = snap.market;
@@ -237,8 +261,11 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow }: { snap: MarketS
   const endsAt = openDate(m).getTime();
   const closesAt = closeDate(m).getTime();
   const startMs = m.created_at ? Number(m.created_at) * 1000 : refDate(m).getTime();
-  const hl = useHlPrice(practice ? info.hlCoin : undefined, startMs);
-  const fc = useForecastLine(snap, !(practice && info.hlCoin));
+  const live = practice && !!info.hlCoin;
+  const hl = useHlLive(live ? info.hlCoin : undefined);
+  const fc = useForecastLine(snap, !live);
+  const bet = useBetOn(m.id);
+  const mark = useMarkPrice(snap);
   const btnRef = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
 
@@ -253,46 +280,61 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow }: { snap: MarketS
 
   const ww = weekendWindow(new Date(now));
   // Practice symbols without a Hyperliquid coin (older synthetic rounds) show the crowd's expected price.
-  const live = practice && !!info.hlCoin;
+  const paused = live && hl.down;
   const big = live ? hl.price : snap.impliedOpen;
   const ch = big !== null ? changeVs(ref, big) : null;
-  const mins = Math.max(1, Math.ceil((endsAt - now) / 60_000));
-  const headline = practice ? `${name} in ${mins} minute${mins === 1 ? '' : 's'}: higher or lower?` : mock ? `${name} is closed. Call the open.` : 'Stocks are closed. Call Monday’s open.';
+  const at = localTime(endsAt);
+  const headline = practice
+    ? `${name} at ${at}: higher or lower than ${usd(ref)}?`
+    : mock
+      ? `${name} is closed. Call the open.`
+      : `${name} is closed. Higher or lower than Friday’s ${usd(ref)} at Monday’s open?`;
   const sub = practice
     ? ww.inWeekend
       ? 'Practice free now, on prices that trade around the clock.'
       : `Practice free now. Real weekend markets open ${etShort(ww.fridayClose)}.`
-    : 'Every trade moves a live price that lending apps on Stellar use.';
-  const points: Point[] = live ? hl.candles.filter((c) => c.T >= startMs - 60_000).map((c) => ({ t: c.T, v: c.c })) : fc;
-  const status = practice ? (
-    <>
-      {live && (
-        <span className="hero-live">
-          <span className="live-dot" aria-hidden="true" />
-          Live
-        </span>
-      )}
-      <span>Ends {localTime(endsAt)}</span>
-      <span aria-hidden="true">·</span>
-      <span className="num">{trading ? `bets close in ${countdown(closesAt - now)}` : 'bets closed'}</span>
-    </>
+    : 'Every bet moves the weekend price that lending apps on Stellar read.';
+  // Ten minutes of run-up, so the chart is never empty when a round starts.
+  const chartFrom = startMs - 10 * 60_000;
+  const points: Point[] = live ? pointsSince(hl.candles, chartFrom) : fc;
+  const left = closesAt - now;
+  const urgent = trading && left <= 120_000;
+  const badge = paused ? (
+    <span className="badge badge-warn">Paused</span>
+  ) : !trading ? (
+    <span className="badge badge-muted">Bets closed</span>
+  ) : live ? (
+    <span className="badge badge-live">
+      <span className="live-dot" aria-hidden="true" />
+      Live
+    </span>
   ) : (
-    <>
-      <span>Market closed</span>
-      <span aria-hidden="true">·</span>
-      <span className="num">{mock ? 'simulated' : `opens in ${shortIn(ww.mondayBell.getTime() - now)}`}</span>
-    </>
+    <span className="badge badge-muted">{mock ? 'Simulated' : 'Weekend'}</span>
   );
+  const singleSide = bet && bet.legs.length === 1 && bet.legs[0].kind !== 'range' ? bet.legs[0].kind : null;
 
   return (
     <>
       <section className="card hero" aria-labelledby="hero-h">
         <div className="hero-main">
-          <p className="hero-status">
+          <div className="hero-status">
             <Avatar symbol={m.symbol} size="sm" />
             <strong>{name}</strong>
-            {status}
-          </p>
+            {badge}
+            <span className={`clock-chip num${urgent ? ' clock-urgent' : ''}`} aria-live="off">
+              <Icon name="clock" size={14} />
+              {trading ? (
+                <>
+                  Bets close <b>{practice ? clock(left) : shortIn(left)}</b>
+                </>
+              ) : (
+                <>
+                  Result in <b>{practice ? clock(endsAt - now) : shortIn(endsAt - now)}</b>
+                </>
+              )}
+            </span>
+            <span className="muted hero-result-at">{practice ? `Result ${at}` : mock ? '' : `Result ${etShort(openDate(m))}`}</span>
+          </div>
           <h1 id="hero-h" className="hero-title">
             {headline}
           </h1>
@@ -302,7 +344,7 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow }: { snap: MarketS
             <p className="hero-label muted">{live ? 'Live price' : practice ? 'Crowd expects' : 'Monday open forecast'}</p>
             <p className="hero-num">
               <span className={`num${flash ? ` flash-${flash}` : ''}`}>
-                {big !== null ? usd(big) : hl.down ? '–' : <span className="skeleton" style={{ display: 'inline-block', width: 140, height: 36 }} />}
+                {big !== null ? usd(big) : paused ? '–' : <span className="skeleton" style={{ display: 'inline-block', width: 140, height: 36 }} />}
               </span>
               {ch && <span className={`hero-change num ${ch.dir}`}>{ch.text}</span>}
             </p>
@@ -311,48 +353,47 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow }: { snap: MarketS
             </p>
           </div>
 
-          {live && hl.down && <p className="notice notice-warn small hero-down">Hyperliquid isn&rsquo;t answering, so the live price is paused. We never invent one.</p>}
+          {paused && <p className="notice notice-warn small hero-down">Hyperliquid isn&rsquo;t answering, so this round is paused. We never invent a price.</p>}
+
+          {bet && (
+            <div className="hero-bet">
+              <YourBet bet={bet} mark={mark} practice={practice} closed={!trading} />
+            </div>
+          )}
 
           <div ref={btnRef} className="hero-btns">
-            <SideButtons snap={snap} onPick={onPick} disabled={!trading} />
+            <SideButtons snap={snap} onPick={onPick} disabled={!trading || paused} />
           </div>
-          {!mock && (
-            <p className="hero-why small">
-              <a href="#/developers">
-                {practice ? 'Weekend markets turn these bets into a price that lending apps on Stellar read' : 'These bets make the weekend price that lending apps on Stellar read'}{' '}
-                ›
-              </a>
-            </p>
-          )}
           {!trading && <p className="muted small hero-closed">{practice ? 'Bets on this round are closed. The next round opens in a moment.' : 'Trading has closed. The result comes at the 09:30 ET open.'}</p>}
 
           <div className="hero-foot">
-            {live ? (
-              <p className="hero-honest muted small">Practice price from Hyperliquid (24/7). Not the official exchange.</p>
-            ) : practice ? (
-              <p className="hero-honest muted small">Practice round on made-up prices, settled by our test key.</p>
-            ) : (
+            {!mock && (
               <a className="hero-chip" href="#/developers">
                 <Icon name="zap" size={14} />
-                Live on Stellar: used by a lender ›
+                {practice ? 'Weekend bets set a price lending apps read' : 'Live on Stellar: lending apps read this price'} ›
               </a>
             )}
             <button type="button" className="btn-text small" onClick={onHow}>
               How it works (20 s)
             </button>
           </div>
+          {live ? (
+            <p className="hero-honest muted small">Practice price from Hyperliquid (24/7), not the official exchange.</p>
+          ) : practice ? (
+            <p className="hero-honest muted small">Practice round, settled by our test key.</p>
+          ) : null}
         </div>
 
         <div className="hero-chart">
-          <Sparkline
+          <PriceChart
             points={points}
             line={ref}
+            lineLabel={singleSide ? `Your line (${singleSide === 'higher' ? 'Higher' : 'Lower'})` : practice ? 'Start' : 'Friday close'}
+            from={live ? chartFrom : undefined}
+            to={live ? endsAt : undefined}
+            markers={live ? [{ at: startMs, label: 'Opened' }, ...(closesAt > startMs ? [{ at: closesAt, label: 'Bets close' }] : [])] : []}
             label={live ? `${name} price since the round started, against the start price` : `Forecast since Friday, against Friday's close`}
           />
-          <p className="hero-chart-legend muted small">
-            <span className="legend-line" aria-hidden="true" /> {live ? 'Price' : 'Forecast'}
-            <span className="legend-dash" aria-hidden="true" /> {practice ? 'Start' : 'Friday close'}
-          </p>
           {!practice && <PythCredit what="Friday close" />}
         </div>
       </section>
@@ -363,7 +404,7 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow }: { snap: MarketS
             <Avatar symbol={m.symbol} size="sm" />
             <span className="num">{big !== null ? usd(big) : name}</span>
           </span>
-          <SideButtons snap={snap} onPick={onPick} size="sm" />
+          <SideButtons snap={snap} onPick={onPick} size="sm" disabled={paused} />
         </div>
       )}
     </>
@@ -377,6 +418,8 @@ function MiniCard({ snap, kind, now, onPick }: { snap: MarketSnapshot; kind: Her
   const info = symbolInfo(m.symbol, client.deployments);
   const trading = phaseOf(m, now) === 'Trading';
   const practice = kind === 'practice';
+  const bet = useBetOn(m.id);
+  const mark = useMarkPrice(snap);
   return (
     <article className="card mini">
       <header className="mini-head">
@@ -385,10 +428,11 @@ function MiniCard({ snap, kind, now, onPick }: { snap: MarketSnapshot; kind: Her
           <h3 className="mini-title">
             <a href={`#/market/${m.id}`}>{practice ? `${name} at ${localTime(openDate(m).getTime())}` : `${name} at Monday's open`}</a>
           </h3>
-          <p className="muted small">{practice ? (info.note ?? 'Practice') : `Forecast ${usd(snap.impliedOpen)}`}</p>
+          <p className="muted small num">{practice ? `Start ${usd(refUsd(m))}${info.note ? ` · ${info.note}` : ''}` : `Forecast ${usd(snap.impliedOpen)}`}</p>
         </div>
-        <span className={`pill ${trading ? 'pill-live' : 'pill-muted'}`}>{trading ? shortIn(closeDate(m).getTime() - now) : 'Closed'}</span>
+        <span className="clock-chip clock-sm num">{shortIn(closeDate(m).getTime() - now)}</span>
       </header>
+      {bet && <YourBet bet={bet} mark={mark} practice={practice} compact />}
       <SideButtons snap={snap} onPick={onPick} size="sm" disabled={!trading} />
     </article>
   );

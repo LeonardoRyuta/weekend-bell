@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useApp, useRoute } from './state';
 import { WalletButton, WalletChooser } from './components/Wallet';
 import { OnboardingDialog } from './onboarding/OnboardingDialog';
@@ -18,6 +18,7 @@ import { BetsProvider, useBets } from './bets/BetsProvider';
 import { siteMode } from './copy';
 import { ThemeToggle } from './components/ui/ThemeToggle';
 import { Icon, type IconName } from './components/ui/Icon';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 const PrivyBridge = lazy(() => import('./wallet/PrivyBridge'));
 
@@ -38,6 +39,29 @@ function CollectBadge() {
       Collect {usd(toCollect)}
     </a>
   );
+}
+
+/** A toast on any page but Home (which shows a banner) when a round you hold settles. */
+function ResultToasts({ page }: { page: string }) {
+  const { here } = useBets();
+  const { notify } = useApp();
+  const prev = useRef<Map<number, string> | null>(null);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = new Map(here.map((b) => [b.marketId, b.state]));
+    if (!before || page === '' || page === 'main') return;
+    for (const b of here) {
+      const was = before.get(b.marketId);
+      if ((was === 'open' || was === 'waiting') && (b.state === 'won' || b.state === 'lost')) {
+        notify(
+          b.state === 'won'
+            ? { kind: 'ok', text: `${b.name} settled. You won ${usd(b.collect)}.`, actions: [{ label: 'Collect ›', href: '#/bets' }] }
+            : { kind: 'info', text: `${b.name} settled${b.settledAt !== null ? ` at ${usd(b.settledAt)}` : ''}. This one went the other way.` },
+        );
+      }
+    }
+  }, [here, page, notify]);
+  return null;
 }
 
 /** Small dot on Portfolio when there is something to collect. */
@@ -146,6 +170,7 @@ function Shell() {
         </div>
       </header>
       <main id="main" tabIndex={-1}>
+        <ErrorBoundary key={route.join('/')}>
         {page === 'market' && route[1] !== undefined ? (
           <MarketDetailPage key={route[1]} id={Number(route[1])} />
         ) : page === 'about' ? (
@@ -162,6 +187,7 @@ function Shell() {
         ) : (
           <NotFound />
         )}
+        </ErrorBoundary>
       </main>
       <Footer />
       <nav className="tabbar" aria-label="Main">
@@ -173,6 +199,7 @@ function Shell() {
           </a>
         ))}
       </nav>
+      <ResultToasts page={page} />
       <Toasts />
       <WalletChooser />
       <OnboardingDialog />

@@ -12,6 +12,9 @@ import { useTx } from '../status/TxStatus';
 import { whereNoun } from '../trade/ticket';
 import { Avatar } from '../components/ui/Avatar';
 import type { DeploymentName } from '../lib/client';
+import { Icon } from '../components/ui/Icon';
+import { useMarkets } from '../lib/useMarkets';
+import { statusText, useMarkPrice } from '../bets/YourBet';
 
 /** Times in the viewer's zone for practice rounds, New York time for real weekends. */
 export const whenFor = (b: Pick<Bet, 'mode'>) => (ms: number) => (b.mode === 'practice' ? localTime(ms) : nyStamp(new Date(ms), false));
@@ -29,6 +32,33 @@ const money = (x: number | null) => (x === null || Math.abs(x) < 0.005 ? '–' :
 /** Show "Paid" only when at least one row knows it: a column of dashes says nothing. */
 const anyPaid = (xs: { paid: number | null }[]) => xs.some((x) => x.paid !== null && Math.abs(x.paid) >= 0.005);
 const otherName = (d: string) => (d === 'main' ? 'live markets' : d === 'sandbox' ? 'practice markets' : `the ${d} deployment`);
+
+/** "↑ Higher than $392.68" (one line per leg: a Higher and a Lower bet stay two lines). */
+function BetLegs({ b }: { b: Bet }) {
+  if (!b.legs.length) return <>{rangeText(b.where)}</>;
+  return (
+    <span className="pf-legs">
+      {b.legs.map((l, i) => (
+        <span key={i} className={`pf-leg pf-leg-${l.kind}`}>
+          {l.kind !== 'range' && <Icon name={l.kind === 'higher' ? 'arrowUp' : 'arrowDown'} size={14} />}
+          {l.long}
+          {b.legs.length > 1 && <span className="muted small num"> pays {usd(l.payout)}</span>}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** "Winning" / "Losing" right now, for a bet on the deployment in use. */
+function LiveStatus({ b }: { b: Bet }) {
+  const { markets } = useMarkets();
+  const snap = markets?.find((s) => s.market.id === b.marketId);
+  const mark = useMarkPrice(snap);
+  if (!snap || mark.price === null || !b.legs.length) return null;
+  const sts = b.legs.map((l) => statusText(l, mark.price!, mark.basis, b.mode === 'practice'));
+  const win = sts.some((x) => x.winning);
+  return <span className={`pf-live ${win ? 'up' : 'down'}`}>{win ? 'Winning' : 'Losing'}</span>;
+}
 
 function MarketCell({ b, href }: { b: Bet; href: string }) {
   return (
@@ -53,7 +83,7 @@ function CollectButton({ b }: { b: Bet }) {
   );
 }
 
-function OpenTable({ bets, href, now }: { bets: Bet[]; href: (b: Bet) => string; now: number }) {
+function OpenTable({ bets, href, now, live = false }: { bets: Bet[]; href: (b: Bet) => string; now: number; live?: boolean }) {
   const paid = anyPaid(bets);
   return (
     <div className="table-wrap">
@@ -61,7 +91,7 @@ function OpenTable({ bets, href, now }: { bets: Bet[]; href: (b: Bet) => string;
         <thead>
           <tr>
             <th scope="col">Market</th>
-            <th scope="col">Range</th>
+            <th scope="col">Bet</th>
             {paid && (
               <th scope="col" className="r">
                 Paid
@@ -78,13 +108,22 @@ function OpenTable({ bets, href, now }: { bets: Bet[]; href: (b: Bet) => string;
         <tbody>
           {bets.map((b) => (
             <tr key={`${b.deployment}:${b.marketId}`}>
-              <td>
+              <td data-label="Market">
                 <MarketCell b={b} href={href(b)} />
               </td>
-              <td className="pf-range">{rangeText(b.where)}</td>
-              {paid && <td className="num">{money(b.paid)}</td>}
-              <td className="num up pf-strong">{b.payMax - b.payMin < 0.005 ? usd(b.payMax) : `${usd(b.payMin)}–${usd(b.payMax)}`}</td>
-              <td className="num">
+              <td className="pf-range" data-label="Bet">
+                <BetLegs b={b} />
+              </td>
+              {paid && (
+                <td className="num" data-label="Paid">
+                  {money(b.paid)}
+                </td>
+              )}
+              <td className="num up pf-strong" data-label="Payout if right">
+                {b.payMax - b.payMin < 0.005 ? usd(b.payMax) : `${usd(b.payMin)}–${usd(b.payMax)}`}
+              </td>
+              <td className="num pf-status" data-label="Status">
+                {live && (b.state === 'open' || b.state === 'waiting') && <LiveStatus b={b} />}
                 {b.state === 'won' ? (
                   <span className="tag-won">Won</span>
                 ) : b.state === 'lost' ? (
@@ -116,6 +155,8 @@ interface Done {
   result: 'won' | 'refund' | 'lost' | 'collected';
   amount: number;
   hash?: string;
+  /** Final price, when known. */
+  ended?: number | null;
 }
 
 function SettledTable({ rows, testnet }: { rows: Done[]; testnet: boolean }) {
@@ -126,7 +167,7 @@ function SettledTable({ rows, testnet }: { rows: Done[]; testnet: boolean }) {
         <thead>
           <tr>
             <th scope="col">Market</th>
-            <th scope="col">Range</th>
+            <th scope="col">Bet</th>
             {paid && (
               <th scope="col" className="r">
                 Paid
@@ -143,17 +184,24 @@ function SettledTable({ rows, testnet }: { rows: Done[]; testnet: boolean }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.key}>
-              <td>
+              <td data-label="Market">
                 <a className="pf-market" href={r.href}>
                   <Avatar symbol={r.symbol} size="sm" />
                   <span>
                     <strong>{r.name}</strong>
+                    {r.ended != null && <span className="muted small num">ended {usd(r.ended)}</span>}
                   </span>
                 </a>
               </td>
-              <td className="pf-range">{r.range || '–'}</td>
-              {paid && <td className="num">{money(r.paid)}</td>}
-              <td className="num">
+              <td className="pf-range" data-label="Bet">
+                {r.b ? <BetLegs b={r.b} /> : r.range || '–'}
+              </td>
+              {paid && (
+                <td className="num" data-label="Paid">
+                  {money(r.paid)}
+                </td>
+              )}
+              <td className="num" data-label="Result">
                 {r.result === 'lost' ? (
                   <span className="tag-lost">Lost</span>
                 ) : r.result === 'refund' ? (
@@ -164,7 +212,7 @@ function SettledTable({ rows, testnet }: { rows: Done[]; testnet: boolean }) {
                   </span>
                 )}
               </td>
-              <td className="num">
+              <td className="num pf-act">
                 {r.b && (r.result === 'won' || r.result === 'refund') ? (
                   <CollectButton b={r.b} />
                 ) : r.result === 'collected' ? (
@@ -214,6 +262,7 @@ export function BetsPage() {
         paid: b.paid,
         result: b.state as 'won' | 'refund' | 'lost',
         amount: b.collect,
+        ended: b.settledAt,
       })),
     ...Object.entries(ledger)
       .filter(([, e]) => e.collected !== undefined)
@@ -309,7 +358,7 @@ export function BetsPage() {
 
           {tab === 'open' ? (
             open.length ? (
-              <OpenTable bets={open} href={local} now={now} />
+              <OpenTable bets={open} href={local} now={now} live />
             ) : (
               <div className="card empty pf-empty">
                 <p className="empty-title">No open bets</p>

@@ -161,7 +161,12 @@ export function QuickTicket({ snap, side, onClose, onDone, resumed }: { snap: Ma
     onDone({ marketId: m.id, side, moved, hash: tx });
   };
 
-  const step = stage.kind === 'running' ? (stage.step ?? (quick?.phase === 'money' ? 2 : quick?.phase === 'ready' ? 3 : 1)) : null;
+  const raw = stage.kind === 'running' ? (stage.step ?? (quick?.phase === 'money' ? 2 : quick?.phase === 'ready' ? 3 : 1)) : null;
+  // The counter only moves forward (a retry inside account setup must not show 2/3 -> 1/3).
+  const maxStep = useRef(0);
+  if (raw === null) maxStep.current = 0;
+  else maxStep.current = Math.max(maxStep.current, raw);
+  const step = raw === null ? null : maxStep.current;
   const stepText = step === 1 ? 'Setting up your free account… 1/3' : step === 2 ? 'Adding $1,000 test money… 2/3' : 'Placing your bet… 3/3';
   const slow = stage.kind === 'running' && now - stage.since > SLOW_MS;
   const shown = stage.kind === 'changed' ? stage.q : q;

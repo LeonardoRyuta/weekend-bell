@@ -335,3 +335,39 @@
 .mk-chip {
   align-self: flex-start;
 }
+
+/* Higher / Lower split (one headline number per card) */
+.market-card-split {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.split-labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-weight: 600;
+  font-size: 14px;
+}
+.split-labels .up {
+  color: var(--up);
+}
+.split-labels .down {
+  color: var(--down);
+}
+.split-bar {
+  display: flex;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--down);
+  gap: 2px;
+}
+.split-up {
+  background: var(--up);
+  border-radius: var(--radius-pill);
+}
+.split-down {
+  flex: 1;
+  background: var(--down);
+}
