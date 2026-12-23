@@ -105,7 +105,7 @@ The deployed guard's rules (`default_config()`, also the testnet config; read it
 | `band_bps`, `policy` | 1,000, `Refuse` | a snapshot more than ±10% from Friday's reference is refused (`Clamp` would cut it to the band edge instead) |
 | `min_publishers` | 3 | for Pyth prices |
 
-Both writes are permissionless: `refresh(update: Bytes) -> Result<u32, Error>` stores a verified Pyth price, and `refresh_mark(token: Address) -> Result<PriceData, Error>` snapshots Weekend Bell's forecast (inside the window only). <!-- TODO-GUARDFIX: today it reads `lastprice`; if the upgrade lands, say "the forecast as it stood 5 minutes earlier". --> The live keeper calls `refresh_mark` about every 45 minutes per token through the weekend.
+Both writes are permissionless: `refresh(update: Bytes) -> Result<u32, Error>` stores a verified Pyth price, and `refresh_mark(token: Address) -> Result<PriceData, Error>` snapshots Weekend Bell's forecast (inside the window only). <!-- TODO-GUARDFIX: today it reads `lastprice`; if the upgrade lands, say "the forecast as it stood 5 minutes earlier". --> The live keeper calls `refresh_mark` at least every 45 minutes per token through the weekend, and again 5 minutes after the forecast changes. It skips a forecast stamped before the weekend window.
 
 `quote(asset: Asset) -> (Verdict, Option<PriceData>)` is `lastprice` plus the reason:
 

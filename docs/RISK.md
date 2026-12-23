@@ -61,7 +61,7 @@ The expected loss assumes the opening odds are right. The flash column is only t
 
 **So:** the gain from a down push (about $7.4k per $1M) is far above the cost of a flash push ($10–25 for three steps at b = 300). Even held to settlement (about $1,261) it is about 6×. Depth alone would need b ≳ $1.7k per $1M of at-risk debt just for the held case. **Depth is not the defence. The guard is:** one 3% step per 5 minutes, never past ±10%, and a lender should keep weekend headroom of at least 7% between its loan limit and its liquidation line.
 
-<!-- TODO-GUARDFIX: if the Guard v2 upgrade lands, add here: "Since <date>, Guard v2 reads the forecast as it stood 5 minutes earlier ([upgrade tx](…), test `<name>`), so a flash push never reaches it. A push must now stay on the market for 5 minutes, where anyone can trade against it, and the 'held' columns apply." If it does not land: "Guard v2 still reads the current forecast. Three flash pushes in 15 minutes (about $10–25 at b = 300) move it to about ±7%, and the keeper's honest snapshot every 45 minutes can move it back only 3% at a time." -->
+<!-- TODO-GUARDFIX: if the Guard v2 upgrade lands, add here: "Since <date>, Guard v2 reads the forecast as it stood 5 minutes earlier ([upgrade tx](…), test `<name>`), so a flash push never reaches it. A push must now stay on the market for 5 minutes, where anyone can trade against it, and the 'held' columns apply." If it does not land: "Guard v2 still reads the current forecast. Three flash pushes in 15 minutes (about $10–25 at b = 300) move it to about ±7%, and the keeper's honest snapshot, 5 minutes later, can move it back only 3% at a time." -->
 
 ### Parameter governance
 
@@ -122,7 +122,7 @@ No multisig, no timelock. Before mainnet: a timelock with events on every admin 
 ## Known limitations
 
 - **Flash push**: see [Cost of attack](#cost-of-attack). <!-- TODO-GUARDFIX -->
-- **Old forecast at the start of a weekend.** Before this weekend's market exists, the forecast feed still shows last weekend's settled open. A guard snapshot taken then would carry it. <!-- TODO-GUARDFIX: state the keeper check (commit) and, if in the upgrade, the contract check that rejects a forecast older than the window. -->
+- **Old forecast at the start of a weekend.** Before this weekend's market exists, the forecast feed still shows last weekend's settled open. A guard snapshot taken then would carry it. Our keeper skips any snapshot whose forecast is stamped before the weekend window and alerts if that lasts 30 minutes after the close (commit `2249b0c`). `refresh_mark` is permissionless, so someone else could still take that snapshot. <!-- TODO-GUARDFIX: if the upgrade adds the contract check that rejects a forecast older than the window, replace the last sentence. -->
 - **The forecast stops at Sunday 18:00 ET**, so news after that reaches lenders only at Monday's open.
 - **Down moves** are capped like up moves; a slower cap for down moves is on the roadmap.
 - **Pull model on weekdays**: a Pyth price up to 1 h old can be served as `Held`. Integrators should push a fresh Pyth message in the same transaction before borrowing or liquidating.
