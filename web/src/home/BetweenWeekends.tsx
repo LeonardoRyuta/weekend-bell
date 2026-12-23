@@ -11,6 +11,7 @@ import { useLiveStatus } from '../lib/useLiveStatus';
 import { useLiveClient } from '../lib/useLiveClient';
 import { useScoreboard } from '../lib/useScoreboard';
 import { deploymentHref } from '../onboarding/site';
+import { scoredForecast } from './feedLead';
 import type { MarketSnapshot } from '../lib/types';
 import type { ScoreboardMarket } from '../scoreboard/schema';
 
@@ -110,7 +111,9 @@ export function BetweenWeekends({ now, current }: { now: number; current: Market
             {results.map((r) => {
               const m = r.snap.market;
               const open = openUsd(m);
-              const fc = r.score ? open * (1 + r.score.crowdErrorBps / 10_000) : null;
+              // No trades: the market only showed its starting spread, so there is no forecast to show.
+              const noBets = r.score?.trades === 0;
+              const fc = scoredForecast(open, r.score);
               return (
                 <li key={`${r.contractId}${m.id}`} className="between-row">
                   <span className="proof-name">
@@ -123,7 +126,7 @@ export function BetweenWeekends({ now, current }: { now: number; current: Market
                   </span>
                   <span className="proof-cell">
                     <span className="muted small">Forecast</span>
-                    <span className="num">{fc !== null ? usd(fc) : '–'}</span>
+                    {noBets ? <span className="muted small">No bets</span> : <span className="num">{fc !== null ? usd(fc) : '–'}</span>}
                   </span>
                   <span className="proof-cell">
                     <span className="muted small">Friday close</span>

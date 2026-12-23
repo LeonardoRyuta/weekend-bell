@@ -40,9 +40,12 @@ export async function loadDeployments(file: string): Promise<Deployments | null>
  * ?mock=1 forces mock mode. ?deployment=demo uses public/deployments.demo.json (a judge's own
  * `npm run demo` deployment). Otherwise public/deployments.json, falling back to mock if missing.
  */
-export async function chooseClient(): Promise<ClientChoice> {
+export async function chooseClient(dev: boolean = import.meta.env.DEV): Promise<ClientChoice> {
   const params = new URLSearchParams(window.location.search);
-  const names = Object.keys(DEPLOYMENT_FILES) as DeploymentName[];
+  // The demo file only exists on a local dev server after `npm run demo`: the hosted site asks for
+  // it only with ?deployment=demo, so ordinary visits log no 404.
+  const probeDemo = dev || params.get('deployment') === 'demo';
+  const names = (Object.keys(DEPLOYMENT_FILES) as DeploymentName[]).filter((n) => n !== 'demo' || probeDemo);
   const loaded = await Promise.all(names.map((n) => loadDeployments(DEPLOYMENT_FILES[n])));
   const files = Object.fromEntries(names.map((n, i) => [n, loaded[i]])) as Record<DeploymentName, Deployments | null>;
   const available = names.filter((n) => files[n] !== null);

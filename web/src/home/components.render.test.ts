@@ -10,7 +10,7 @@ import { LastTable, WeekendLead } from './WeekendLead';
 import { BetweenWeekends, lastResults } from './BetweenWeekends';
 import { SideButtons } from './Home';
 import { PreHero } from './PreHero';
-import { ProofStrip } from './ProofStrip';
+import { ProofRow, ProofStrip } from './ProofStrip';
 import { TradeTicker, ago } from './TradeTicker';
 import { MyRounds } from './MyRounds';
 import { FeedPanel } from './FeedPanel';
@@ -63,8 +63,8 @@ describe('WeekendLead', () => {
 
 describe('LastTable (the last settled weekend, shown while no weekend market is open)', () => {
   const rows = [
-    { symbol: 'TSLA', friday: 393.28, forecast: 393.33, open: 401.38, settleTx: 'ab'.repeat(32), ref: new Date('2026-12-18T21:00:00Z') },
-    { symbol: 'QQQ', friday: 677.62, forecast: null, open: 679.86, settleTx: null, ref: new Date('2026-12-18T21:00:00Z') },
+    { symbol: 'TSLA', friday: 393.28, forecast: 393.33, noBets: false, open: 401.38, settleTx: 'ab'.repeat(32), ref: new Date('2026-12-18T21:00:00Z') },
+    { symbol: 'QQQ', friday: 677.62, forecast: null, noBets: false, open: 679.86, settleTx: null, ref: new Date('2026-12-18T21:00:00Z') },
   ];
   it('labels the weekend and shows Friday close, forecast and open with the moves', () => {
     const html = ssr(h(LastTable, { rows, feed: null, live: null, mock: true }), client);
@@ -76,6 +76,13 @@ describe('LastTable (the last settled weekend, shown while no weekend market is 
     expect(t).toContain('$401.38 +2.06%');
     expect(html).toContain(`/tx/${'ab'.repeat(32)}`);
     expect(t).not.toContain('Lenders get now');
+  });
+  it('shows "No bets" instead of a forecast when nobody traded', () => {
+    const html = ssr(h(LastTable, { rows: [{ ...rows[0], forecast: null, noBets: true }], feed: null, live: null, mock: true }), client);
+    const t = textOf(html);
+    expect(t).toContain('No bets');
+    expect(t).not.toContain('$393.33');
+    expect(t).toContain('$401.38 +2.06%');
   });
   it('adds what lenders get now as a one-word badge, the full sentence on hover', () => {
     const feed = [{ symbol: 'TSLA', quote: { price: 3_921_100_000n, verdict: 'Held' } as never, forecast: null }];
@@ -117,6 +124,17 @@ describe('Home pieces', () => {
     expect(render(h(MyRounds)).length).toBeGreaterThanOrEqual(0);
     expect(render(h(FeedPanel)).length).toBeGreaterThanOrEqual(0);
   });
+  it('ProofRow shows "No bets" instead of a forecast miss for a market nobody traded', () => {
+    const m = { marketId: 2, symbol: 'TSLA', weekend: '2026-12-18', oracle: 'pyth', crowdErrorBps: -200.5, fridayErrorBps: -201.8, bucketCount: 11, winningBucket: 7, winningRange: '', winnerFinalOdds: 0.1, winnerPriorOdds: 0.1, brier: 0.9, priorBrier: 0.9, trades: 0, settleTx: null } as never;
+    const quiet = render(h('ul', null, h(ProofRow, { m })));
+    expect(quiet).toContain('No bets');
+    expect(quiet).toContain('Not scored');
+    expect(quiet).not.toContain('off 2.00%');
+    expect(quiet).toContain('off 2.02%');
+    const traded = render(h('ul', null, h(ProofRow, { m: { ...(m as object), trades: 14 } as never })));
+    expect(traded).toContain('off 2.00%');
+    expect(traded).toContain('14 trades');
+  });
   it('ago() says how long ago in a few characters', () => {
     expect(ago(5_000)).toMatch(/s|now/);
     expect(ago(5 * 60_000)).toMatch(/m/);
@@ -129,6 +147,8 @@ describe('shared components', () => {
   it('PythCredit credits Pyth only for real data in the demo', () => {
     expect(render(h(PythCredit, { what: 'Friday close' }))).toBe('');
     expect(render(h(PythCredit, { what: 'Friday close', real: true }))).toContain('Friday close from Pyth Network');
+    // No logo file ships: an <img> to it 404'd on every page.
+    expect(ssr(h(PythCredit, { what: 'Friday close', real: true }), client)).not.toContain('<img');
   });
   it('the bell, the boot shell and the lab switch', () => {
     expect(ssr(h(BellMark, { title: 'Weekend Bell' }), client)).toContain('<svg');

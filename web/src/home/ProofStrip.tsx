@@ -3,6 +3,7 @@ import { PythCredit } from '../components/PythCredit';
 import { displayName } from '../copy';
 import { liveResults, useScoreboard } from '../lib/useScoreboard';
 import { summarize, summaryText, verdict } from '../scoreboard/summary';
+import type { ScoreboardMarket } from '../scoreboard/schema';
 
 const missPct = (bps: number) => `${(Math.abs(bps) / 100).toFixed(2)}%`;
 const day = (iso: string) => {
@@ -36,27 +37,9 @@ export function ProofStrip() {
         {sample && <span className="pill pill-practice">Example data</span>}
       </header>
       <ul className="proof-rows">
-        {rows.map((m) => {
-          // A market nobody traded is not scored: no winner highlighted.
-          const v = m.trades === 0 ? null : verdict(m);
-          return (
-            <li key={`${m.contractId ?? ''}${m.marketId}`} className={`proof-row${m.trades === 0 ? ' proof-unscored' : ''}`}>
-              <span className="proof-name">
-                <Avatar symbol={m.symbol} size="sm" />
-                {displayName(m.symbol)}
-              </span>
-              <span className="proof-cell">
-                <span className="muted small">Our forecast</span>
-                <span className={`num ${v === 'forecast' ? 'up' : ''}`}>off {missPct(m.crowdErrorBps)}</span>
-              </span>
-              <span className="proof-cell">
-                <span className="muted small">Friday close</span>
-                <span className={`num ${v === 'friday' ? 'up' : ''}`}>off {missPct(m.fridayErrorBps)}</span>
-              </span>
-              <span className="proof-cell proof-note muted small">{m.trades === 0 ? 'No trades, not scored' : `${m.trades} trades`}</span>
-            </li>
-          );
-        })}
+        {rows.map((m) => (
+          <ProofRow key={`${m.contractId ?? ''}${m.marketId}`} m={m} />
+        ))}
       </ul>
       <footer className="proof-foot">
         <span className="muted small">
@@ -68,5 +51,28 @@ export function ProofStrip() {
       </footer>
       {!sample && <PythCredit what="Opening prices" real />}
     </section>
+  );
+}
+
+/** One stock's result. With no trades there was no forecast (only the starting spread): "No bets", not scored. */
+export function ProofRow({ m }: { m: ScoreboardMarket }) {
+  const quiet = m.trades === 0;
+  const v = quiet ? null : verdict(m);
+  return (
+    <li className={`proof-row${quiet ? ' proof-unscored' : ''}`}>
+      <span className="proof-name">
+        <Avatar symbol={m.symbol} size="sm" />
+        {displayName(m.symbol)}
+      </span>
+      <span className="proof-cell">
+        <span className="muted small">Our forecast</span>
+        {quiet ? <span className="muted">No bets</span> : <span className={`num ${v === 'forecast' ? 'up' : ''}`}>off {missPct(m.crowdErrorBps)}</span>}
+      </span>
+      <span className="proof-cell">
+        <span className="muted small">Friday close</span>
+        <span className={`num ${v === 'friday' ? 'up' : ''}`}>off {missPct(m.fridayErrorBps)}</span>
+      </span>
+      <span className="proof-cell proof-note muted small">{quiet ? 'Not scored' : `${m.trades} trades`}</span>
+    </li>
   );
 }

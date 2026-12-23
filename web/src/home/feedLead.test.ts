@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lastRows, leadRows, leadsWithFeed, leadView, weekendFlag } from './feedLead';
+import { lastRows, leadRows, leadsWithFeed, leadView, scoredForecast, weekendFlag } from './feedLead';
 import type { Market, MarketSnapshot, Status } from '../lib/types';
 
 const at = (iso: string) => new Date(iso);
@@ -37,7 +37,7 @@ describe('leadsWithFeed', () => {
   });
 });
 
-function snap(id: number, symbol: string, o: { status?: Status; replay?: boolean; open?: number; ref?: number; implied?: number; opened?: number } = {}): MarketSnapshot {
+function snap(id: number, symbol: string, o: { status?: Status; replay?: boolean; open?: number; ref?: number; implied?: number; opened?: number; shares?: bigint[] } = {}): MarketSnapshot {
   const market = {
     id,
     symbol,
@@ -49,6 +49,7 @@ function snap(id: number, symbol: string, o: { status?: Status; replay?: boolean
     close_ts: 500n,
     status: o.status ?? 'Open',
     replay: o.replay ?? false,
+    shares: o.shares ?? [0n, 5n, 0n],
   } as unknown as Market;
   return { market, odds: [], impliedOpen: o.implied ?? 101 };
 }
@@ -101,6 +102,28 @@ describe('lastRows', () => {
   });
   it('drops a forecast that is not a positive number', () => {
     expect(lastRows([{ contractId: v2, snaps: [snap(4, 'VOO', { status: 'Settled', implied: 0 })] }], ['VOO'])[0].forecast).toBeNull();
+  });
+  it('shows no forecast for a market nobody bet on (its starting spread is not a forecast)', () => {
+    // Weekend 1: the scoreboard says 0 trades, and its crowd error is just the prior's.
+    const lists = [{ contractId: v2, snaps: [snap(2, 'TSLA', { status: 'Settled', implied: 393.33 })] }];
+    const [byScore] = lastRows(lists, ['TSLA'], [{ contractId: v2, marketId: 2, crowdErrorBps: -200.5, trades: 0, settleTx: 'bf60' }]);
+    expect(byScore).toMatchObject({ noBets: true, forecast: null, settleTx: 'bf60' });
+    // No scoreboard entry: no shares were ever bought.
+    const [byShares] = lastRows([{ contractId: v2, snaps: [snap(2, 'TSLA', { status: 'Settled', shares: [0n, 0n, 0n] })] }], ['TSLA']);
+    expect(byShares).toMatchObject({ noBets: true, forecast: null });
+    // Traded: the forecast stays.
+    const [traded] = lastRows(lists, ['TSLA'], [{ contractId: v2, marketId: 2, crowdErrorBps: -50, trades: 14 }]);
+    expect(traded.noBets).toBe(false);
+    expect(traded.forecast).not.toBeNull();
+  });
+});
+
+describe('scoredForecast', () => {
+  it('is the open moved by the crowd error, or null with no score or no bets', () => {
+    expect(scoredForecast(600, { crowdErrorBps: -50, trades: 3 })).toBeCloseTo(597, 6);
+    expect(scoredForecast(600, { crowdErrorBps: -50 })).toBeCloseTo(597, 6);
+    expect(scoredForecast(600, { crowdErrorBps: -50, trades: 0 })).toBeNull();
+    expect(scoredForecast(600, null)).toBeNull();
   });
 });
 

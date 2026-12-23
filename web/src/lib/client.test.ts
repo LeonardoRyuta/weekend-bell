@@ -49,6 +49,16 @@ describe('chooseClient', () => {
     expect(c.mockReason).toMatch(/mock=1/);
     expect(c.available).toEqual(['main']);
   });
+  it('asks for the demo file only on a dev server or with ?deployment=demo (no 404 on the hosted site)', async () => {
+    serve({ [DEPLOYMENT_FILES.main]: GOOD });
+    at('?mock=1');
+    await chooseClient(false);
+    const urls = () => vi.mocked(fetch).mock.calls.map(([u]) => String(u));
+    expect(urls().some((u) => u.endsWith(DEPLOYMENT_FILES.demo))).toBe(false);
+    at('?mock=1&deployment=demo');
+    await chooseClient(false);
+    expect(urls().some((u) => u.endsWith(DEPLOYMENT_FILES.demo))).toBe(true);
+  });
   it('falls back to the demo with a reason when the main file is missing', async () => {
     serve({});
     at('');

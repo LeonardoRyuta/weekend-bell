@@ -56,8 +56,10 @@ export interface LastRow {
   symbol: string;
   /** Friday's close (Pyth) the market started from, dollars. */
   friday: number;
-  /** The crowd's forecast when trading closed, dollars (scoreboard, else the market's implied open). */
+  /** The crowd's forecast when trading closed, dollars (scoreboard, else the market's implied open). null with no bets. */
   forecast: number | null;
+  /** Nobody bet: the market only ever showed its starting spread, which is not a forecast. */
+  noBets: boolean;
   /** The Monday open it settled on (Pyth), dollars. */
   open: number;
   /** Settle transaction, when the scoreboard has it. */
@@ -74,6 +76,17 @@ export interface LeadScore {
   marketId: number;
   crowdErrorBps: number;
   settleTx?: string | null;
+  /** Buys and sells in the market (scoreboard field `trades`). */
+  trades?: number;
+}
+
+/**
+ * The closing forecast a scoreboard entry implies, in dollars: null when nobody bet (`trades` 0),
+ * because then the market only ever showed its starting spread, which is not a forecast.
+ */
+export function scoredForecast(open: number, score: Pick<LeadScore, 'crowdErrorBps' | 'trades'> | null): number | null {
+  if (!score || score.trades === 0) return null;
+  return open * (1 + score.crowdErrorBps / 10_000);
 }
 
 /** Newest settled, non-replay market per symbol across the lists (current contract first). */
@@ -94,8 +107,10 @@ export function lastRows(lists: readonly { contractId: string; snaps: readonly M
     const score = scores.find((x) => x.marketId === m.id && (!x.contractId || x.contractId === cid)) ?? null;
     const open = openUsd(m);
     const implied = best.s.impliedOpen;
-    const forecast = score ? open * (1 + score.crowdErrorBps / 10_000) : Number.isFinite(implied) && implied > 0 ? implied : null;
-    out.push({ symbol, friday: refUsd(m), forecast, open, settleTx: score?.settleTx ?? null, ref: refDate(m) });
+    // No trades (scoreboard count, else no shares ever bought): the "forecast" is only the starting spread.
+    const noBets = score?.trades !== undefined ? score.trades === 0 : (m.shares?.length ?? 0) > 0 && m.shares.every((x) => x === 0n);
+    const forecast = noBets ? null : score ? scoredForecast(open, score) : Number.isFinite(implied) && implied > 0 ? implied : null;
+    out.push({ symbol, friday: refUsd(m), forecast, noBets, open, settleTx: score?.settleTx ?? null, ref: refDate(m) });
   }
   return out;
 }
