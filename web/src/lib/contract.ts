@@ -378,6 +378,47 @@ export class StellarClient implements WeekendBellClient {
     return { verdict: v, price: p && p.price !== undefined ? big(p.price) : null, timestamp: p && p.timestamp !== undefined ? big(p.timestamp) : null };
   }
 
+  // ----- wb_grader (contracts/wb-grader): the on-chain report card. Read-only simulations. -----
+
+  /** The grader's tally over every symbol (raw native value; decoded in lib/grader.ts). */
+  graderScorecard(graderId: string): Promise<unknown> {
+    return this.read(new Contract(graderId), 'scorecard');
+  }
+
+  /** Symbols with at least one grade. */
+  graderSymbols(graderId: string): Promise<unknown> {
+    return this.read(new Contract(graderId), 'symbols');
+  }
+
+  /** A symbol's grades, oldest first. */
+  graderGrades(graderId: string, symbol: string): Promise<unknown> {
+    return this.read(new Contract(graderId), 'grades', xdr.ScVal.scvSymbol(symbol));
+  }
+
+  /**
+   * The transaction that stored a grade, from its event (topics "wbg", "grade", bell, market_id),
+   * searched from the grading time. RPC keeps about 7 days of events: null after that or on error.
+   */
+  async graderTxHash(graderId: string, bell: string, marketId: number, gradedAt: number): Promise<string | null> {
+    try {
+      const latest = await this.withRpc((s) => s.getLatestLedger());
+      const secsAgo = Math.max(0, Date.now() / 1000 - gradedAt);
+      const startLedger = Math.max(1, latest.sequence - Math.ceil(secsAgo / 5) - 120);
+      const topic = (s: string) => xdr.ScVal.scvSymbol(s).toXDR('base64');
+      const filters: rpc.Api.EventFilter[] = [
+        { type: 'contract', contractIds: [graderId], topics: [[topic('wbg'), topic('grade'), addr(bell).toXDR('base64'), u32(marketId).toXDR('base64')]] },
+      ];
+      let res = await this.withRpc((s) => s.getEvents({ startLedger, filters, limit: 10 }));
+      for (let page = 0; page < 10 && res.events.length === 0 && res.cursor; page++) {
+        const cursor = res.cursor;
+        res = await this.withRpc((s) => s.getEvents({ cursor, filters, limit: 10 }));
+      }
+      return res.events[0]?.txHash ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async settleTxHash(id: number): Promise<string | null> {
     // RPC keeps about 7 days of events and scans a limited window per request, so start
     // near the market's trading cutoff (settlement always comes after it) and page forward.

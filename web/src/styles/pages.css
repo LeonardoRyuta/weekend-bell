@@ -277,6 +277,71 @@
 .leader .table th {
   white-space: nowrap;
 }
+.grader {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.grader-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--s-3);
+  flex-wrap: wrap;
+}
+.grader-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+}
+.grader-stats dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.grader-stats dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.grader-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.grader-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--border);
+}
+.grader-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .grader-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .grader-row > .muted.small {
+    grid-column: 2 / 4;
+    grid-row: 2;
+  }
+  .grader-verdict {
+    grid-column: 2 / 3;
+    grid-row: 3;
+  }
+  .grader-row > a {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
 .bot-list {
   list-style: none;
   display: flex;

@@ -20,6 +20,8 @@ import { liveResults, useScoreboard } from '../lib/useScoreboard';
 import { LIVE_SYMBOLS, pickMarks } from '../marks/band';
 import { GUARD_README_URL, LENDER_BORROW_TX, LENDER_ID, ORACLE_DOC_URL, REPO_URL, guardIdOf } from '../marks/onchain';
 import { summarize, summaryText, verdict } from '../scoreboard/summary';
+import { GRADER_README_URL } from '../lib/grader';
+import { GraderCard } from '../scoreboard/GraderCard';
 import type { WeekendBellClient } from '../lib/types';
 
 const INTEGRATE_URL = `${REPO_URL}/blob/main/docs/INTEGRATE.md`;
@@ -247,6 +249,7 @@ export function DevelopersPage() {
       </section>
 
       <TrackRecord />
+      {client.mode !== 'mock' && <GraderCard />}
     </div>
   );
 }
@@ -407,6 +410,12 @@ function TrackRecord() {
         The rule, fixed before weekend 2: for each stock, compare |forecast at trading close − actual open| with |Friday close − actual open|. The
         smaller miss wins. We report every market and the sample size; there is no accuracy percentage.
         {sample && ' Offline demo: invented example data.'}
+      </p>
+      <p className="small">
+        Grade any settled market yourself: <code>npm run grade</code>{' '}
+        <a href={GRADER_README_URL} target="_blank" rel="noreferrer">
+          (on-chain grader, no admin)
+        </a>
       </p>
       {rows === null ? (
         <span className="skeleton" style={{ height: 80 }} />

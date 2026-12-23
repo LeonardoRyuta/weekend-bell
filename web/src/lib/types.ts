@@ -63,6 +63,8 @@ export interface Deployments {
   bots?: BotInfo[];
   /** Weekend-guard consumer contract, if deployed. */
   weekendGuard?: string | { contractId?: string };
+  /** wb_grader (contracts/wb-grader): the on-chain report card; gradeTxs keyed `${bell}:${marketId}`. */
+  grader?: string | { contractId?: string; gradeTxs?: Record<string, string> };
   version?: string;
   previous?: { contractId?: string; version?: string };
   /** Symbols the deployment trades; practice entries may name their price source (see lib/symbols.ts). */

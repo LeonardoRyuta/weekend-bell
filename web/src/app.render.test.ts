@@ -66,6 +66,8 @@ describe('other pages', () => {
     const t = await page('#/developers');
     expect(t).toContain('SEP-40');
     expect(t).toMatch(/lastprice/);
+    expect(t).toContain('Grade any settled market yourself: npm run grade');
+    expect(t).not.toContain('Graded on chain'); // the on-chain card reads testnet; hidden offline
   });
   it('How it works shows the three cards', async () => {
     const t = await page('#/about');
