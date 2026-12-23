@@ -40,5 +40,5 @@ Slots marked **[W2: …]** are filled after Monday's settle (TODO-MON). If weeke
 
 ## Fallback if weekend 2 did not settle
 
-- **Shot 7:** use Try to fake it and the weekend `demo:attack` run (TODO-ATTACK), or the weekday run in the README.
+- **Shot 7:** use Try to fake it and the `demo:attack -- --closure` run in `docs/TESTNET_LOG.md` (steps $103.00, $106.09, $109.27, then refused).
 - **Shot 10:** use weekend 1's settles and the v3 `settle_late`. Say "Weekend 2 did not run, because …".
