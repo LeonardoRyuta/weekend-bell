@@ -208,12 +208,18 @@ export function identityForAddress(g: string): string | undefined {
   return undefined;
 }
 
+/** Pyth Pro keys in order of preference: PYTH_API_KEY, then the optional fallback PYTH_API_KEY_2 (never printed). */
+export function pythKeys(): string[] {
+  const keys = [process.env.PYTH_API_KEY, process.env.PYTH_API_KEY_2].map((k) => k?.trim()).filter((k): k is string => !!k);
+  return [...new Set(keys)];
+}
+
 export function pythKey(): string {
-  const k = process.env.PYTH_API_KEY?.trim();
+  const k = pythKeys()[0];
   if (!k) throw new Error("PYTH_API_KEY is not set (export PYTH_API_KEY=$(cat <keyfile>))");
   return k;
 }
 
 export function hasPythKey() {
-  return !!process.env.PYTH_API_KEY?.trim();
+  return pythKeys().length > 0;
 }

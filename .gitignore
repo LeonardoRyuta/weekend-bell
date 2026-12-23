@@ -23,3 +23,6 @@ fixtures/pyth/
 backtest/y_*.json
 backtest/hl_*.json
 *.tsbuildinfo
+
+# forecast history: built by the Pages build (carried forward from the deployed site) and by local ticks
+web/public/forecast-log.json

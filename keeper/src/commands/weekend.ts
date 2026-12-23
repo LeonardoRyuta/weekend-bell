@@ -6,7 +6,7 @@ import {
   PythRecord, decodeSigned, describe, feedIdOf, fetchLatest, fetchPriceAt, fetchReference, findArchived,
   isRegularWithPrice, saveLive,
 } from "../pyth.ts";
-import { priorForSymbol } from "../prior.ts";
+import { FLOOR, priorForSymbol } from "../prior.ts";
 import { errMsg } from "../soroban.ts";
 import { currentWeekend, fmtNy, fmtUs, liveTimeProblems, nyDate, parseTsArg, scheduleFromRefDate } from "../time.ts";
 import { Market, WeekendBell, bucketLabels } from "../wb.ts";
@@ -30,6 +30,16 @@ export async function cmdFetchPyth(argv: string[]) {
 }
 
 interface OpenOpts { b: number; fee: number; dryRun: boolean; edges: number[] }
+
+/**
+ * LMSR liquidity b (test USDC) for live markets opened by open-weekend, the tick and the timed open. Weekend 1
+ * used 100; weekend 2 opens at 300, so moving the forecast costs 3x as much (mark_cost scales linearly with b).
+ * The funder deposits b * ln(1 / smallest prior bucket) per market: 1,381.55 test USDC at b = 300 with a 1% floor.
+ * Override with WB_LIVE_B or --b.
+ */
+export const LIVE_B = Number(process.env.WB_LIVE_B ?? 300);
+/** Worst-case funder deposit (test USDC) for one market at liquidity b with the 1% prior floor. */
+export const depositFor = (b: number, floor = FLOOR) => b * Math.log(1 / floor);
 
 /**
  * A reference already saved by `fetch-pyth --step-back` (or the timed open): the first usable message at
@@ -57,6 +67,7 @@ async function openOne(sym: string, refTsUs: bigint, openTsUs: bigint, closeTs: 
   const prior = priorForSymbol(sym, o.edges);
   console.log(`${sym}: ref ${describe(rec)}\n  ref time ${fmtUs(payload.timestampUs)}\n  close ${fmtNy(Number(closeTs) * 1000)}  open ${fmtUs(openTsUs)}`);
   console.log(`  prior (n=${prior.n}, mu ${prior.mu.toFixed(1)} sd ${prior.sd.toFixed(1)} bps): ${prior.bps.join(",")}`);
+  console.log(`  liquidity b = ${o.b} test USDC, fee ${o.fee} bps: funder deposit ${(o.b * Math.log(1e4 / Math.min(...prior.bps))).toFixed(2)}`);
   const params = {
     funder: keypair("wb-funder"), symbol: sym, feedId: feedIdOf(sym), refPayloadHex: rec.payload_hex,
     refTsUs: payload.timestampUs, openTsUs, closeTs, b: toBase(o.b), feeBps: o.fee, prior: prior.bps, edges: o.edges,
@@ -77,7 +88,7 @@ async function openOne(sym: string, refTsUs: bigint, openTsUs: bigint, closeTs: 
 export async function cmdOpenWeekend(argv: string[]) {
   const { values } = parseArgs({ args: argv, options: {
     symbols: { type: "string", default: "TSLA,QQQ,VOO" }, "ref-ts": { type: "string" }, "open-ts": { type: "string" },
-    "close-ts": { type: "string" }, "close-in": { type: "string" }, b: { type: "string", default: "100" },
+    "close-ts": { type: "string" }, "close-in": { type: "string" }, b: { type: "string", default: String(LIVE_B) },
     fee: { type: "string", default: "100" }, "dry-run": { type: "boolean" }, edges: { type: "string", default: "v3" },
   } });
   const edges = values.edges === "v3" ? V3_EDGES_BPS : DEFAULT_EDGES_BPS;

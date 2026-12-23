@@ -1,7 +1,7 @@
 // Live tick schedule logic: Christmas weekend (Thu 24 Dec early close, Fri 25 Dec holiday), phases, cadence. No network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blackouts, gapAt, guardRefreshEveryS, nextWeekendGap, phaseOf, sessionOpenAt, voidAfterS } from "../src/commands/live.ts";
+import { blackouts, gapAt, guardRefreshEveryS, liveProblems, nextWeekendGap, phaseOf, sessionOpenAt, voidAfterS } from "../src/commands/live.ts";
 import { archivedReference, existingLive, settleDue } from "../src/commands/weekend.ts";
 import { botTurn } from "../src/commands/bots.ts";
 import { Market } from "../src/wb.ts";
@@ -98,4 +98,22 @@ test("bot rotation changes every cadence slot", () => {
 
 test("no saved reference on a fresh clone", () => {
   assert.equal(archivedReference("ZZZZ", us("2026-12-24T17:59:59.800Z")), undefined);
+});
+
+test("live:check alerts when Pyth rejects the key, in any phase; no key only matters inside a weekend", () => {
+  const hb = (iso: string) => ({ heartbeat: new Date(T(iso) - 60_000).toISOString() });
+  const between = T("2026-12-23T12:00:00Z");
+  assert.deepEqual(liveProblems(between, [], { ...hb("2026-12-23T12:00:00Z"), keyOk: true }).problems, []);
+  assert.deepEqual(liveProblems(between, [], { ...hb("2026-12-23T12:00:00Z"), keyOk: null }).problems, []);
+  const dead = liveProblems(between, [], { ...hb("2026-12-23T12:00:00Z"), keyOk: false }).problems;
+  assert.equal(dead.length, 1);
+  assert.match(dead[0], /Pyth rejected the key/);
+  // trading with a dead key: the alert is raised even though nothing else looks wrong yet
+  assert.match(liveProblems(T("2026-12-25T21:00:00Z"), xmas, { ...hb("2026-12-25T21:00:00Z"), keyOk: false }).problems.join(), /Pyth rejected/);
+  assert.match(liveProblems(T("2026-12-25T21:00:00Z"), xmas, { ...hb("2026-12-25T21:00:00Z"), keyOk: null }).problems.join(), /no Pyth key configured during phase trading/);
+  // Monday, key rejected: one key alert (the unsettled-market alert stays tied to a working key)
+  const mon = liveProblems(T("2026-12-28T15:10:00Z"), xmas, { ...hb("2026-12-28T15:10:00Z"), keyOk: false });
+  assert.equal(mon.phase, "awaiting-pyth");
+  assert.deepEqual(mon.problems.map((p) => p.slice(0, 20)), ["Pyth rejected the ke"]);
+  assert.equal(liveProblems(T("2026-12-28T15:10:00Z"), xmas, { ...hb("2026-12-28T15:10:00Z"), keyOk: true }).problems.length, 3);
 });

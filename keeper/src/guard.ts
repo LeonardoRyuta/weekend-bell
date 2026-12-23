@@ -2,8 +2,8 @@
 // Same calls as contracts/weekend-guard/scripts/guard-keeper.mjs, usable from the live tick with env keys.
 // The signed Pyth message goes straight into the transaction; it is never written to disk or printed.
 import { Keypair, xdr } from "@stellar/stellar-sdk";
-import { pythKey } from "./config.ts";
-import { PYTH_URL } from "./pyth.ts";
+import { pythKeys } from "./config.ts";
+import { KEY_REJECTED, activePythKey, pythPost } from "./pyth.ts";
 import { invoke, simulateRaw, sv, view } from "./soroban.ts";
 import { GuardDeployment } from "./commands/ttl.ts";
 
@@ -14,16 +14,15 @@ export class PythHttpError extends Error {
   constructor(public status: number) { super(`Pyth HTTP ${status}`); }
 }
 
-/** Newest signed message (leEcdsa hex) carrying every feed id. Throws PythHttpError on HTTP errors. */
-export async function fetchGuardUpdate(feedIds: number[], key = pythKey()): Promise<string> {
-  const r = await fetch(`${PYTH_URL}/v1/latest_price`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      priceFeedIds: feedIds, properties: GUARD_PROPERTIES, formats: ["leEcdsa"],
-      channel: "fixed_rate@200ms", jsonBinaryEncoding: "hex", parsed: false,
-    }),
-  });
+/**
+ * Newest signed message (leEcdsa hex) carrying every feed id, with the first key Pyth accepts (PYTH_API_KEY, then
+ * PYTH_API_KEY_2). Throws PythHttpError on HTTP errors.
+ */
+export async function fetchGuardUpdate(feedIds: number[], fetchImpl: typeof fetch = fetch): Promise<string> {
+  const r = await pythPost("/v1/latest_price", {
+    priceFeedIds: feedIds, properties: GUARD_PROPERTIES, formats: ["leEcdsa"],
+    channel: "fixed_rate@200ms", jsonBinaryEncoding: "hex", parsed: false,
+  }, fetchImpl);
   if (!r.ok) throw new PythHttpError(r.status);
   const j = (await r.json()) as { leEcdsa?: { data?: string } };
   if (!j.leEcdsa?.data) throw new Error("Pyth response has no leEcdsa payload");
@@ -31,17 +30,19 @@ export async function fetchGuardUpdate(feedIds: number[], key = pythKey()): Prom
 }
 
 /**
- * Is the Pyth key usable right now? true = a latest_price request succeeded, false = rejected (401/403/402),
- * null = no key configured. Network trouble or 5xx counts as true-but-unverified: we can't tell, so we keep trying.
+ * Is a Pyth key usable right now? true = a latest_price request succeeded with one of the configured keys,
+ * false = every key was rejected (401/402/403), null = no key configured. Network trouble or 5xx counts as
+ * true-but-unverified: we can't tell, so we keep trying. The detail names the key by number, never the key.
  */
-export async function pythKeyState(feedId = 1435): Promise<{ ok: boolean | null; detail: string }> {
-  const key = process.env.PYTH_API_KEY?.trim();
-  if (!key) return { ok: null, detail: "no PYTH_API_KEY" };
+export async function pythKeyState(feedId = 1435, fetchImpl: typeof fetch = fetch): Promise<{ ok: boolean | null; detail: string }> {
+  const n = pythKeys().length;
+  if (!n) return { ok: null, detail: "no PYTH_API_KEY" };
+  const which = () => (n > 1 ? `key ${activePythKey()} of ${n}` : "key 1");
   try {
-    await fetchGuardUpdate([feedId], key);
-    return { ok: true, detail: "latest_price 200" };
+    await fetchGuardUpdate([feedId], fetchImpl);
+    return { ok: true, detail: `latest_price 200 (${which()})` };
   } catch (e) {
-    if (e instanceof PythHttpError && [401, 402, 403].includes(e.status)) return { ok: false, detail: `key rejected (HTTP ${e.status})` };
+    if (e instanceof PythHttpError && KEY_REJECTED.includes(e.status)) return { ok: false, detail: `${n > 1 ? `all ${n} keys` : "key"} rejected (HTTP ${e.status})` };
     return { ok: true, detail: `unverified: ${e instanceof Error ? e.message : String(e)}` };
   }
 }

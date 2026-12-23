@@ -8,6 +8,7 @@ with the signed Monday 09:30:00.000 ET message and pays out.
 cd keeper
 npm install
 export PYTH_API_KEY="$(cat /path/to/pyth.key)"   # only needed for commands that fetch from Pyth
+# export PYTH_API_KEY_2=...                      # optional second key, tried on HTTP 401/402/403
 ```
 
 All commands take `--deployment testnet|sandbox|demo` (or `WB_DEPLOYMENT`); the default is testnet.
@@ -77,13 +78,15 @@ Both files are gitignored and testnet only.
 | `npm run set-feeds` | Admin registers TSLA->1435, QQQ->1363, VOO->1472 (v2 needs this before `create_market`; `deploy` does it automatically). |
 | `npm run faucet -- <G...\|identity> [--amount 1000]` | Sends test USDC. Adds the trustline automatically for CLI identities; other accounts must add the trustline first (the web app's one-click setup does it, or a wallet such as Varial, formerly Freighter). |
 | `npm run fetch-pyth -- <SYM> [<ts>\|latest] [--step-back] [--kind reference]` | Fetches a signed `leEcdsa` message (`/v1/price` or `/v1/latest_price`) and saves it to `fixtures/pyth/live/<SYM>_<ts_us>.json`. `<ts>` accepts µs, ms, s or ISO. `--step-back` walks back 200 ms until a regular-session message with a price is found (max 5 s). |
-| `npm run open-weekend -- --symbols TSLA,QQQ,VOO [--ref-ts <date\|ts>] [--open-ts <ts>] [--close-ts <ts>] [--close-in <min>] [--b 100] [--fee 100] [--dry-run]` | Opens one market per symbol for the gap after the most recent session close. Reference = last regular-session 200 ms mark before the close (15:59:59.800 ET, or 12:59:59.800 on early-close days), stepping back 200 ms up to 5 s if that message is not regular-session. Open = next trading day 09:30:00.000 ET. Close = 18:00 ET the day before the open. Prior = normal fit to `fixtures/pyth/index.json` gaps, 1% floor, bps summing to 10000. `--dry-run` simulates `create_market` on testnet (real Pyth verifier) without submitting. |
+| `npm run open-weekend -- --symbols TSLA,QQQ,VOO [--ref-ts <date\|ts>] [--open-ts <ts>] [--close-ts <ts>] [--close-in <min>] [--b 300] [--fee 100] [--dry-run]` | Opens one market per symbol for the gap after the most recent session close. Reference = last regular-session 200 ms mark before the close (15:59:59.800 ET, or 12:59:59.800 on early-close days), stepping back 200 ms up to 5 s if that message is not regular-session. Open = next trading day 09:30:00.000 ET. Close = 18:00 ET the day before the open. Prior = normal fit to `fixtures/pyth/index.json` gaps, 1% floor, bps summing to 10000. `--dry-run` simulates `create_market` on testnet (real Pyth verifier) without submitting. |
 | `npm run settle -- [<market_id>...] [--wait] [--payload-file f]` | Uses the archived open message if one exists (fixtures or `live/`), otherwise fetches it from Pyth at `open_ts_us`, and calls `settle`. No id = all Open markets. `--wait` waits until ledger time ≥ `close_ts`. |
 | `npm run claim -- <market_id>...` | Bots claim (or refund if voided); funder withdraws. |
 | `npm run replay -- <fixture> [--minutes 3] [--rounds 2] [--no-bots] [--no-settle]` | Demo: creates a market with the fixture's real signed reference, `close_ts` = now + N min, `open_ts` = the fixture's (past) open; bots trade; after close it shows the pre-market message being rejected, settles with the archived signed open via the real verifier, then claims. |
 | `npm run bots -- [--strategy random\|weekend] [--market <id>] [--rounds 1] [--loop <min>] [--write-labels]` | Keeper bots on trading markets. `random`: randomized demo buys/sells. `weekend`: the labelled weekend crowd: `wb-alice` and `wb-bob` trade toward the Sunday-perp signal (the Hyperliquid 24/7 perp's move since the Friday reference; QQQ uses the Nasdaq-100 perp, VOO the S&P 500 perp) only when the trade has positive expected value after fees, and `wb-carol` is a small noise trader. `--loop 60` repeats hourly until trading closes. `--write-labels` records the bot wallets and strategies under `"bots"` in the deployments file. |
 | `npm run scoreboard` | Writes `web/public/scoreboard.json` (schema `web/src/scoreboard/schema.ts`, version 1) for every settled live market and the newest sandbox markets. It holds only derived numbers: the crowd mark's and Friday close's errors vs the open (bps), odds, Brier scores, and trade, trader and settle-tx counts. There are no prices. Rows found earlier are kept once RPC has dropped the events (about 7 days). |
 | `npm run status -- [<market_id>...]` | Markets with status, odds ladder, shares, weekend mark. |
+| `npm run forecast:log [-- --merge <file>] [--only testnet\|sandbox]` | Read-only. Appends each recent market's marks (the contract's 32-point ring) and `implied_open` to `web/public/forecast-log.json`, so the forecast chart keeps more history than the ring. Our on-chain numbers only: no Pyth prices, and settled opens are left out. The Pages build runs it on the deployed copy; the live tick and the sandbox cycle append too. |
+| `npm run verify` (also from the repo root) | Read-only, no keys. Checks that each contract's on-chain wasm equals the committed `dist/*.wasm`, its `.sha256` and the recorded hashes. Also checks TTLs, XLM floors and the funder's USDC, every feed's `lastprice`, and the site's heartbeat and Pyth key. Exits 1 on any failure. |
 | `npm test` / `npm run lint` / `npm run typecheck` | Unit tests (NY time, payload decoding, prior, rolling schedule and walk, bot math, Brier, settle freshness), ESLint, `tsc`. |
 
 ## Live weekend runbook
@@ -135,7 +138,7 @@ RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu stellar contract build --optimize
 Set `WB_DEPLOYMENTS_FILE=<path>` to do a scratch deploy that doesn't touch `deployments/testnet.json` or `web/public`.
 
 ## Layout
-- `src/cli.ts` command dispatcher; `src/commands/*.ts` one module per command group (deploy, weekend, status, bots, replay, demo, ttl, sandbox, scoreboard)
+- `src/cli.ts` command dispatcher; `src/commands/*.ts` one module per command group (deploy, weekend, status, bots, replay, demo, ttl, sandbox, scoreboard, live, forecast, verify)
 - `src/config.ts` network constants, paths, deployments file and its type, identities (Stellar CLI, or `WB_SECRET_<NAME>` in CI)
 - `src/time.ts` New York calendar (holidays, early closes, reference/open/close times)
 - `src/pyth.ts` Pyth Pro client, signed message decoder, fixture store

@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { Keypair, Operation, xdr } from "@stellar/stellar-sdk";
 import {
   BOTS, CONTRACT_DIR, DEMO_DIR, HORIZON_URL, IDENTITIES, NETWORK, NETWORK_PASSPHRASE, ONE, PYTH_VERIFIER_TESTNET, ROOT,
-  RPC_URL, TOKEN_CODE, readDeployments, registerKeypair, setDeploymentsFiles, writeDeployments,
+  RPC_URL, TOKEN_CODE, hasPythKey, readDeployments, registerKeypair, setDeploymentsFiles, writeDeployments,
 } from "../config.ts";
 import { Fixture, PythRecord, describe, fetchPriceAt, fetchReference, isRegularWithPrice } from "../pyth.ts";
 import { classicTx, ensureTrustline, friendbot, invoke, sv, txLog } from "../soroban.ts";
@@ -60,7 +60,7 @@ export async function cmdDemo(argv: string[]) {
     close: { type: "string", default: "75" }, rounds: { type: "string", default: "1" },
     synthetic: { type: "boolean" }, symbol: { type: "string", default: "TSLA" },
   } });
-  const live = !!process.env.PYTH_API_KEY?.trim() && !values.synthetic;
+  const live = hasPythKey() && !values.synthetic;
   const t0 = Date.now();
   const tag = live ? "" : ` [${SYNTHETIC_BANNER}]`;
   const step = (m: string) => console.log(`\n[${((Date.now() - t0) / 1000).toFixed(0).padStart(3)}s] ${m}${tag}`);

@@ -1,7 +1,7 @@
 // Pyth Pro (Lazer) client, signed-message parser and fixture store.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FEEDS, FIXTURES_DIR, LIVE_FIXTURES_DIR, pythKey } from "./config.ts";
+import { FEEDS, FIXTURES_DIR, LIVE_FIXTURES_DIR, pythKey, pythKeys } from "./config.ts";
 
 export const PYTH_URL = process.env.PYTH_URL ?? "https://pyth-lazer.dourolabs.app";
 export const PROPERTIES = [
@@ -27,19 +27,57 @@ export interface PythRecord {
   payload_hex: string;
 }
 
+/** HTTP statuses that mean "this key is not accepted" (expired trial, revoked, unpaid): try the next key. */
+export const KEY_REJECTED = [401, 402, 403];
+let preferredKey = 0;
+
+/** Which configured key (1-based) the last successful request used; for logs and the status, never the key itself. */
+export const activePythKey = () => preferredKey + 1;
+/** Tests: forget which key worked last. */
+export const resetPythKeyPreference = () => { preferredKey = 0; };
+
+/**
+ * POST to Pyth Pro with the first key it accepts: PYTH_API_KEY, then PYTH_API_KEY_2. A 401/402/403 moves on to
+ * the next key, and the key that worked is tried first from then on. Other responses are returned as they are.
+ */
+export async function pythPost(path: string, body: object, fetchImpl: typeof fetch = fetch): Promise<Response> {
+  const keys = pythKeys();
+  if (!keys.length) pythKey(); // throws "PYTH_API_KEY is not set"
+  if (preferredKey >= keys.length) preferredKey = 0;
+  let last: Response | undefined;
+  for (let k = 0; k < keys.length; k++) {
+    const i = (preferredKey + k) % keys.length;
+    const r = await fetchImpl(`${PYTH_URL}${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${keys[i]}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!KEY_REJECTED.includes(r.status)) {
+      if (i !== preferredKey) console.log(`  pyth: key ${preferredKey + 1} rejected, using key ${i + 1}`);
+      preferredKey = i;
+      return r;
+    }
+    last = r;
+  }
+  return last!;
+}
+
+export class PythKeyRejected extends Error {
+  constructor(path: string, public status: number) { super(`Pyth ${path} HTTP ${status}: every configured key was rejected`); }
+}
+
 async function post(path: string, body: object): Promise<PythResponse | null> {
   let lastErr: unknown;
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      const r = await fetch(`${PYTH_URL}${path}`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${pythKey()}`, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const r = await pythPost(path, body);
       if (r.status === 404) return null;
+      // no retry: waiting does not revive a rejected key
+      if (KEY_REJECTED.includes(r.status)) throw new PythKeyRejected(path, r.status);
       if (!r.ok) throw new Error(`Pyth ${path} HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
       return (await r.json()) as PythResponse;
     } catch (e) {
+      if (e instanceof PythKeyRejected || /PYTH_API_KEY is not set/.test(String(e))) throw e;
       lastErr = e;
       await new Promise((res) => setTimeout(res, 1500 * (attempt + 1)));
     }

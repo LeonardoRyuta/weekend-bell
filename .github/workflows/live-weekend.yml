@@ -8,6 +8,7 @@
 #
 # Secrets (all testnet; set with `gh secret set NAME` reading from stdin; never printed):
 #   PYTH_API_KEY        Pyth Pro key (open, guard Thursday refresh, settle). Read only from this env var.
+#   PYTH_API_KEY_2      optional second Pyth key, tried when the first gets HTTP 401/402/403
 #   WB_SECRET_ADMIN     wb-admin    (co-signs create_market; settle; TTL extension)
 #   WB_SECRET_FUNDER    wb-funder   (funds the markets; withdraws the deposit after settlement)
 #   WB_SECRET_ALICE     wb-alice    (bot; claims)
@@ -104,6 +105,7 @@ jobs:
         if: steps.wait.outputs.relayed == 'false'
         env:
           PYTH_API_KEY: ${{ secrets.PYTH_API_KEY }}
+          PYTH_API_KEY_2: ${{ secrets.PYTH_API_KEY_2 }}
           WB_SECRET_ADMIN: ${{ secrets.WB_SECRET_ADMIN }}
           WB_SECRET_FUNDER: ${{ secrets.WB_SECRET_FUNDER }}
           WB_SECRET_ALICE: ${{ secrets.WB_SECRET_ALICE }}

@@ -7,8 +7,10 @@ All times are **UTC** (ET = UTC−5). Everything runs on Stellar **testnet**. Th
 - **Primary: GitHub Actions.** The `live` job of `sandbox-runner.yml` runs `live:tick` every 5 minutes, at :x0:40 and :x5:40. It also runs `live:oneshot` (the timed open) when a weekend's markets are about to open.
   - It needs the secrets below and the repository variable `LIVE_WEEKEND_ENABLED=true`.
   - It runs on its own machine, so the sandbox job never sees the live keys.
+  - Each run lasts about 5 h 40 min. Its last job, `relay`, starts the next run once the `sandbox` and `live` jobs have ended, even if one of them failed. It does not relay a cancelled run.
+  - An hourly cron (at :11) is the watchdog. It starts a runner only if none is running, so a lost relay costs at most an hour.
 - **Backup: GitHub Actions.** `live-weekend.yml` has the tasks `open`, `tick` and `settle` (see the comments at the top of the file).
-  - Its `watch` job runs every 30 minutes with no secrets. It fails, and GitHub emails whoever last edited that cron, when a human is needed.
+  - Its `watch` job runs every 30 minutes with no secrets. It fails, and GitHub emails whoever last edited that cron, when a human is needed: a stale heartbeat, missing or unsettled markets, the guard refusing a price, or **Pyth rejecting the key** (in any phase).
 - **Last resort: the PC.** Use the same commands from a terminal (see [Manual fallback](#manual-fallback-pc)).
   - Run only one of Actions or the PC at a time: both use the same accounts, and running both makes their sequence numbers clash.
   - Before you start on the PC, set `LIVE_WEEKEND_ENABLED=false` (or cancel the sandbox-runner run and re-dispatch it once the variable is false).
@@ -20,18 +22,31 @@ The tick works out what to do from chain state and the clock alone, so running i
 
 The status goes to `web/public/live-status.json`, which holds: heartbeat, phase, `nextOpen`, `keyOk` and `lastError`. It never contains the key. On Actions, the tick hands the status to a `pages.yml` build.
 
+The forecast history goes to `web/public/forecast-log.json` (gitignored). For each market it keeps the contract's mark after every trade and samples of `implied_open`. These are our own on-chain numbers only: no Pyth prices, and the settled open is left out. Every Pages build carries the deployed file forward, also from an Actions cache, and appends the newest 32 marks per symbol with `npm run forecast:log -w keeper`. So the weekend chart keeps more history than the contract's 32-point ring.
+
+`npm run verify` (read-only, no keys) checks what runs on testnet against the repo:
+- every contract's on-chain wasm hash matches the committed `dist/*.wasm`, its `.sha256` file and the hash in the deployment files;
+- TTLs: fails under 14 days, warns under 30;
+- XLM floors, and the funder's test USDC against the next open;
+- `lastprice` for every live and practice feed;
+- the site's heartbeat and Pyth key state.
+
+It exits 1 on any failure.
+
 ## Timeline
 
 ### Thu 24 Dec: NYSE closes early at 13:00 ET (18:00 UTC)
 | UTC | What | Who / check |
 |---|---|---|
-| ≤ 14:30 | Pyth key check | `npm run guard -w keeper -- quote` and look at the `pyth key: ok` line of `npm run live:tick -w keeper -- --dry-run` |
+| ≤ 10:30 | Ops changes pushed and CI green; then the **freeze** (no keeper, workflow or deployment pushes from 11:00 until Mon 28 Dec 16:00) | PM |
+| 11:00 | **Re-dispatch the runner** so the slice that covers the open runs the frozen code (see [Re-dispatch](#re-dispatch-the-runner)) | PM |
+| ≤ 14:30 | Pyth key check | `npm run verify` shows `pyth key ok`; or the `pyth key: ok (…)` line of `npm run live:tick -w keeper -- --dry-run` |
 | 17:20 | Relay blackout starts: no runner handover until 18:20 | automatic (`live:tick --blackouts`) |
-| 17:30 | Pre-flight | runner run is green and not about to relay; the status says `between` and `keyOk: true`; `npm run topup -w keeper` reports every identity at or above its floor |
+| 17:30 | Pre-flight | runner run is green and not about to relay; the status says `between` and `keyOk: true`; `npm run verify` has no failure apart from known ones (every identity at or above its floor) |
 | 17:40–17:55 | Guard Pyth refresh, every ~5 min | the tick does it automatically during the 20 min before the close. Check: `npm run guard -w keeper -- quote` shows `pyth stored` ≥ 17:45, valid until Mon ~17:55 |
 | 17:56 | Timed open starts | the runner starts `live:oneshot` |
 | 18:00:05 | Three reference messages fetched at 12:59:59.800 ET (steps back ≤ 5 s if needed) and saved to `fixtures/pyth/live/` (gitignored) | `live:oneshot` |
-| 18:00:10–18:03 | `create_market` for TSLA, QQQ and VOO (each about 450 XLM at 22 Dec fees, sent as a fee bump) | one-shot log: `created market N` ×3, then `lastprice(SYM): published` |
+| 18:00:10–18:03 | `create_market` for TSLA, QQQ and VOO at liquidity **b = 300** (each ~0.2 XLM at 23 Dec fees; the funder deposits 1,381.55 test USDC per market) | one-shot log: `liquidity b = 300 …`, `created market N` ×3, then `lastprice(SYM): published` |
 | 18:05 onward | If anything failed, the tick retries the open every 5 min (until an hour before the Sunday close) | status phase `opening` → `trading` |
 | 18:10 | Check | `npm run status -w keeper -- --last 3`; the site shows Live; the status says `trading` |
 | 18:30 onward | Bots: one labelled bot trade per market every 30 min (rotating alice, bob, carol) | the tick |
@@ -55,13 +70,26 @@ The status goes to `web/public/live-status.json`, which holds: heartbeat, phase,
 | Thu 31 Dec 14:30 | Void deadline: after this the tick voids any unsettled market, and the bots get refunds |
 
 **No Pyth key on Monday:** the tick does not spin. It logs `no Pyth key (awaiting access)` each tick and the status phase becomes `awaiting-pyth`.
-- Settlement can run any time until Thu 31 Dec 14:30, as soon as a key is in `PYTH_API_KEY`: update the secret, or export it on the PC.
+- Settlement can run any time until Thu 31 Dec 14:30, as soon as a key works. Set `PYTH_API_KEY_2` (or replace `PYTH_API_KEY`).
+- The live loop is one long step, so it only sees a new secret in the next run. Re-dispatch the runner outside the blackout windows (see [Re-dispatch](#re-dispatch-the-runner)); the first tick of the new run settles.
+
+## Pyth key fallback
+The trial key may expire during the weekend. The keeper reads `PYTH_API_KEY` first and the optional `PYTH_API_KEY_2` second:
+- every Pyth request (the open's references, the settle messages, the guard's refresh) tries key 1;
+- on HTTP 401, 402 or 403 it retries the same request with key 2, then keeps using whichever key worked;
+- other errors (5xx, network) are retried as before, with the same key;
+- the tick logs `pyth key: ok (latest_price 200 (key 2 of 2))`. Logs name keys by number only.
+
+The status `keyOk` is `false` only when every configured key is rejected. `live:check` then alerts, in any phase.
+
+To add the second key: `gh secret set PYTH_API_KEY_2 < <keyfile>` (on the PC, `export PYTH_API_KEY_2="$(cat <keyfile>)"`). Both workflows pass it to the live steps when it is set. A running slice picks it up only at its next relay, or when you re-dispatch.
 
 ## Manual fallback (PC)
 In Git Bash, from the repo root. The Stellar CLI holds the identities (`wb-admin`, `wb-funder`, `wb-alice`, `wb-bob`, `wb-carol`, `wb-guard`).
 ```bash
 export STELLAR_CLI=~/tools/stellar-cli-30.0.1/stellar.exe
 export PYTH_API_KEY="$(cat ~/.wbsecrets/pyth.key)"      # never echo it
+# export PYTH_API_KEY_2="$(cat <second keyfile>)"        # optional fallback key
 
 npm run topup -w keeper                                  # XLM floors (friendbot + merge)
 npm run live:tick -w keeper -- --dry-run                 # see what the tick would do, submit nothing
@@ -76,7 +104,7 @@ Single steps, if the tick itself is broken:
 |---|---|
 | guard reference (Thu 17:45–17:59) | `npm run guard -w keeper -- pyth` |
 | save the references at ≥ 18:00:05 | `for s in TSLA QQQ VOO; do npm run fetch-pyth -w keeper -- $s 2026-12-24T17:59:59.800Z --step-back --kind reference; done` |
-| open (idempotent, uses the saved references) | `npm run open-weekend -w keeper -- --symbols TSLA,QQQ,VOO` |
+| open (idempotent, uses the saved references; b = 300 by default) | `npm run open-weekend -w keeper -- --symbols TSLA,QQQ,VOO` |
 | bots | `npm run bots -w keeper -- --strategy weekend --cadence 30 --loop 5` |
 | guard snapshots (weekend window) | `npm run guard -w keeper -- mark` (every ~45 min) |
 | guard state | `npm run guard -w keeper -- quote` |
@@ -84,6 +112,7 @@ Single steps, if the tick itself is broken:
 | claim + withdraw | `npm run claim -w keeper -- --all` |
 | status file | `npm run live:status -w keeper` |
 | what needs a human | `npm run live:check -w keeper` |
+| does testnet match the repo (read-only) | `npm run verify` |
 
 On the PC, `live:tick --pages` also dispatches `pages.yml` with the status, using your `gh` login.
 
@@ -91,8 +120,9 @@ On the PC, `live:tick --pages` also dispatches `pages.yml` with the status, usin
 | Name | Kind | Maps to | Used by |
 |---|---|---|---|
 | `PYTH_API_KEY` | secret | the Pyth Pro key file | guard refresh, open (references), settle. Read only from this env var. |
+| `PYTH_API_KEY_2` | secret (optional) | a second Pyth Pro key | tried when `PYTH_API_KEY` gets 401/402/403 |
 | `WB_SECRET_ADMIN` | secret | CLI identity `wb-admin` | co-signs `create_market`, settle, void, TTL |
-| `WB_SECRET_FUNDER` | secret | `wb-funder` | funds markets (deposit about 460.5 test USDC each), withdraw |
+| `WB_SECRET_FUNDER` | secret | `wb-funder` | funds markets (deposit 1,381.55 test USDC each at b = 300; 98k held), withdraw |
 | `WB_SECRET_ALICE`, `WB_SECRET_BOB`, `WB_SECRET_CAROL` | secret | `wb-alice`, `wb-bob`, `wb-carol` | labelled bots, claims |
 | `WB_SECRET_GUARD` | secret | `wb-guard` | guard `refresh`, `refresh_mark` |
 | `WB_SECRET_SBX_ADMIN`, `WB_SANDBOX_SIGNER_KEY` | secret | sandbox (exists) | practice sandbox only |
@@ -100,39 +130,57 @@ On the PC, `live:tick --pages` also dispatches `pages.yml` with the status, usin
 
 Set a secret from stdin: `"$STELLAR_CLI" keys show wb-admin | gh secret set WB_SECRET_ADMIN`; for the Pyth key, `gh secret set PYTH_API_KEY < ~/.wbsecrets/pyth.key`.
 
-Optional env: `WB_LIVE_OPEN=false` (the tick never opens), `WB_LIVE_TOPUP=false`, `WB_MARK_REFRESH_MIN` (default 45), `WB_GUARD_WEEKDAY_REFRESH_MIN` (weekday lender refresh, off by default), `WB_FEE_BUMP_ABOVE`, `WB_TTL_DAYS`, `WB_TTL_DRY=1`, `WB_RPC_URL`.
+Optional env: `WB_LIVE_B` (liquidity b of new live markets in test USDC, default 300; weekend 1 used 100), `WB_FORECAST_FILE`, `WB_LIVE_OPEN=false` (the tick never opens), `WB_LIVE_TOPUP=false`, `WB_MARK_REFRESH_MIN` (default 45), `WB_GUARD_WEEKDAY_REFRESH_MIN` (weekday lender refresh, off by default), `WB_FEE_BUMP_ABOVE`, `WB_TTL_DAYS`, `WB_TTL_DRY=1`, `WB_RPC_URL`.
 
 ## Relay pinning
 The runner relays itself every ~5 h 40 min. `live:tick --blackouts` lists the two windows around the next weekend:
 - the open: 40 min before to 20 min after the Thursday close;
 - Monday's settle: 15 min before to 45 min after the open.
 
-Both runner jobs end a slice 10 minutes before a window instead of inside it. To pin by hand, cancel the sandbox-runner run and dispatch it again (`gh workflow run sandbox-runner.yml`) any time 6 h to 30 min before the window.
+Both runner jobs end a slice 10 minutes before a window instead of inside it, and the `relay` job then starts the next run. To pin by hand, re-dispatch (below) any time 6 h to 30 min before the window.
 
-## Fee budget (testnet rent spike)
-Testnet Soroban rent is priced by the total network state. On 22 Dec 2026 it went above the target, and fees rose from about 1 XLM at 09:00 UTC to about 350 XLM per `create_market` at 14:40 UTC, climbing about 60 XLM an hour. A single transaction's fee is capped at 429.5 XLM (uint32). Above that, the keeper sends a fee bump (`signAssembled` in `keeper/src/soroban.ts`, verified on testnet), and the same account pays.
+## Re-dispatch the runner
+A run uses the code it checked out for its whole slice, so a push reaches the live job only at the next relay. To start a new slice on the current `main` now (outside a blackout window):
+```bash
+id=$(gh run list -w sandbox-runner.yml -s in_progress --json databaseId -q '.[0].databaseId')
+gh run cancel "$id"                     # a cancelled run does not relay
+gh run watch "$id" >/dev/null || true   # wait until it has stopped (about a minute)
+gh workflow run sandbox-runner.yml --ref main
+gh run list -w sandbox-runner.yml -L 3  # the new run is in progress
+```
+- Check: the new run's `live` job logs `slice ends …`. For a dispatch at Thu 11:00, that is about 16:38. The next slice then starts about 16:41 and covers the 18:00 open.
+- If the hourly watchdog starts a run between the cancel and your dispatch, that's fine. Your dispatch then waits behind it and exits at once.
+- Never cancel inside [17:20, 18:20] Thu or [14:15, 15:15] Mon.
 
-Rough weekend cost at 22 Dec 15:00 UTC rates. Plan for 2–3× by Thursday:
-| Item | Count | Each (XLM) | Total (XLM) | Paid by |
-|---|---|---|---|---|
-| `create_market` | 3 | ~450 | ~1,350 | wb-funder |
-| guard `refresh` (Thu before the close, Mon first hour) | ~10 | ~60 | ~600 | wb-guard |
-| guard `refresh_mark` (every 45 min × 3 tokens × 66.5 h) | ~270 | ~20 (est.) | ~5,400 | wb-guard |
-| bot trades (1 per market per 30 min, 74.5 h) | ~450 | ~25 | ~11,000 | alice/bob/carol |
-| settle / settle_late | 3 | ~100 (est.) | ~300 | wb-admin |
-| claims and withdraws | ~9 | ~25 | ~225 | bots, funder |
-| **Total** | | | **~19,000 (×2–3 = 40–60k)** | |
+## Fee budget
+Fees are back to normal: on 23 Dec 2026 a `create_market` costs about 0.12–0.18 XLM (simulated at 02:00 UTC with the real Pyth verifier: 0.176 XLM resource fee). Settle and withdraw cost about 0.001 XLM. The whole weekend now costs a few tens of XLM against balances of 10k–40k.
+
+**The 22 Dec spike, in case it returns.** Testnet Soroban rent is priced by the total network state. On 22 Dec it went above the target, and `create_market` rose from about 1 XLM to about 350 XLM in a few hours.
+- A single transaction's fee is capped at 429.5 XLM (uint32). Above that, the keeper sends a fee bump (`signAssembled` in `keeper/src/soroban.ts`, verified on testnet), paid by the same account.
+- At the spike's rates the weekend would cost about 19,000 XLM: 3 opens at ~450, ~270 guard snapshots at ~20, ~450 bot trades at ~25, plus refreshes, settles and claims. The floors below were sized for that, so they still cover it.
 
 Floors and refill targets (`XLM_POLICY` in `keeper/src/commands/deploy.ts`; the tick tops up every pass, and the sandbox runner before each cycle):
 - admin, funder and sbx-admin: floor 15k, refill to 30k;
 - guard: floor 10k, refill to 25k;
 - bots: floor 3k, refill to 10k.
 
-Each top-up is a fresh friendbot account (10,000 XLM) merged into the target. Balances after the 22 Dec top-up: admin ~39k, funder ~40k, guard ~29.8k, bots ~10k each.
+Each top-up is a fresh friendbot account (10,000 XLM) merged into the target. On 23 Dec 02:00 UTC (`npm run verify`): admin 38.6k, funder 40.0k, guard 29.8k, sbx-admin 33.0k, bots ~10k each.
 
-If fees keep climbing, you can stretch two settings:
+If fees spike again, you can stretch two settings:
 - `WB_MARK_REFRESH_MIN=55` (the guard needs a snapshot younger than 60 min);
 - `--cadence 60` for the bots (the mark history then covers 32 h).
+
+## Market depth (weekend 2)
+Live markets open with LMSR liquidity **b = 300 test USDC** (`WB_LIVE_B`, default 300). Weekend 1 used b = 100.
+- **Cost to move the forecast:** `mark_cost` scales linearly with b, so every move costs 3× as much. With the default ranges and a 1% fee, +1% costs about 47 test USDC instead of 15.6, and −3% about 169 instead of 56.2.
+- **The funder's deposit:** at most b · ln(1 / 1%) = 1,381.55 test USDC per market, 4,145 for the three. The funder holds about 98k test USDC.
+- **Bots:** their trade budgets stay at $40, $25 and $15, so a trade of the same size moves the forecast about a third as far as before, as deeper liquidity should.
+- **Checked:** `create_market` at b = 300 for TSLA, QQQ and VOO was simulated against the real Pyth verifier on 23 Dec (reference: Tue 22 Dec close). Nothing was submitted.
+
+## Freeze (weekend 2)
+No keeper, workflow or deployment changes from **Thu 24 Dec 11:00 UTC to Mon 28 Dec 16:00 UTC**. Web-only pushes are fine: Pages deploys on push and doesn't touch the runner.
+- Before 11:00 Thu: push the last ops changes, check that CI is green, then [re-dispatch the runner](#re-dispatch-the-runner).
+- During the freeze, only fix the runner by hand if `live:check` alerts. Use the PC fallback below, or a re-dispatch, never inside a blackout window.
 
 ## TTL
 `npm run extend-ttl -w keeper` extends these, capped by `WB_TTL_DAYS`; `WB_TTL_DRY=1` prices it first:

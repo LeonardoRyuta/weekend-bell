@@ -15,6 +15,7 @@ import {
   CONTRACT_DIR, Deployments, RollingSchedule, ROOT, TOKEN_CODE, address, identityExists, generateIdentity,
   keypair, readDeployments, registerKeypair, setDeploymentsFiles, writeDeployments,
 } from "../config.ts";
+import { recordForecast } from "../forecast.ts";
 import { PythRecord } from "../pyth.ts";
 import {
   accountExists, classicBalance, classicTx, ensureTrustline, errMsg, friendbot, invoke, latestLedgerCloseTime, sv, txLog, view, xlmBalance,
@@ -351,6 +352,11 @@ export async function cmdSandboxCycle(argv: string[]) {
     const lp = await wb.lastprice(s.symbol).catch(() => undefined);
     const shown = lp ? `${(Number(lp.price) / 1e7).toFixed(2)} @ ${new Date(Number(lp.timestamp) * 1000).toISOString()}` : "None";
     console.log(`  lastprice(${s.symbol}) = ${shown}`);
+  }
+
+  // forecast log for the practice chart (read-only; the Pages build keeps the deployed history)
+  if (!dry) {
+    try { await recordForecast("sandbox", wb, { window: 24 }); } catch (e) { console.log(`  forecast log skipped (${errMsg(e)})`); }
   }
 
   // 6. keep the sandbox contracts alive (only when an entry has < 30 days left)

@@ -130,6 +130,12 @@ export class WeekendBell {
     const r = await view<{ price: bigint; timestamp: bigint } | null | undefined>(this.id, "lastprice", asset);
     return r ? { price: big(r.price), timestamp: big(r.timestamp) } : undefined;
   }
+  /** SEP-40 prices(Asset::Other(symbol), n): the newest n marks (contract history keeps 32), newest first. */
+  async prices(symbol: string, n = 32): Promise<{ price: bigint; timestamp: bigint }[]> {
+    const asset = xdr.ScVal.scvVec([sv.sym("Other"), sv.sym(symbol)]);
+    const r = await view<{ price: bigint; timestamp: bigint }[] | null | undefined>(this.id, "prices", asset, sv.u32(n));
+    return (r ?? []).map((p) => ({ price: big(p.price), timestamp: big(p.timestamp) }));
+  }
   async impliedOpen(id: number): Promise<bigint> { return big(await view(this.id, "implied_open", sv.u32(id))); }
 }
 

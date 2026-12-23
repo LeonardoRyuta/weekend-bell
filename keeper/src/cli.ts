@@ -4,6 +4,7 @@ import { DEMO_KEYS_FILE, cliAvailable, selectDeployment } from "./config.ts";
 import { cmdAttack } from "./commands/attack.ts";
 import { cmdBots } from "./commands/bots.ts";
 import { cmdDemo } from "./commands/demo.ts";
+import { cmdForecastLog } from "./commands/forecast.ts";
 import { cmdDeploy, cmdFaucet, cmdSetFeeds, cmdTopup } from "./commands/deploy.ts";
 import { cmdGuard, cmdLiveCheck, cmdLiveOneshot, cmdLiveStatus, cmdLiveTick } from "./commands/live.ts";
 import { cmdReplay } from "./commands/replay.ts";
@@ -11,6 +12,7 @@ import { cmdSandboxCycle, cmdSandboxDeploy } from "./commands/sandbox.ts";
 import { cmdScoreboard } from "./commands/scoreboard.ts";
 import { cmdStatus } from "./commands/status.ts";
 import { cmdExtendTtl } from "./commands/ttl.ts";
+import { cmdVerify } from "./commands/verify.ts";
 import { cmdClaim, cmdFetchPyth, cmdOpenWeekend, cmdSettle, cmdWithdraw } from "./commands/weekend.ts";
 
 const COMMANDS: Record<string, (argv: string[]) => Promise<unknown>> = {
@@ -19,6 +21,7 @@ const COMMANDS: Record<string, (argv: string[]) => Promise<unknown>> = {
   replay: cmdReplay, bots: cmdBots, status: cmdStatus, scoreboard: cmdScoreboard, "extend-ttl": cmdExtendTtl,
   "sandbox:deploy": cmdSandboxDeploy, "sandbox:cycle": cmdSandboxCycle,
   "live:tick": cmdLiveTick, "live:oneshot": cmdLiveOneshot, "live:status": cmdLiveStatus, "live:check": cmdLiveCheck, guard: cmdGuard, topup: cmdTopup,
+  "forecast:log": cmdForecastLog, verify: cmdVerify,
 };
 
 const [cmd, ...rest] = process.argv.slice(2);

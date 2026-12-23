@@ -27,6 +27,8 @@
     "live:oneshot": "tsx src/cli.ts live:oneshot",
     "live:status": "tsx src/cli.ts live:status",
     "live:check": "tsx src/cli.ts live:check",
+    "forecast:log": "tsx src/cli.ts forecast:log",
+    "verify": "tsx src/cli.ts verify",
     "guard": "tsx src/cli.ts guard",
     "topup": "tsx src/cli.ts topup",
     "typecheck": "tsc --noEmit",

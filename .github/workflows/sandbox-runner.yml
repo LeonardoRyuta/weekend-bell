@@ -8,13 +8,14 @@
 #   - job `live` (only if the repository variable LIVE_WEEKEND_ENABLED is "true") runs `live:tick` every
 #     5 minutes (slot + 40 s) and the timed open (`live:oneshot`) when a weekend's markets are due to open;
 #   - the two jobs run on separate machines: the sandbox job never sees the live secrets and vice versa;
-#   - before the 6 h job limit the sandbox job dispatches the workflow again (GITHUB_TOKEN may start
-#     workflow_dispatch runs; needs actions: write) and both jobs exit; the next run starts when both ended;
+#   - before the 6 h job limit both jobs end, and job `relay` (needs both, runs even if one failed) dispatches
+#     the workflow again (GITHUB_TOKEN may start workflow_dispatch runs; needs actions: write). A cancelled run
+#     does not relay, so "cancel, then dispatch" (RUNBOOK, re-dispatch) never leaves two runners;
 #   - relay pinning: a slice that would end inside a blackout window (40 min before to 20 min after a
 #     weekend's markets open, 15 min before to 45 min after Monday's open; `live:tick --blackouts`)
 #     ends 10 minutes before the window instead, so no handover lands on the Thursday open or Monday settle;
-#   - the cron below is only a watchdog: it restarts the chain if a relay was ever lost, and exits at once
-#     when a runner is already going.
+#   - the hourly cron below is only a watchdog: it restarts the chain if a relay was ever lost, and exits at
+#     once when a runner is already going.
 # A failing cycle or tick is logged and the loop carries on (the tick retries by state). A live tick that
 # reports an alert (exit 2) or an incomplete timed open marks the live job failed at the end of its slice.
 # The code checked out at the start of a run is used for its whole ~6 h; a push takes effect at the next
@@ -25,7 +26,7 @@ name: sandbox runner
 on:
   workflow_dispatch:
   schedule:
-    - cron: "11 */3 * * *" # watchdog only
+    - cron: "11 * * * *" # watchdog only (hourly; exits in seconds while a runner is going)
 
 permissions:
   contents: read
@@ -65,7 +66,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: loop (top-up + cycle at :00:20 and :30:20 UTC, pages hourly, relay before the 6 h limit)
+      - name: loop (top-up + cycle at :00:20 and :30:20 UTC, pages hourly, until the slice ends)
         env:
           WB_SECRET_SBX_ADMIN: ${{ secrets.WB_SECRET_SBX_ADMIN }}
           WB_SANDBOX_SIGNER_KEY: ${{ secrets.WB_SANDBOX_SIGNER_KEY }}
@@ -99,13 +100,7 @@ jobs:
             if [ $(( s % 3600 )) -eq 20 ]; then pages; fi   # once an hour, after the :00 cycle
           done
           left=$((deadline - $(date +%s))); if [ "$left" -gt 0 ]; then sleep "$left"; fi
-          echo "relaying: dispatching the next runner"
-          for i in 1 2 3 4 5; do
-            gh workflow run sandbox-runner.yml --ref main && exit 0
-            sleep 20
-          done
-          echo "::error::relay dispatch failed; the 3-hourly watchdog will restart the runner"
-          exit 1
+          echo "slice over: job relay dispatches the next runner"
 
   live:
     needs: watchdog
@@ -123,6 +118,7 @@ jobs:
         env:
           # official testnet keys: only in this step (the sandbox job runs on another machine without them)
           PYTH_API_KEY: ${{ secrets.PYTH_API_KEY }}
+          PYTH_API_KEY_2: ${{ secrets.PYTH_API_KEY_2 }} # optional fallback, tried when key 1 gets 401/402/403
           WB_SECRET_ADMIN: ${{ secrets.WB_SECRET_ADMIN }}
           WB_SECRET_FUNDER: ${{ secrets.WB_SECRET_FUNDER }}
           WB_SECRET_ALICE: ${{ secrets.WB_SECRET_ALICE }}
@@ -161,3 +157,27 @@ jobs:
             tick
           done
           if [ "$alerts" -gt 0 ]; then echo "::error::$alerts live alert(s) in this slice"; exit 1; fi
+
+  # The relay: runs after both loops end, even if one of them failed or was skipped (LIVE_WEEKEND_ENABLED off),
+  # but not when the run was cancelled. A run that died within 10 minutes waits out the rest of them first, so a
+  # broken checkout or npm ci can't spin the chain.
+  relay:
+    needs: [watchdog, sandbox, live]
+    if: ${{ !cancelled() && needs.watchdog.outputs.skip == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: dispatch the next runner
+        run: |
+          started=$(gh run view ${{ github.run_id }} --json createdAt -q .createdAt 2>/dev/null || true)
+          if [ -n "$started" ]; then
+            age=$(( $(date +%s) - $(date -d "$started" +%s) ))
+            if [ "$age" -lt 600 ]; then echo "::warning::run lasted only ${age}s; waiting before the relay"; sleep $((600 - age)); fi
+          fi
+          echo "sandbox: ${{ needs.sandbox.result }}, live: ${{ needs.live.result }}; relaying"
+          for i in 1 2 3 4 5; do
+            gh workflow run sandbox-runner.yml --ref main && exit 0
+            sleep 20
+          done
+          echo "::error::relay dispatch failed; the hourly watchdog will restart the runner"
+          exit 1

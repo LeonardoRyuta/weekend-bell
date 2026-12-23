@@ -9,12 +9,13 @@
 //
 // Every step has its own try/catch; a failed step is retried by the next tick. Running a tick twice is harmless:
 // markets are keyed by (symbol, open_ts, live), settled markets are skipped, the guard rate-limits snapshots.
-// The Pyth key is read only from env PYTH_API_KEY and never printed or written.
+// The Pyth key is read only from env PYTH_API_KEY (fallback PYTH_API_KEY_2, tried on 401/402/403) and never printed or written.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { KEEPER_DIR, ROOT, hasPythKey, keypair } from "../config.ts";
+import { recordForecast } from "../forecast.ts";
 import { WeekendGuard, pythKeyState } from "../guard.ts";
 import { fetchReference, findArchived, saveLive } from "../pyth.ts";
 import { errMsg } from "../soroban.ts";
@@ -312,6 +313,9 @@ export async function liveTick(o: TickOpts = {}) {
     }
   }
 
+  // 3b. forecast log: this deployment's marks and implied_open, kept beyond the 32-point ring (no Pyth prices)
+  if (!dry && live.length) await step("forecast log", async () => { await recordForecast("testnet", wb, { markets: live, nowS: Math.floor(nowMs / 1000) }); });
+
   // 4. guard weekend snapshots (the contract enforces the window and min_interval; TooSoon is fine)
   if (guard) {
     await step("guard window", async () => {
@@ -516,18 +520,17 @@ export async function cmdLiveStatus() {
 /**
  * live:check (cron watchdog, no keys): exit 1 with a GitHub error annotation when a human is needed:
  * the runner's heartbeat is stale while a live weekend is in progress, markets are missing well after the open
- * window started, a market is unsettled 30+ min after the open while the key works, or the guard refuses a price
- * inside its window while a live market trades.
+ * window started, a market is unsettled 30+ min after the open while the key works, the guard refuses a price
+ * inside its window while a live market trades, or Pyth rejects every configured key (in any phase: a dead key
+ * has to be replaced before the next open or settle). This is the chain-and-clock part (pure, tested); the
+ * guard's verdicts are added by cmdLiveCheck.
  */
-export async function cmdLiveCheck(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: { url: { type: "string" } } });
-  const { nowMs, live, guard } = await readOnlyView();
+export function liveProblems(nowMs: number, live: Market[], remote: Partial<LiveStatus>): { phase: Phase; gap?: WeekendSchedule; problems: string[] } {
   const problems: string[] = [];
-  let remote: Partial<LiveStatus> = {};
-  if (values.url) {
-    try { const r = await fetch(values.url, { cache: "no-store" }); if (r.ok) remote = (await r.json()) as Partial<LiveStatus>; } catch { /* site unreachable: skip heartbeat check */ }
-  } else remote = readStatus();
   const { phase, gap } = phaseOf(nowMs, live, remote.keyOk ?? null);
+  // the tick's pythKeyState: false = Pyth rejected every configured key (expired trial): settle and the guard stop
+  if (remote.keyOk === false) problems.push("Pyth rejected the key (HTTP 401/402/403): settlement, the timed open and the guard need a new key in PYTH_API_KEY or PYTH_API_KEY_2");
+  else if (remote.keyOk === null && phase !== "between") problems.push(`no Pyth key configured during phase ${phase}: set PYTH_API_KEY`);
   const hb = remote.heartbeat ? Date.parse(remote.heartbeat) : undefined;
   if (phase !== "between" && hb !== undefined && nowMs - hb > 100 * 60_000) problems.push(`runner heartbeat is ${Math.round((nowMs - hb) / 60_000)} min old during phase ${phase}`);
   if (gap && phase === "opening" && nowMs - gapCloseMs(gap) > 30 * 60_000) {
@@ -537,6 +540,18 @@ export async function cmdLiveCheck(argv: string[]) {
   for (const m of live.filter((x) => settleDue(x, nowMs) && nowMs / 1000 < voidAfterS(x))) {
     if (nowMs - Number(m.open_ts_us / 1000n) > 30 * 60_000 && remote.keyOk === true) problems.push(`market #${m.id} ${m.symbol} unsettled ${Math.round((nowMs - Number(m.open_ts_us / 1000n)) / 60_000)} min after the open`);
   }
+  return { phase, gap, problems };
+}
+
+/** live:check: liveProblems from the published status (--url) or the local file, plus the guard's verdicts. */
+export async function cmdLiveCheck(argv: string[]) {
+  const { values } = parseArgs({ args: argv, options: { url: { type: "string" } } });
+  const { nowMs, live, guard } = await readOnlyView();
+  let remote: Partial<LiveStatus> = {};
+  if (values.url) {
+    try { const r = await fetch(values.url, { cache: "no-store" }); if (r.ok) remote = (await r.json()) as Partial<LiveStatus>; } catch { /* site unreachable: skip heartbeat check */ }
+  } else remote = readStatus();
+  const { phase, problems } = liveProblems(nowMs, live, remote);
   if (guard && phase === "trading" && (await guard.weekendWindow().catch(() => undefined)) !== undefined) {
     for (const a of guard.tokens) {
       const q = await guard.quote(a.token).catch(() => ({ verdict: "Unknown" }));

@@ -55,6 +55,31 @@ jobs:
               && cp /tmp/ls.json web/public/live-status.json && echo "carried the deployed live status forward"
             npm run --silent live:status -w keeper   # phase/markets/guard from chain + clock; heartbeat kept
           fi
+      # forecast history for the weekend chart: the deployed file (and a cached copy, in case the site was
+      # unreachable) carried forward, plus the newest marks from chain. Our on-chain numbers only, no Pyth prices.
+      - uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .forecast-cache/forecast-log.json
+          key: forecast-log-${{ github.run_id }}
+          restore-keys: forecast-log-
+      - name: forecast log (carry forward, append the chain's newest marks)
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          url="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/forecast-log.json"
+          for i in 1 2 3; do
+            curl -sf "$url" -o web/public/forecast-log.json && { echo "carried the deployed forecast log forward"; break; }
+            rm -f web/public/forecast-log.json; sleep 5
+          done
+          npm run --silent forecast:log -w keeper -- --merge .forecast-cache/forecast-log.json
+          mkdir -p .forecast-cache && cp web/public/forecast-log.json .forecast-cache/forecast-log.json
+      - uses: actions/cache/save@v4
+        if: hashFiles('.forecast-cache/forecast-log.json') != ''
+        continue-on-error: true
+        with:
+          path: .forecast-cache/forecast-log.json
+          key: forecast-log-${{ github.run_id }}
       - run: npm ci
         working-directory: web
       - run: npm run build
