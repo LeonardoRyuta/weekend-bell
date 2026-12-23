@@ -171,7 +171,7 @@ cd web && npm ci && npm run dev      # http://localhost:5173 (?deployment=sandbo
 cd contracts && cargo test --lib     # Windows without MSVC: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu
 ```
 
-Tests on 23 Dec: contracts 114, keeper 65 (one skips without our private Pyth archive), web 250. CI runs them on every push and posts line coverage for all three in the run summary; `npm run check` runs the same gates locally. Practice and live markets run 24/7 on GitHub Actions ([RUNBOOK](docs/RUNBOOK.md)).
+Tests on 23 Dec: contracts 114, keeper 125 (one skips without our private Pyth archive), web 250. CI runs them on every push and posts line coverage for all three in the run summary; `npm run check` runs the same gates locally. Practice and live markets run 24/7 on GitHub Actions ([RUNBOOK](docs/RUNBOOK.md)).
 
 **Docs:** [INTEGRATE](docs/INTEGRATE.md) · [SECURITY](docs/SECURITY.md) · [MECHANISM](docs/MECHANISM.md) · [ORACLE](docs/ORACLE.md) · [BACKTEST](docs/BACKTEST.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [PRACTICE](docs/PRACTICE.md) · [SPEC](docs/SPEC.md) · [interface](contracts/weekend-bell/INTERFACE.md)
 
