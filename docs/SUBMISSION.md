@@ -47,7 +47,7 @@ Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked T
 ## Who it's for
 
 - **Stellar lenders and pool creators** that want stock or index-fund collateral without freezing at weekends. That means the funds already issued on Stellar, Janus Henderson's JQQQ and WisdomTree's SPXUX, and DTCC's tokenized stocks and ETFs from H1 2027. Our QQQ and VOO markets are stand-ins for that collateral.
-- **Weekend traders,** whose bets make the forecast. They can never lose more than they paid.
+- **Weekend traders,** whose trades make the forecast, later. Today there are none: weekend 2's trades come from our house bots.
 - **Any Soroban contract** that needs a weekend stock price, with one `lastprice` call.
 
 No lender uses it yet, and we say so.
@@ -67,7 +67,7 @@ No lender uses it yet, and we say so.
 - **Something to try at any hour.** Practice runs back-to-back 30-minute rounds on Tesla, US100 and US500, priced by Hyperliquid's 1-minute closes. Three taps from landing to a trade, no sign-up, fees sponsored.
 - **No PC in the loop.** One self-relaying GitHub Actions job runs both practice and the live weekend tick, with a watchdog and manual backups.
 - **Judges can run it all.** `npm ci && npm run demo:synthetic` deploys a fresh contract on testnet, trades, shows three rejected settle attempts, settles and claims in about 2.5 minutes, with no wallet, CLI or key.
-- **Honest limits.** Weekend 1 had no trades, so its forecast was our prior. Weekend 2's traders are labelled bots plus anyone who joins. Practice prices are signed by our test key. The README lists every mock.
+- **Honest limits.** Weekend 1 had no trades, so its forecast was our prior. Weekend 2's trades come from three house bots run by us (`wb-alice`, `wb-bob`, `wb-carol`), not users. Practice prices are signed by our test key. The README lists every mock.
 
 ### Innovation (25)
 

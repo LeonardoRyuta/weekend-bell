@@ -103,7 +103,7 @@ deployments/                testnet.json (v3 main), sandbox.json (rolling practi
 - **Count (v3):** 58 `weekend_bell` tests; CI runs them with the guard (31), lender (4), faucet (5) and mock verifier (3).
 
 ## Keeper (TypeScript)
-Commands are listed in [`keeper/README.md`](../keeper/README.md). Since the spec: `settle` handles stale opens with `settle_late`; `bots --strategy weekend` runs the labelled Sunday-perp-signal crowd; `sandbox:deploy` / `sandbox:cycle` run the rolling practice sandbox from GitHub Actions (`sandbox-runner.yml`: 60-minute rounds, a new one every 30 minutes); `scoreboard` writes derived accuracy numbers for the web app.
+Commands are listed in [`keeper/README.md`](../keeper/README.md). Since the spec: `settle` handles stale opens with `settle_late`; `bots --strategy weekend` runs our three house bots (`wb-alice`, `wb-bob`, `wb-carol`); `sandbox:deploy` / `sandbox:cycle` run the rolling practice sandbox from GitHub Actions (`sandbox-runner.yml`: 60-minute rounds, a new one every 30 minutes); `scoreboard` writes derived accuracy numbers for the web app.
 
 ## Web app
 - Vite + React + TypeScript on `@stellar/stellar-sdk`, hosted on GitHub Pages; reads `web/public/deployments*.json`.

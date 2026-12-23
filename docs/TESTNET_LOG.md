@@ -2,6 +2,8 @@
 
 Explorer: `https://stellar.expert/explorer/testnet/tx/<hash>`. All on Stellar **testnet**. Prices are not listed for Pyth-settled markets (Pyth's terms); each settle transaction shows its own verified price on chain.
 
+**Who trades here.** Every trade in this log by alice, bob or carol (`wb-alice`, `wb-bob`, `wb-carol`) or by the practice bots (`wb-sbx-bot-1/2`) comes from a **house bot run by us**, not a user.
+
 | Section | Contract |
 |---|---|
 | [v3 (current)](#current-deployment-contract-v3-21-dec-2026) | `weekend_bell` `CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D` |
@@ -142,13 +144,13 @@ Wednesday's 15:59:59.800 ET rehearsal (`live:oneshot --ref-date 2026-12-23 --dry
 | guard `extend_ttl()` (its per-asset entries) | `2f266cc1771d220ae864ff3493853640fcc868bdeb99a1ee972a511b837a81c6` |
 
 ## Rolling practice sandbox (synthetic oracle, 21 Dec 2026)
-**SYNTHETIC ORACLE: not Pyth data.** Made-up prices from a seeded random walk, signed by a sandbox test key (kept outside the repo) and checked by the mock verifier `CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4`. GitHub Actions (`.github/workflows/sandbox-runner.yml`, a self-relaying job, no PC) runs `sandbox:cycle` 20 s after every :00 and :30 UTC slot. Each cycle settles the rounds opening at that slot, withdraws the funder's leftover, and opens the next SYNTH_A/B/C rounds. Each round lasts 60 minutes and a new one starts every 30 minutes, so one is always open. Two labelled noise bots trade small amounts.
+**SYNTHETIC ORACLE: not Pyth data.** Made-up prices from a seeded random walk, signed by a sandbox test key (kept outside the repo) and checked by the mock verifier `CDSAKIXTB56DN6THDFFKWLKKMG7KWEWTB7EDTMI6HBXGFVKO3WX6K4D4`. GitHub Actions (`.github/workflows/sandbox-runner.yml`, a self-relaying job, no PC) runs `sandbox:cycle` 20 s after every :00 and :30 UTC slot. Each cycle settles the rounds opening at that slot, withdraws the funder's leftover, and opens the next SYNTH_A/B/C rounds. Each round lasts 60 minutes and a new one starts every 30 minutes, so one is always open. Two house bots run by us (labelled noise bots) trade small amounts.
 
 | Item | Value / tx |
 |---|---|
 | weekend_bell (sandbox, v3 wasm, 12 ranges with a 0 bps edge) | `CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q`, deploy `1ef6aaf745a9cd7f741f02ae94e4cb713be3bb06ff79738d2f2882e4fa4de768` |
 | admin = funder | `wb-sbx-admin` `GCWD4BONSTPJFD7KKRMQCD2YZH2LSLJTLCKHWQFGQQ7FCVASBF6452NQ` |
-| bots | `GCFOORK37DCR7BJETOXXKJVKHGWURACVXXLSPYZGIHXOUQODYI74O36F`, `GBDC2ZTCV7G6GQ3OLJ254PRQ5VBU3LYYCUYLX4ATTLN7NVEC3JHIB3Y6` |
+| house bots (ours) | `GCFOORK37DCR7BJETOXXKJVKHGWURACVXXLSPYZGIHXOUQODYI74O36F`, `GBDC2ZTCV7G6GQ3OLJ254PRQ5VBU3LYYCUYLX4ATTLN7NVEC3JHIB3Y6` |
 
 Every cycle's transactions are in the Actions log of the "sandbox runner" workflow and on the contract's stellar.expert page. One cycle by the runner (21 Dec, 22:32 UTC):
 
@@ -199,7 +201,7 @@ All three transactions succeeded on Horizon. `npm run status` shows each market 
 
 No outside wallets traded this weekend, so there was nothing to claim (`npm run claim` found no positions).
 
-**Caveat.** With no trades, each market's weekend mark (`lastprice`) stayed at the centre of its opening odds, the prior fitted to past weekends. The Scoreboard's "crowd vs Friday close" comparison for this weekend therefore compares the prior with Friday's close, not a crowd forecast. Weekend 2 adds labelled bots (`deployments/testnet.json` → `bots`).
+**Caveat.** With no trades, each market's weekend mark (`lastprice`) stayed at the centre of its opening odds, the prior fitted to past weekends. The Scoreboard's "crowd vs Friday close" comparison for this weekend therefore compares the prior with Friday's close, not a crowd forecast. Weekend 2 adds trades from three house bots run by us, `wb-alice`, `wb-bob` and `wb-carol` (listed in `deployments/testnet.json` → `bots`).
 
 ## Contract v2 (17 Dec 2026, security-review fixes)
 | Item | Value |
@@ -275,7 +277,7 @@ Replaced on 21 Dec by the rolling sandbox above. Kept for history.
 | market 1 SYNTH_B (ref $200.00), replay=true | `da44b131e2364aed6adf558ddd74c61dc2afb6f0a23c038c6ffe8eee444d417c` |
 | market 2 SYNTH_C (ref $50.00), replay=true | `c65d41803da13a5951e808049bdb494dd0ef6f609fb2f79e1ad43e12c1b37b39` |
 
-- Trading is open until about 15 Jan 2027 23:13 UTC, with 9 seed bot trades.
+- Trading is open until about 15 Jan 2027 23:13 UTC, with 9 seed trades by our house bots.
 - These markets are wound down by `sandbox:cycle --contract <C>` (settle + withdraw).
 - The outcomes stay private until then, in `~/.wbsecrets/sandbox-plan.json`.
 
@@ -307,7 +309,7 @@ The record below is kept for history.
 | Pyth Lazer verifier | `CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52` |
 | admin (wb-admin) | `GBM42LKQIZN2TOWOM2C4FBU62GKDJAWIKMLOYQ6HVVMPUNUED6HYXFBU` |
 | funder (wb-funder) | `GBUCEY7DNA6JPX2DAPU44WB525UOERM2DE4C5FQ4QE3NOMZVYSPFOXJD` |
-| bots | alice `GCJZ2KROHXB6OVC6IYYJYD3RSAOKWVJ5M4GDPQYJPZUOFQSXAMSFMD2O`, bob `GDNZXHDL3UNQJNRRCEUTFP3OEK64PO3ZGFQGN5L7W5OYNZONPSPCAG7C`, carol `GB5IM6NCZQQPPJUNNAJ4PAJH6DCZKFHENAVPTLYTV7LAUYNAK5LX6QG5` |
+| house bots (ours) | alice `GCJZ2KROHXB6OVC6IYYJYD3RSAOKWVJ5M4GDPQYJPZUOFQSXAMSFMD2O`, bob `GDNZXHDL3UNQJNRRCEUTFP3OEK64PO3ZGFQGN5L7W5OYNZONPSPCAG7C`, carol `GB5IM6NCZQQPPJUNNAJ4PAJH6DCZKFHENAVPTLYTV7LAUYNAK5LX6QG5` |
 
 Funding: funder 100,000 USDC (`bc019e3710420c2190d952ed4a855266ba184eef1dc4c385b0ee8ce6ccf0a709`), bots 10,000 each
 (`c898d76c…`, `3cabb269…`, `c0adfd63…`), faucet test to alice 1,000 (`6f649b0667440c909ab691090f88afee38f5985cabfa1c2085ce20f2dd3e7d5e`).

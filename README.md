@@ -53,7 +53,7 @@ A closure run on 23 Dec: the guard served [$103.00](https://stellar.expert/explo
 ## Who it's for
 
 - **Stellar lenders and pool creators** taking stock or index-fund collateral: the funds already here, [JQQQ](https://www.janushenderson.com/corporate/press-releases/janus-henderson-and-centrifuge-launch-blockchain-native-fund-tracking-the-nasdaq-100-index-jqqq/) and [SPXUX](https://www.wisdomtree.com/onchain/tokenized-funds/spxux), and [DTCC's](https://stellar.org/case-studies/dtcc) tokenized stocks from H1 2027. RedStone: "To be accepted by vault curators, an asset needs 24/7 pricing" ([blog](https://www.redstone.finance/blog/from-issuance-to-markets-pricing-rwas-on-stellar/)).
-- **Weekend traders,** whose bets make the forecast. No leverage: nobody loses more than they paid.
+- **Weekend traders,** whose trades would make the forecast. Today there are none: weekend 2's trades come from our house bots. No leverage: nobody loses more than they paid.
 - **Any Soroban contract** that needs a weekend stock price: one `lastprice` call ([INTEGRATE.md](docs/INTEGRATE.md)).
 
 No lender uses it yet. Our QQQ and VOO are **stand-ins for JQQQ- and SPXUX-style collateral** (those funds price at NAV, at Monday's close, so a Monday-close market is on the roadmap).
@@ -112,7 +112,7 @@ Nothing earns money yet. The plan:
 | 2 | QQQ | TODO-MON | TODO-MON | TODO-MON | TODO-MON |
 | 2 | VOO | TODO-MON | TODO-MON | TODO-MON | TODO-MON |
 
-n = 3, all priors: weekend 1 had no trades, so its forecast was our opening spread, listed because it settled, not as evidence. Weekend 2 is the first with trading (labelled bots that follow the Sunday perp, plus anyone who joins).
+n = 3, all priors: weekend 1 had no trades, so its forecast was our opening spread, listed because it settled, not as evidence. Weekend 2 is the first with trades, all from three house bots run by us (`wb-alice`, `wb-bob` follow the Sunday perp; `wb-carol` is noise). They are not users.
 
 <!-- TODO-MON fallback, if weekend 2 does not settle. Replace the three weekend-2 rows with:
 | 2 (24–28 Dec, v3) | TSLA, QQQ, VOO | – | not run | not run | <reason, e.g. "no Pyth key after 24 Dec 18:09 UTC"> |
@@ -140,7 +140,7 @@ The guard bounds how fast and how far the price moves; it does not see news afte
 | "It's another oracle guard." | Guards pick among existing oracles. No Stellar oracle has a weekend stock price, so a guard there can only freeze. Weekend Bell *makes* the missing price. |
 | "A whale can push it." | `mark_cost` prices the push in advance (step 3), and the guard caps what a lender sees. A test pushes the forecast 100× and the attacker gets no more than the band. Over 318 past stock-weekends a one-read −10% push wrongly liquidates 4,899 borrowers on a raw price, 1,167 through the guard ([above](#what-a-lender-would-have-seen-318-past-stock-weekends)). On testnet, `npm run demo:attack` shows it end to end ([above](#for-judges-3-minutes)): in a closure run the guarded lender [lent 819.55 USDC](https://stellar.expert/explorer/testnet/tx/44751351544cd6c5c561eac206bfda37e278ce66b75cc270d835937f2ebc6eb3) on $1,000 of collateral, the raw lender 900. A live capped push is scheduled for weekend 2. <!-- TODO-MON: capped push tx. --> |
 | "The admin picks the result." | Only Pyth's signed 09:30:00.000 message settles ([v3 settle](https://stellar.expert/explorer/testnet/tx/5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60)); if it carries Friday's price, only 09:35:00.000 does ([`settle_late`](https://stellar.expert/explorer/testnet/tx/927d82f6f7b56381273c11433b7fa1113a5a69b587494bbc63584386bdd9ba37)). The admin can swap the verifier, the main trust point: [SECURITY.md](docs/SECURITY.md). In practice, our test key signs, so we are the oracle. |
-| "The bots just copy a perp." | Largely. The market adds a range and a price to move it. In our [backtest](docs/BACKTEST.md) (318 weekends) the Sunday perp missed the open by 1.13% on average against 1.44% for Friday's close: a better centre, not thinner tails. |
+| "Your house bots just copy a perp." | Largely. The market adds a range and a price to move it. In our [backtest](docs/BACKTEST.md) (318 weekends) the Sunday perp missed the open by 1.13% on average against 1.44% for Friday's close: a better centre, not thinner tails. |
 | "Will Blend read it?" | Blend calls `lastprice(Asset::Stellar(token))`, which the guard answers. But Blend reverts on a missing price or one over 24 h old ([pool.rs](https://github.com/blend-capital/blend-contracts-v2/blob/main/pool/src/pool/pool.rs)), and the first guard has none on weeknights. Guard v2 serves the last price with its true timestamp, and a [Blend testnet pool](https://stellar.expert/explorer/testnet/contract/CDSZ2MMAW4TR2XCOGRCZ4D3XQ7Q74UPOV3VOSIX4CY3NHYJOI2T43HTZ) on it [lent on a weeknight](https://stellar.expert/explorer/testnet/tx/f7b26490ede55cc303dcbc31355e399f00fd5e49117ffa704279c5bf0de9739e), refusing $1 over its limit ([above](#on-a-real-blend-pool)). Blend fixes a pool's oracle at creation, so this is for **new** pools. |
 
 ## On-chain record (testnet)
@@ -173,7 +173,7 @@ The live testnet app on 23 Dec. Practice prices come from Hyperliquid; the weeke
 ## What's real vs mocked
 
 - **Real:** Soroban contracts on testnet; Pyth Pro signed prices checked by Pyth's verifier; Hyperliquid's prices in practice.
-- **Mocked:** test USDC and test stocks (worthless); QQQ and VOO stand in for JQQQ/SPXUX; practice prices are signed by **our test key**; weekend 2's bots are ours and labelled; the demo and `?mock=1` use synthetic prices.
+- **Mocked:** test USDC and test stocks (worthless); QQQ and VOO stand in for JQQQ/SPXUX; practice prices are signed by **our test key**; weekend 2's trades come from our house bots (`wb-alice`, `wb-bob`, `wb-carol`), not users; the demo and `?mock=1` use synthetic prices.
 - **Not audited:** our contracts (internal [review](docs/REVIEW_CONTRACT.md) only) and the OpenZeppelin smart accounts and Channels fee service we use.
 - **No Pyth data in the repo** (Pyth's terms); tests use synthetic signed messages. Pyth's 09:30:00.000 price is Pyth's aggregate, not the official opening auction.
 

@@ -15,7 +15,7 @@ Open a GitHub issue. If you would rather not post details in public, open an iss
 | `wb-guard` (`GCEQT5TS…F5Z`) | `WB_SECRET_GUARD` | Admin of Weekend Guard; refreshes its prices |
 | `wb-sbx-admin` (`GCWD4BON…2NQ`) | `WB_SECRET_SBX_ADMIN` | Admin and funder of the practice contract |
 | Practice price signer | `WB_SANDBOX_SIGNER_KEY` | Signs practice prices; the mock verifier trusts only this key |
-| `wb-alice`, `wb-bob`, `wb-carol` | `WB_SECRET_ALICE`, `_BOB`, `_CAROL` | The labelled weekend bots |
+| `wb-alice`, `wb-bob`, `wb-carol` | `WB_SECRET_ALICE`, `_BOB`, `_CAROL` | Our house bots for the weekend markets (labelled in `deployments/testnet.json`); their trades are ours, not users' |
 | Pyth Pro API key | `PYTH_API_KEY` | Fetches signed Pyth messages. It cannot sign anything; Pyth signs |
 
 All of these are **testnet keys**, stored only as GitHub Actions secrets. None is in the repo, and CI never prints them. The full public addresses are in `deployments/*.json` and `contracts/weekend-guard/deployment.testnet.json`.

@@ -87,7 +87,7 @@ Code: `keeper/src/practice/` (`rounds.ts` schedule and price rule, `hl.ts` API c
   - A round never priced is voided once it is 72 h past its end (`void_market`, refunds open). Rounds that dropped out of the 60-market scan window are found by a bisection sweep.
   - There is no fallback to another venue: that would be a different instrument.
 - **Feeds** (`set_feed`) are registered idempotently by the cycle on the existing sandbox contract, with no redeploy. The old `SYNTH_A/B/C` rounds are no longer created; any still open settle on the old synthetic walk.
-- **Bots** (labelled `wb-sbx-bot-1/2`) are off by default, because testnet rent makes each trade cost about 100 XLM. With `--bots` they make small noise trades ($5–8) on new rounds, leaning a random amount around the fitted prior.
+- **House bots** (ours, labelled `wb-sbx-bot-1/2`) are off by default, because testnet rent makes each trade cost about 100 XLM. With `--bots` they make small noise trades ($5–8) on new rounds, leaning a random amount around the fitted prior.
 
 ## 3. Price ranges (bucket edges)
 

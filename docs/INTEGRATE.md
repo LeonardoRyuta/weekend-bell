@@ -226,7 +226,7 @@ The same file exports `cliLine(contractId, symbol)` and `rustSnippet(contractId,
 
 ## Limits
 
-- Testnet only. The money is self-issued test USDC; the live weekend traders are our labelled bots plus anyone who joins.
+- Testnet only. The money is self-issued test USDC; weekend 2's trades come from three house bots run by us (`wb-alice`, `wb-bob`, `wb-carol`); any outside trade would be listed separately.
 - The admin is a single trusted key that can replace the verifier (`set_verifier`). It cannot choose a settlement price: `settle` accepts only the one signed message at the exact open timestamp.
 - Unaudited: an internal review only ([REVIEW_CONTRACT.md](REVIEW_CONTRACT.md)).
 - Pyth's 09:30:00.000 price is Pyth's aggregate, not the exchange's official opening-auction print.
