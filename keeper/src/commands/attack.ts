@@ -8,6 +8,12 @@
 //   3. The attacker posts 10 wbSYN in both lenders, then buys the top range to push the forecast +20%.
 //   4. refresh_mark step by step: the guard moves at most 3% per update, then refuses outside +-10%.
 //   5. The attacker borrows the maximum from both lenders at each step; the naive lender pays out at +20%.
+//
+// The guard serves weekend prices only while the market is closed. By default the demo deploys Weekend Guard v1
+// with its widest weekend window (Friday 00:00 to Monday 23:59 UTC), so on Tuesday to Thursday it refuses outright.
+// `--closure` deploys Weekend Guard v2 instead, with the live weekend window plus one market closure set to now
+// (2 h). That is the same `set_closures` call the live v2 guard uses for Christmas and New Year, so the capped
+// steps show on any day. The contract code is the committed v2 build; nothing is overridden for the demo.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +21,7 @@ import { parseArgs } from "node:util";
 import { Asset, Keypair, Operation, xdr } from "@stellar/stellar-sdk";
 import { CONTRACT_DIR, NETWORK_PASSPHRASE, ROOT } from "../config.ts";
 import { priorBps } from "../prior.ts";
-import { classicTx, errMsg, friendbot, invoke, simulateRaw, submitOp, sv, txLog, view } from "../soroban.ts";
+import { classicTx, errMsg, friendbot, invoke, latestLedgerCloseTime, simulateRaw, submitOp, sv, txLog, view } from "../soroban.ts";
 import { SYNTHETIC_BANNER, SYNTHETIC_FEED_ID, SYNTHETIC_SYMBOL, TestSigner, syntheticMessage } from "../synthetic.ts";
 import { WeekendBell } from "../wb.ts";
 import { deployWasm, sleep, toBase, usdc } from "../util.ts";
@@ -27,6 +33,37 @@ const GUARD_ERRORS: Record<number, string> = {
   1: "UnknownAsset", 2: "BadPayload", 3: "WrongFeed", 4: "WrongSession", 5: "TooFewPublishers", 6: "NoPrice",
   7: "NotNewer", 8: "FutureTimestamp", 9: "NotWeekend", 10: "NoReference", 11: "TooSoon", 12: "MarkUnavailable", 13: "BadConfig",
 };
+/** Longest closure Weekend Guard v2 accepts (contracts/weekend-guard/src/rules.rs, MAX_CLOSURE_LEN). */
+export const MAX_CLOSURE_S = 7 * 86_400;
+
+/** The demo's market closure: from `lead` s before the ledger clock to `hours` after it, `[start, end)`. */
+export function demoClosure(ledgerNow: number, hours = 2, lead = 300) {
+  const c = { start: ledgerNow - lead, end: ledgerNow + hours * 3600 };
+  if (!(c.start < c.end && c.end - c.start <= MAX_CLOSURE_S)) throw new Error("demo closure out of the guard's limits");
+  return c;
+}
+
+/**
+ * What the guard should serve at each `refresh_mark` for a raw forecast `raw` against a Friday reference `ref`
+ * (7 decimals), mirroring rules::clamp_bps and rules::diverges: each step moves at most `maxMoveBps` from the last,
+ * and a step outside `bandBps` of the reference is refused (the list ends with it, `diverged: true`).
+ */
+export function cappedSteps(ref: bigint, raw: bigint, maxMoveBps = 300, bandBps = 1_000, max = 8) {
+  const out: { price: bigint; diverged: boolean }[] = [];
+  let prev = ref;
+  for (let k = 0; k < max; k++) {
+    const d = (prev * BigInt(maxMoveBps)) / 10_000n;
+    const price = raw > prev + d ? prev + d : raw < prev - d ? prev - d : raw;
+    if (k > 0 && price === prev) break; // reached the raw forecast
+    const diff = price > ref ? price - ref : ref - price;
+    const diverged = diff * 10_000n > ref * BigInt(bandBps);
+    out.push({ price, diverged });
+    if (diverged) break;
+    prev = price;
+  }
+  return out;
+}
+
 const LENDER_ERRORS: Record<number, string> = { 1: "PriceUnavailable", 2: "ExceedsLtv", 3: "BadAmount", 4: "TooMuch" };
 const code = (e: unknown) => Number(errMsg(e).match(/#(\d+)/)?.[1] ?? 0);
 /** 7-decimal price -> "$103.00". */
@@ -51,7 +88,9 @@ export async function cmdAttack(argv: string[]) {
     push: { type: "string", default: "2000" },      // forecast push in bps
     interval: { type: "string", default: "60" },    // guard min_interval (live guard: 300 s)
     b: { type: "string", default: "1000" },         // market depth (USDC)
+    closure: { type: "boolean", default: false },   // Guard v2 with a market closure set to now (any day)
   } });
+  const closure = values.closure;
   const pushBps = Number(values.push), interval = Number(values.interval), b = Number(values.b);
   const t0 = Date.now();
   const step = (m: string) => console.log(`\n[${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s] ${m}`);
@@ -88,16 +127,25 @@ export async function cmdAttack(argv: string[]) {
   await wb.setFeed(admin, SYNTHETIC_SYMBOL, SYNTHETIC_FEED_ID);
   await invoke(wbId, "map_asset", [sv.addr(stockSac), sv.sym(SYNTHETIC_SYMBOL)], admin); // so the naive lender can read it by token
 
-  step(`deploying Weekend Guard: 3% per update, updates >= ${interval} s apart${interval === 300 ? "" : " (live guard: 300 s)"}, +-10% band, Refuse`);
+  step(`deploying Weekend Guard ${closure ? "v2" : "v1"}: 3% per update, updates >= ${interval} s apart${interval === 300 ? "" : " (live guard: 300 s)"}, +-10% band, Refuse`);
   const config = struct({
     max_age: sv.u64(30), mark_max_age: sv.u64(3_600), ref_max_age: sv.u64(4 * 86_400),
     band_bps: sv.u32(1_000), policy: variant("Refuse"), max_move_bps: sv.u32(300), min_interval: sv.u64(interval),
-    // demo window: Friday 00:00 to Monday 23:59:59 UTC, the widest the guard allows (live: Friday 20:00 to Monday 14:30 UTC)
-    fri_close: sv.u64(0), mon_open: sv.u64(86_399), min_publishers: sv.u32(3), resolution: sv.u32(300),
+    // v1: Friday 00:00 to Monday 23:59:59 UTC, the widest window the guard allows.
+    // v2 (--closure): the live window, Friday 20:00 to Monday 14:30 UTC, plus a closure set to now.
+    fri_close: sv.u64(closure ? 20 * 3_600 : 0), mon_open: sv.u64(closure ? 14 * 3_600 + 1_800 : 86_399),
+    min_publishers: sv.u32(3), resolution: sv.u32(300),
   });
-  const gw = wasmAt(join(GUARD_DIR, "wb_weekend_guard.wasm"));
-  const guard = (await deployWasm(admin, gw.wasm, gw.hash, "weekend guard", [sv.addr(admin.publicKey()), sv.addr(verifier), sv.addr(wbId), config])).contractId;
+  const gw = wasmAt(join(GUARD_DIR, closure ? "wb_weekend_guard_v2.wasm" : "wb_weekend_guard.wasm"));
+  const guard = (await deployWasm(admin, gw.wasm, gw.hash, `weekend guard ${closure ? "v2" : "v1"}`, [sv.addr(admin.publicKey()), sv.addr(verifier), sv.addr(wbId), config])).contractId;
   await invoke(guard, "set_asset", [sv.addr(stockSac), struct({ feed_id: sv.u32(SYNTHETIC_FEED_ID), mark_asset: variant("Other", sv.sym(SYNTHETIC_SYMBOL)) })], admin);
+  if (closure) {
+    const c = demoClosure(await latestLedgerCloseTime());
+    const iso = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ");
+    step(`market closure ${iso(c.start)} to ${iso(c.end)} UTC (set_closures, the call the live v2 guard uses for Christmas)`);
+    await invoke(guard, "set_closures", [xdr.ScVal.scvVec([struct({ start: sv.u64(c.start), end: sv.u64(c.end) })])], admin);
+    txLog[txLog.length - 1].label = "guard set_closures";
+  }
 
   step("deploying two lenders (75% LTV): one reads the raw forecast, one reads Weekend Guard; 100,000 USDC each");
   const lw = wasmAt(join(GUARD_DIR, "wb_weekend_lender.wasm"));
@@ -174,8 +222,11 @@ export async function cmdAttack(argv: string[]) {
     step(`the guard's weekend window is closed today (it can only open between Friday 00:00 and Monday 23:59 UTC)`);
     console.log(`  guard verdict ${q.verdict}: the guarded lender ${await borrowMax(guarded, "guarded lender")}`);
     console.log("  Outside the weekend the guard serves only a fresh regular-session price, so the push changes nothing.");
-    console.log("  Run again between Friday and Monday (UTC) to see the capped steps and the band refusal.");
+    console.log("  Run again between Friday and Monday (UTC), or now with `npm run demo:attack -- --closure` (Guard v2 with a");
+    console.log("  market closure set to now, the way it handles holidays), to see the capped steps and the band refusal.");
   } else {
+    const expected = raw ? cappedSteps(100n * 10_000_000n, BigInt(raw)) : [];
+    console.log(`  expected: ${expected.map((e) => (e.diverged ? `${px(e.price)} -> Diverged` : px(e.price))).join(", ")}`);
     for (let k = 1; k <= 8; k++) {
       let note: string;
       try {
@@ -192,7 +243,7 @@ export async function cmdAttack(argv: string[]) {
       const line = `step ${k}: raw ${px(raw)} -> guard ${q.verdict} ${px(q.price)}; ${note}; guarded lender ${b2}`;
       console.log(`  ${line}`); rows.push(line);
       if (q.verdict === "Diverged") break;
-      process.stdout.write(`  (next update in ${interval} s)\r`);
+      if (process.stdout.isTTY) process.stdout.write(`  (next update in ${interval} s)\r`);
       await sleep((interval + 6) * 1000);
     }
   }
