@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   contracts:
-    name: contracts (cargo test)
+    name: contracts (fmt, clippy, test)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -18,6 +18,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32v1-none
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: contracts
@@ -27,6 +28,12 @@ jobs:
             want=$(cut -d' ' -f1 "$f.sha256"); got=$(sha256sum "$f" | cut -d' ' -f1)
             echo "$f $got"; test "$want" = "$got"
           done
+      - name: cargo fmt --check
+        working-directory: contracts
+        run: cargo fmt --all -- --check
+      - name: cargo clippy (-D warnings)
+        working-directory: contracts
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: cargo test --lib
         working-directory: contracts
         run: cargo test --lib
