@@ -1,0 +1,152 @@
+/* Lender lab (#/lab) and Try to fake it (#/fake). */
+.lab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+.lab-grid {
+  display: grid;
+  gap: var(--s-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr));
+}
+.lab-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-5);
+}
+.lab-kicker {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.lab-title {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.lab-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-3);
+}
+.lab-big {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 34px;
+  line-height: 40px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.lab-big-unit {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.lab-guard {
+  color: var(--brand);
+}
+.lab-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lab-bar-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: 13px;
+}
+.lab-bar-track {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.lab-bar {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  transition: width 400ms var(--ease);
+}
+.lab-bar-raw {
+  background: var(--muted);
+}
+.lab-bar-guard {
+  background: var(--brand);
+}
+.lab-bar-val {
+  min-width: 7ch;
+  text-align: right;
+  font-weight: 600;
+}
+.lab-row-guard td {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--brand-soft);
+}
+.lab-table td:not(:first-child) {
+  text-align: right;
+}
+.lab-foot p + p {
+  margin-top: var(--s-2);
+}
+.fake-src {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fake-grid {
+  display: grid;
+  gap: var(--s-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.fake-step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--s-4);
+  border-radius: var(--radius-btn);
+  background: var(--surface-2);
+}
+.fake-guard {
+  background: var(--brand-soft);
+}
+.fake-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fake-path li {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-chip);
+  font-weight: 600;
+}
+.fake-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+@media (max-width: 520px) {
+  .lab-bar-row {
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+  }
+  .lab-big {
+    font-size: 28px;
+    line-height: 34px;
+  }
+}

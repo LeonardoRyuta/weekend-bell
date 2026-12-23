@@ -110,6 +110,7 @@ export function FeedPanel() {
           <a href={contractUrl(GUARD_V2.id)} target="_blank" rel="noreferrer">
             Guard contract
           </a>
+          . <a href="#/fake">Try to fake it ›</a>
         </span>
       </footer>
     </section>

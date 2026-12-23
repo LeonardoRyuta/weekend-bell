@@ -21,6 +21,12 @@ import { Icon, type IconName } from './components/ui/Icon';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
 const PrivyBridge = lazy(() => import('./wallet/PrivyBridge'));
+const LabPage = lazy(() => import('./lab/LabPage').then((m) => ({ default: m.LabPage })));
+const FakePage = lazy(() => import('./lab/FakePage').then((m) => ({ default: m.FakePage })));
+
+function RouteLoading() {
+  return <div className="page" role="status" aria-label="Loading"><div className="skeleton" style={{ height: 320 }} /></div>;
+}
 
 const NAV: { href: string; label: string; short?: string; icon: IconName; match: (page: string) => boolean }[] = [
   { href: '#/', label: 'Home', icon: 'home', match: (p) => p === '' || p === 'main' },
@@ -128,6 +134,8 @@ function Footer() {
           ) : mockReason?.includes('mock=1') ? (
             <a href={deploymentHref(defaultDeployment())}>Use testnet</a>
           ) : null}
+          <a href="#/lab">Lender lab</a>
+          <a href="#/fake">Try to fake it</a>
           <a href="https://github.com/LeonardoRyuta/weekend-bell" target="_blank" rel="noreferrer">
             GitHub
           </a>
@@ -173,6 +181,14 @@ function Shell() {
         <ErrorBoundary key={route.join('/')}>
         {page === 'market' && route[1] !== undefined ? (
           <MarketDetailPage key={route[1]} id={Number(route[1])} />
+        ) : page === 'lab' ? (
+          <Suspense fallback={<RouteLoading />}>
+            <LabPage />
+          </Suspense>
+        ) : page === 'fake' ? (
+          <Suspense fallback={<RouteLoading />}>
+            <FakePage />
+          </Suspense>
         ) : page === 'about' ? (
           <AboutPage />
         ) : page === 'developers' || page === 'scoreboard' ? (
