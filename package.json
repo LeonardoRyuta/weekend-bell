@@ -9,6 +9,7 @@
     "demo:synthetic": "npm run demo -w keeper -- --synthetic",
     "demo:attack": "tsx keeper/src/cli.ts demo:attack",
     "demo:attack:closure": "tsx keeper/src/cli.ts demo:attack --closure",
+    "demo:attack:atomic": "tsx keeper/src/cli.ts demo:attack:atomic",
     "status": "npm run status -w keeper --",
     "verify": "npm run --silent verify -w keeper --",
     "test": "npm test -w keeper",

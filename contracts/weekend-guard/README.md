@@ -5,7 +5,7 @@ A **SEP-40 oracle that a lending pool such as Blend can point at** for tokenized
 | When | Source | Served while |
 |---|---|---|
 | US regular session (weekdays) | **Pyth Pro** regular-session price, verified on-chain by the Pyth Lazer verifier | at most `max_age` old (default 5 min) |
-| Friday close to Monday open | **Weekend Bell** weekend mark (`lastprice` on the Weekend Bell contract), snapshotted by the guard | the snapshot is at most `mark_max_age` old (1 h), is from this weekend, the Friday reference is at most `ref_max_age` old (4 days), and the mark is within `band_bps` (±10%) of the Friday reference |
+| Friday close to Monday open | **Weekend Bell** weekend mark, averaged over the last 5 minutes of its history (v2.1; v1 and v2 read `lastprice`), snapshotted by the guard | the snapshot is at most `mark_max_age` old (1 h), is from this weekend, the Friday reference is at most `ref_max_age` old (4 days), and the mark is within `band_bps` (±10%) of the Friday reference |
 | Anything else (weekday overnight, holidays, a dead keeper) | none | `lastprice` returns `None` |
 
 **v2 (`dist/wb_weekend_guard_v2.wasm`, a new testnet instance `CCIMYFD6…JXQV5`)** adds a `Hold` mode, market closures and fixed prices, so a Blend v2 pool can use it: Blend's `load_price` panics on `None`. A real Blend v2 pool on testnet is priced by it; see [BLEND.md](BLEND.md) and the [v2 section](#v2-hold-mode-closures-fixed-prices). The live v1 instance `CBHKP3SA…HVRBT` is unchanged.
@@ -66,7 +66,7 @@ Read paths never fail. Write errors are listed in `src/errors.rs`.
 2. **Divergence band (Hyperliquid style).** A weekend mark more than `band_bps` from the Friday reference is handled by `policy`:
    - `Refuse` (default) returns `None`, so the pool pauses borrows instead of pricing on a wild number.
    - `Clamp` serves the band edge, which haircuts the collateral to `reference ± band`.
-3. **Per-update move cap.** Each snapshot moves at most `max_move_bps` (3%) from the previous one; the first snapshot of a weekend moves from the Friday reference. Snapshots are at least `min_interval` (5 min) apart. Pushing the range market in one transaction therefore moves the guard by at most one 3% step.
+3. **Per-update move cap.** Each snapshot moves at most `max_move_bps` (3%) from the previous one; the first snapshot of a weekend moves from the Friday reference. Snapshots are at least `min_interval` (5 min) apart. In v2 a push in the same transaction as `refresh_mark` moved the guard by one 3% step; **v2.1 averages the mark over time, so it does not move it at all** (see [v2.1](#v21-a-time-weighted-mark)).
    - The property test `property_manipulation_is_bounded` shows that under 100x pushes no served price ever leaves the band, under either policy.
    - The lender test `weekend_mark_keeps_the_pool_open_and_bounds_an_attack` shows that an attacker who pushes the mark to 100x can borrow at most what +10% allows, and then the pool refuses outright.
 4. **Session routing.** A fresh regular-session Pyth price always wins, including inside the weekend window.
@@ -76,6 +76,23 @@ Read paths never fail. Write errors are listed in `src/errors.rs`.
 **Limitations:**
 - v1: weekday market holidays are not modelled, so on a weekday holiday `lastprice` returns `None`. v2 adds admin-set closures.
 - The mark's scale is assumed to be 7 decimals (Weekend Bell's).
+
+## v2.1: a time-weighted mark
+
+The live Guard v2 instance `CCIMYFD6…JXQV5` was upgraded in place to v2.1 (`dist/wb_weekend_guard_v2_1.wasm`, 0.2.1) on 23 Dec 2026; its address, and so the Blend pool's oracle, did not change. Transactions: [TESTNET_LOG](../../docs/TESTNET_LOG.md#weekend-guard-v2-and-a-blend-v2-pool-23-dec-2026).
+
+**The bug it fixes.** v2's `refresh_mark` read `lastprice` on Weekend Bell at call time. Weekend Bell is an LMSR market, and LMSR is path-independent: a contract can buy, call `refresh_mark` (permissionless) and sell in one transaction, and get back everything but the 2 × 1% fees. The guard stored the pushed mark, capped at 3%. At b = 300 a +3% step cost about $3.34 in fees.
+
+**What v2.1 does.**
+- `refresh_mark` reads Weekend Bell's history (SEP-40 `prices`, its last 32 marks) and stores the **time-weighted average over the last `mark_twap` seconds** (default 300). Each mark is in force from its timestamp until the next one. A trade in the same transaction is stamped with the current ledger time, so it is in force for 0 seconds and has no weight. A push held in the open for part of the period moves the average by that fraction, and anyone can trade against it meanwhile.
+- If the history does not cover the whole period (no market yet, a market created less than `mark_twap` ago, or more than 31 trades in the period), it fails with `MarkUnavailable` and stores nothing. The guard never averages a partial period. In `Hold` mode the last good price keeps being served.
+- The mark in force at the start of the period must belong to this weekend window: it may predate the window start by at most `mark_max_age`. Otherwise `refresh_mark` fails with **`#14 MarkBeforeWindow`**. Before this weekend's market exists, Weekend Bell's `lastprice` is still last Monday's settled open, for example at the Thursday 24 Dec 18:00 UTC early close or on winter Fridays from 20:00 to 21:00 UTC. v2 could snapshot that price; v2.1 cannot.
+- `set_mark_twap(secs)` (admin, 60 to 3,600) and the `mark_twap()` view. The value is stored under a new optional key, so an instance upgraded from v2 keeps every stored price and setting and uses 300 s.
+- Events: `MarkAveraged` (twap, spot, period, anchor timestamp, points, window) with every snapshot, so the gap between the bell's spot and what the guard stored is visible on chain; `MarkTwapSet`; and the admin changes that had no event before: `AdminSet`, `VerifierSet`, `MarkOracleSet`, `Upgraded`.
+
+**Tests.** `atomic_buy_refresh_sell_on_the_real_bell_is_ignored` runs an attacker contract against the committed Weekend Bell v3 bytecode. The spot mark moves +645 bps, the guard stores the honest mark, and the trader pays only fees. `upgrade_from_v2_keeps_every_stored_price_and_setting` upgrades the committed v2 bytecode to v2.1 and checks that every stored value carries over. There are also pure `twap` rule tests, including a property test. `contracts/demo-attacker` runs the same push against v2 and v2.1 in one transaction: v2 stores +3%, v2.1 stores the honest mark. `npm run demo:attack:atomic` does it on testnet.
+
+**What it does not stop.** A push held in the open still counts for the time it is held, at most one 3% step per `min_interval`, inside the ±10% band. After trading closes on Sunday evening the mark is frozen, so a push placed before the close must be held to settlement. Someone who floods more than 31 trades into one period can make `refresh_mark` fail. That freezes the guard on its last good price, but it cannot move it.
 
 ## v2: Hold mode, closures, fixed prices
 

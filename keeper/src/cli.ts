@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { DEMO_KEYS_FILE, cliAvailable, selectDeployment } from "./config.ts";
 import { cmdAttack } from "./commands/attack.ts";
+import { cmdAttackAtomic } from "./commands/attack-atomic.ts";
 import { cmdBots } from "./commands/bots.ts";
 import { cmdDemo } from "./commands/demo.ts";
 import { cmdForecastLog } from "./commands/forecast.ts";
@@ -16,7 +17,7 @@ import { cmdVerify } from "./commands/verify.ts";
 import { cmdClaim, cmdFetchPyth, cmdOpenWeekend, cmdSettle, cmdWithdraw } from "./commands/weekend.ts";
 
 const COMMANDS: Record<string, (argv: string[]) => Promise<unknown>> = {
-  demo: cmdDemo, "demo:attack": cmdAttack, deploy: cmdDeploy, "set-feeds": cmdSetFeeds, faucet: cmdFaucet,
+  demo: cmdDemo, "demo:attack": cmdAttack, "demo:attack:atomic": cmdAttackAtomic, deploy: cmdDeploy, "set-feeds": cmdSetFeeds, faucet: cmdFaucet,
   "fetch-pyth": cmdFetchPyth, "open-weekend": cmdOpenWeekend, settle: cmdSettle, claim: cmdClaim, withdraw: cmdWithdraw,
   replay: cmdReplay, bots: cmdBots, status: cmdStatus, scoreboard: cmdScoreboard, "extend-ttl": cmdExtendTtl,
   "sandbox:deploy": cmdSandboxDeploy, "sandbox:cycle": cmdSandboxCycle,

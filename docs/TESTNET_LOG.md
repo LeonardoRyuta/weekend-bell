@@ -77,6 +77,17 @@ Guard v2 (0.2.0, mode `Hold`) is a new instance; the guard above is untouched. E
 | Code TTL extended (an upload starts at 7 days) | [`a796d907…`](https://stellar.expert/explorer/testnet/tx/a796d907a9a699e742e4888c5809ea639b85b7b73602fa44004b76a7925d56f8) |
 | After the upgrade (simulations): code fetched back = dist; `lastprice` wbTSLA/wbQQQ/wbVOO unchanged (`Held` $391.33 / $671.94 / $670.76), USDC `Fixed` $1; config, `Hold`, both closures and `mark_twap` 300 read back; Blend `submit` (borrow 1 USDC) simulates `SUCCESS`; `npm run verify` 46/46 ok | read-only |
 
+### `npm run demo:attack:atomic`: the one-transaction push, v2 against v2.1 (23 Dec 2026, 17:31 to 17:44 UTC, synthetic oracle, fresh accounts)
+
+One attacker transaction ([`contracts/demo-attacker`](../contracts/demo-attacker)) buys the top range on Weekend Bell, calls `refresh_mark` on a Guard v2 and a Guard v2.1, then sells the same shares back. Both guards use the committed builds (`a35ce13a…`, `6274006c…`), the live weekend window plus a closure set to now, live `min_interval` 300 s and `mark_twap` 300 s. The market uses the live v3 ranges (±6%) at b = 300 USDC. Every transaction returned `SUCCESS`.
+
+| Step | Result | Tx |
+|---|---|---|
+| Honest `refresh_mark`, 5 min after the market opened | v2 $100.00, v2.1 $100.00 | [`0f72df96…`](https://stellar.expert/explorer/testnet/tx/0f72df969d2890d868d6373e50b92bd7daa5a999b39cabfc2f0f24e5137f89ff), [`e2151189…`](https://stellar.expert/explorer/testnet/tx/e21511890412e6452077c354307f0f08c5648b357f92a32359bc1c8fe8e887eb) |
+| **One transaction:** buy +6% (589.61 USDC), `refresh_mark` on v2 and v2.1, sell | forecast $100.00, then $106.00 mid-transaction, then $100.00. **v2 stored $103.00** (one capped step) and serves it; **v2.1 stored $100.00**. The attacker's net cost was 11.68 USDC, the 2 × 1% fees | [`75016f52…`](https://stellar.expert/explorer/testnet/tx/75016f52687be074703e916a828378c96159fdd731e019cb333d1a937a4514df) |
+
+Contracts: Weekend Bell `CBNMVIOZU7LWHZDKMBZOCJHQLPD23XMMMC746Q43XDA2M4ASWLHOMMUH`, Guard v2 `CDJFEL7YW3ILFYMFN2ABVFUGSJVPX2F3YEFENESSHOH6VUM2PXH7YVLM`, Guard v2.1 `CBUU5CKPBUVV7I6OCNBGE5VBEGM3OAXTCGVHQD3GVG6PFHP6LF64CCXP`, attacker `CB7PDDD4ULR7TNDAOXB6WQDKRPB6QUMPWSBN5O3GPZOMETXIRHWR5J5T`, MOCK verifier `CCMYHQGLWQJFLQABUMR6X7ZNN4OJ4SS6QAJKU6MFGL2SKZIDCICMENRO`.
+
 ### `npm run demo:attack`, weekday run (23 Dec 2026, 02:00 UTC, synthetic oracle, fresh accounts)
 
 | Step | Tx |
