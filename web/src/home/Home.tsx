@@ -23,6 +23,7 @@ import { ProofStrip } from './ProofStrip';
 import { PreHero } from './PreHero';
 import { MyRounds } from './MyRounds';
 import { FeedPanel } from './FeedPanel';
+import { TradeTicker } from './TradeTicker';
 import { deploymentHref } from '../onboarding/site';
 import { BetweenWeekends } from './BetweenWeekends';
 import { HowSheet } from '../pages/About';
@@ -185,6 +186,8 @@ export function HomePage() {
           </a>
         </section>
       )}
+
+      {markets && <TradeTicker />}
 
       <div className={`home-row${others.filter((s) => phaseOf(s.market, now) === 'Trading').length ? '' : ' home-row-solo'}`}>
         {others.filter((s) => phaseOf(s.market, now) === 'Trading').length > 0 && (

@@ -8,6 +8,7 @@ import { localTime } from '../lib/rolling';
 import type { CopyMode } from '../copy';
 import type { MarketSnapshot, Phase, TradeEvent } from '../lib/types';
 import { rangeLabel, selectionLabel } from './words';
+import { legsOf } from '../bets/position';
 
 interface RulesProps {
   name: string;
@@ -73,6 +74,9 @@ export function Activity({ snap }: { snap: MarketSnapshot }) {
   }, [client, id, version]);
 
   const what = (shares: bigint[]) => {
+    // Higher / Lower bets read as such; exact ranges by their prices.
+    const legs = legsOf(snap.market, shares);
+    if (legs.length && legs.every((l) => l.kind !== 'range')) return legs.map((l) => l.short).join(' + ');
     const hit = shares.map((s, i) => (s > 0n ? i : -1)).filter((i) => i >= 0);
     if (hit.length === 1) return rangeLabel(ranges[hit[0]]);
     return selectionLabel(ranges, hit) || '–';

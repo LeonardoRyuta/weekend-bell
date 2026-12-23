@@ -653,3 +653,62 @@
 .proof-unscored .proof-cell .num {
   color: var(--muted);
 }
+
+/* Recent bets */
+.ticker {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: 8px var(--s-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+.ticker-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ticker-list {
+  display: flex;
+  gap: var(--s-5);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, #000 85%, transparent);
+}
+.ticker-list::-webkit-scrollbar {
+  display: none;
+}
+.ticker-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ticker-side {
+  font-weight: 600;
+}
+.ticker-side.up {
+  color: var(--up);
+}
+.ticker-side.down {
+  color: var(--down);
+}
+.ticker-bot {
+  height: 18px;
+  font-size: 11px;
+  padding: 0 6px;
+}
