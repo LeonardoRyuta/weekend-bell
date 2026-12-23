@@ -1,8 +1,8 @@
 //! Contract events. Topics are `("guard", <name>, token)`.
 
-use soroban_sdk::{contractevent, Address};
+use soroban_sdk::{contractevent, Address, Vec};
 
-use crate::{AssetConfig, Config};
+use crate::{AssetConfig, Closure, Config, Mode};
 
 /// A regular-session Pyth price was verified and stored.
 #[contractevent(topics = ["guard", "pyth"])]
@@ -53,4 +53,25 @@ pub struct AssetSet {
 pub struct AssetRemoved {
     #[topic]
     pub token: Address,
+}
+
+/// The read mode changed (`Strict` or `Hold`).
+#[contractevent(topics = ["guard", "mode"])]
+pub struct ModeSet {
+    pub mode: Mode,
+}
+
+/// The list of market closures was replaced.
+#[contractevent(topics = ["guard", "closures"])]
+pub struct ClosuresSet {
+    pub closures: Vec<Closure>,
+}
+
+/// A token was given a fixed price.
+#[contractevent(topics = ["guard", "fixed"])]
+pub struct FixedSet {
+    #[topic]
+    pub token: Address,
+    /// 7 decimals.
+    pub price: i128,
 }

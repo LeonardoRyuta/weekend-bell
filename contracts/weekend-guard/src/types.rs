@@ -127,4 +127,35 @@ pub enum Verdict {
     StaleMark,
     /// Refused: weekend mark outside the band and the policy is `Refuse`.
     Diverged,
+    /// `Mode::Hold` only: no source passes the guards right now, so the newest
+    /// price the guard ever served is returned with its own (old) timestamp. The
+    /// consumer's staleness rule decides (Blend v2 rejects prices > 24 h old).
+    Held,
+    /// An admin-set fixed price (a test stablecoin at $1), timestamped now.
+    Fixed,
+}
+
+/// What `lastprice` does when no source passes the guards.
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum Mode {
+    /// v1 behaviour (the default): return `None`. Fine for a consumer that pauses
+    /// on `None`, such as the demo lender.
+    Strict,
+    /// Return the newest served price with its true timestamp (`Verdict::Held`)
+    /// instead of `None`, once the asset has one. For consumers that panic on
+    /// `None` but apply their own age limit, such as Blend v2's `load_price`.
+    Hold,
+}
+
+/// An admin-set market closure (a holiday or an early close), unix seconds,
+/// `[start, end)`. Inside it the guard behaves as on a weekend: it takes and serves
+/// weekend-mark snapshots. A closure that touches a weekend window (or another
+/// closure) joins it into one window, so the snapshot chain and its move cap carry
+/// on across, e.g. Thursday's early close through Christmas Day into the weekend.
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct Closure {
+    pub start: u64,
+    pub end: u64,
 }

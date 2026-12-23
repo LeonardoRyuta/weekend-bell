@@ -4,7 +4,7 @@
 
 use soroban_sdk::{contracttype, Address, Env, Vec};
 
-use crate::types::{AssetConfig, Config, Observation, PriceData, Snapshot};
+use crate::types::{AssetConfig, Closure, Config, Mode, Observation, PriceData, Snapshot};
 
 const DAY_LEDGERS: u32 = 17_280;
 const TTL_THRESHOLD: u32 = 14 * DAY_LEDGERS;
@@ -25,6 +25,10 @@ enum DataKey {
     Pyth(Address),
     Mark(Address),
     History(Address),
+    // v2 (absent on a v1 instance; defaults keep v1 behaviour)
+    Mode,
+    Closures,
+    Fixed(Address),
 }
 
 pub fn bump_instance(env: &Env) {
@@ -95,6 +99,7 @@ pub fn remove_asset(env: &Env, token: &Address) {
         DataKey::Pyth(token.clone()),
         DataKey::Mark(token.clone()),
         DataKey::History(token.clone()),
+        DataKey::Fixed(token.clone()),
     ] {
         p.remove(&k);
     }
@@ -145,11 +150,40 @@ pub fn bump_asset(env: &Env, token: &Address) {
         DataKey::Pyth(token.clone()),
         DataKey::Mark(token.clone()),
         DataKey::History(token.clone()),
+        DataKey::Fixed(token.clone()),
     ] {
         if p.has(&k) {
             p.extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND_TO);
         }
     }
+}
+
+/// `Mode::Strict` unless the admin chose `Hold`.
+pub fn mode(env: &Env) -> Mode {
+    env.storage()
+        .instance()
+        .get(&DataKey::Mode)
+        .unwrap_or(Mode::Strict)
+}
+pub fn set_mode(env: &Env, m: &Mode) {
+    env.storage().instance().set(&DataKey::Mode, m);
+}
+
+pub fn closures(env: &Env) -> Vec<Closure> {
+    env.storage()
+        .instance()
+        .get(&DataKey::Closures)
+        .unwrap_or(Vec::new(env))
+}
+pub fn set_closures(env: &Env, v: &Vec<Closure>) {
+    env.storage().instance().set(&DataKey::Closures, v);
+}
+
+pub fn fixed(env: &Env, token: &Address) -> Option<i128> {
+    pget(env, &DataKey::Fixed(token.clone()))
+}
+pub fn set_fixed(env: &Env, token: &Address, price: i128) {
+    pset(env, &DataKey::Fixed(token.clone()), &price);
 }
 
 pub fn init(env: &Env, admin: &Address, verifier: &Address, mark_oracle: &Address, c: &Config) {

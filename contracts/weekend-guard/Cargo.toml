@@ -1,6 +1,6 @@
 [package]
 name = "wb_weekend_guard"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Weekend Guard: a SEP-40 session router and guard oracle (Pyth regular session on weekdays, Weekend Bell mark on weekends) for lending pools"
 publish = false

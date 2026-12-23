@@ -25,6 +25,19 @@
 //!    market in one transaction moves the guard by at most one capped step.
 //!
 //! Read paths never fail; [`WeekendGuard::quote`] says why a price was refused.
+//!
+//! ## v2 additions (all off by default, so a v1 configuration behaves as before)
+//!
+//! * [`Mode::Hold`] ([`WeekendGuard::set_mode`]): when no source passes the guards
+//!   (a weeknight, a holiday, a refused or stale weekend mark), `lastprice` returns
+//!   the newest price the guard ever served, with its true timestamp, instead of
+//!   `None` ([`Verdict::Held`]). Blend v2's `load_price` panics on `None` but applies
+//!   its own 24 h age limit, so with `Hold` the pool keeps working overnight and the
+//!   consumer's own rule decides when a held price is too old.
+//! * Market closures ([`WeekendGuard::set_closures`]): admin-set holidays and early
+//!   closes that extend the weekend window, so the forecast covers them.
+//! * Fixed prices ([`WeekendGuard::set_fixed_price`]): a constant price for a test
+//!   stablecoin, so one oracle can price both sides of a pool.
 
 #![no_std]
 
@@ -45,7 +58,8 @@ mod test;
 
 pub use errors::Error;
 pub use types::{
-    Asset, AssetConfig, BandPolicy, Config, Observation, PriceData, Snapshot, Verdict,
+    Asset, AssetConfig, BandPolicy, Closure, Config, Mode, Observation, PriceData, Snapshot,
+    Verdict,
 };
 
 /// A Pyth message may be at most this far ahead of the ledger clock (seconds).
@@ -110,6 +124,9 @@ impl WeekendGuard {
     /// to ask the weekend-mark oracle for.
     pub fn set_asset(env: Env, token: Address, config: AssetConfig) {
         storage::admin(&env).require_auth();
+        if storage::fixed(&env, &token).is_some() {
+            soroban_sdk::panic_with_error!(&env, Error::BadConfig);
+        }
         let mut list = storage::assets(&env);
         if !list.contains(&token) {
             list.push_back(token.clone());
@@ -150,6 +167,54 @@ impl WeekendGuard {
     pub fn set_mark_oracle(env: Env, mark_oracle: Address) {
         storage::admin(&env).require_auth();
         storage::set_mark_oracle(&env, &mark_oracle);
+    }
+
+    /// Admin only: chooses what `lastprice` does when no source passes the guards
+    /// (`Strict`: `None`, the v1 default; `Hold`: the newest served price).
+    pub fn set_mode(env: Env, mode: Mode) {
+        storage::admin(&env).require_auth();
+        storage::set_mode(&env, &mode);
+        storage::bump_instance(&env);
+        events::ModeSet { mode }.publish(&env);
+    }
+
+    /// Admin only: replaces the list of market closures (holidays, early closes).
+    /// Each must have `start < end`, last at most 7 days, and there may be at most
+    /// 16. An empty list removes them all.
+    pub fn set_closures(env: Env, closures: Vec<Closure>) -> Result<(), Error> {
+        storage::admin(&env).require_auth();
+        if closures.len() as usize > rules::MAX_CLOSURES {
+            return Err(Error::BadConfig);
+        }
+        for c in closures.iter() {
+            if c.start >= c.end || c.end - c.start > rules::MAX_CLOSURE_LEN {
+                return Err(Error::BadConfig);
+            }
+        }
+        storage::set_closures(&env, &closures);
+        storage::bump_instance(&env);
+        events::ClosuresSet { closures }.publish(&env);
+        Ok(())
+    }
+
+    /// Admin only: serves `token` at a constant `price` (7 decimals, > 0), stamped
+    /// with the ledger time. For a test stablecoin (`10_000_000` = $1.0000000), so a
+    /// pool can price its borrow side from the same oracle. Fails with `BadConfig`
+    /// for a token registered with a Pyth feed (`remove_asset` it first).
+    pub fn set_fixed_price(env: Env, token: Address, price: i128) -> Result<(), Error> {
+        storage::admin(&env).require_auth();
+        if price <= 0 || storage::asset(&env, &token).is_some() {
+            return Err(Error::BadConfig);
+        }
+        let mut list = storage::assets(&env);
+        if !list.contains(&token) {
+            list.push_back(token.clone());
+            storage::set_assets(&env, &list);
+        }
+        storage::set_fixed(&env, &token, price);
+        storage::bump_instance(&env);
+        events::FixedSet { token, price }.publish(&env);
+        Ok(())
     }
 
     /// Admin only: upgrades the contract code.
@@ -230,13 +295,13 @@ impl WeekendGuard {
 
     /// Takes a weekend-mark snapshot for `token`: reads `lastprice(mark_asset)` from
     /// the weekend-mark oracle, caps the move, stores it. Only inside the weekend
-    /// window, with a fresh Friday reference, at most every `min_interval`.
+    /// window (or a market closure), with a fresh Friday reference, at most every
+    /// `min_interval`.
     pub fn refresh_mark(env: Env, token: Address) -> Result<PriceData, Error> {
         let ac = storage::asset(&env, &token).ok_or(Error::UnknownAsset)?;
         let cfg = storage::config(&env);
         let now = env.ledger().timestamp();
-        let window =
-            rules::weekend_start(now, cfg.fri_close, cfg.mon_open).ok_or(Error::NotWeekend)?;
+        let window = closed_window(&env, &cfg, now).ok_or(Error::NotWeekend)?;
         let reference = fresh_reference(&env, &cfg, &token, now).ok_or(Error::NoReference)?;
 
         let prev = match storage::mark(&env, &token) {
@@ -324,6 +389,9 @@ impl WeekendGuard {
     /// `HISTORY_LEN` records of accepted prices).
     pub fn price(env: Env, asset: Asset, timestamp: u64) -> Option<PriceData> {
         let token = registered(&env, &asset)?;
+        if let Some(price) = storage::fixed(&env, &token) {
+            return Some(PriceData { price, timestamp });
+        }
         let h = storage::history(&env, &token);
         let mut i = h.len();
         while i > 0 {
@@ -339,6 +407,13 @@ impl WeekendGuard {
     /// SEP-40: the newest `records` served records, newest first.
     pub fn prices(env: Env, asset: Asset, records: u32) -> Option<Vec<PriceData>> {
         let token = registered(&env, &asset)?;
+        if let Some(price) = storage::fixed(&env, &token) {
+            if records == 0 {
+                return None;
+            }
+            let timestamp = env.ledger().timestamp();
+            return Some(vec![&env, PriceData { price, timestamp }]);
+        }
         let h = storage::history(&env, &token);
         if h.is_empty() || records == 0 {
             return None;
@@ -352,7 +427,8 @@ impl WeekendGuard {
         Some(out)
     }
 
-    /// SEP-40: the guarded price now, or `None` when no source passes the guards.
+    /// SEP-40: the guarded price now. `None` when no source passes the guards, unless
+    /// the mode is `Hold` and the asset has a served price (see [`Verdict::Held`]).
     pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
         evaluate(&env, &asset).1
     }
@@ -383,10 +459,24 @@ impl WeekendGuard {
         storage::mark(&env, &token)
     }
 
-    /// `Some(window_start)` when the ledger time is inside the weekend window.
+    /// `Some(window_start)` when the ledger time is inside the weekend window or a
+    /// market closure (joined with any window it touches).
     pub fn weekend_window(env: Env) -> Option<u64> {
         let c = storage::config(&env);
-        rules::weekend_start(env.ledger().timestamp(), c.fri_close, c.mon_open)
+        closed_window(&env, &c, env.ledger().timestamp())
+    }
+
+    pub fn mode(env: Env) -> Mode {
+        storage::mode(&env)
+    }
+
+    pub fn closures(env: Env) -> Vec<Closure> {
+        storage::closures(&env)
+    }
+
+    /// The fixed price of `token`, if it has one.
+    pub fn fixed_price(env: Env, token: Address) -> Option<i128> {
+        storage::fixed(&env, &token)
     }
 
     pub fn admin(env: Env) -> Address {
@@ -508,17 +598,54 @@ fn registered(env: &Env, asset: &Asset) -> Option<Address> {
     let Asset::Stellar(token) = asset else {
         return None;
     };
-    storage::asset(env, token).map(|_| token.clone())
+    if storage::asset(env, token).is_some() || storage::fixed(env, token).is_some() {
+        Some(token.clone())
+    } else {
+        None
+    }
 }
 
-/// The router and guard behind `lastprice` and `quote`.
+/// The weekend window joined with the admin-set closures (see
+/// [`rules::closed_start`]).
+fn closed_window(env: &Env, cfg: &Config, now: u64) -> Option<u64> {
+    let list = storage::closures(env);
+    let mut buf = [(0u64, 0u64); rules::MAX_CLOSURES];
+    let mut n = 0;
+    for c in list.iter().take(rules::MAX_CLOSURES) {
+        buf[n] = (c.start, c.end);
+        n += 1;
+    }
+    rules::closed_start(now, cfg.fri_close, cfg.mon_open, &buf[..n])
+}
+
+/// The router and guard behind `lastprice` and `quote`: a fixed price, else the
+/// session router, else (in `Hold` mode) the newest served price.
 fn evaluate(env: &Env, asset: &Asset) -> (Verdict, Option<PriceData>) {
     let Some(token) = registered(env, asset) else {
         return (Verdict::UnknownAsset, None);
     };
+    if let Some(price) = storage::fixed(env, &token) {
+        let timestamp = env.ledger().timestamp();
+        return (Verdict::Fixed, Some(PriceData { price, timestamp }));
+    }
+    let routed = route(env, &token);
+    if routed.1.is_some() || storage::mode(env) != Mode::Hold {
+        return routed;
+    }
+    // Hold: the newest record the guard served (a regular Pyth price or an in-band
+    // weekend snapshot), with its own timestamp. Refused marks are never recorded,
+    // so a held price is always one that passed the guards when it was served.
+    match storage::history(env, &token).last() {
+        Some(p) => (Verdict::Held, Some(p)),
+        None => routed,
+    }
+}
+
+/// The v1 session router and guard for a feed-backed token.
+fn route(env: &Env, token: &Address) -> (Verdict, Option<PriceData>) {
     let cfg = storage::config(env);
     let now = env.ledger().timestamp();
-    let pyth = storage::pyth(env, &token);
+    let pyth = storage::pyth(env, token);
 
     // 1. A fresh regular-session price always wins (market open, including the
     //    DST hours that overlap the weekend window).
@@ -534,7 +661,7 @@ fn evaluate(env: &Env, asset: &Asset) -> (Verdict, Option<PriceData>) {
         }
     }
     // 2. Outside the weekend window there is no fallback.
-    let Some(window) = rules::weekend_start(now, cfg.fri_close, cfg.mon_open) else {
+    let Some(window) = closed_window(env, &cfg, now) else {
         return (Verdict::StalePrice, None);
     };
     // 3. Weekend: needs a fresh Friday reference and a fresh snapshot of this
@@ -542,7 +669,7 @@ fn evaluate(env: &Env, asset: &Asset) -> (Verdict, Option<PriceData>) {
     let Some(reference) = pyth.filter(|o| rules::age(now, o.timestamp) <= cfg.ref_max_age) else {
         return (Verdict::NoReference, None);
     };
-    let Some(snap) = storage::mark(env, &token)
+    let Some(snap) = storage::mark(env, token)
         .filter(|s| s.window == window && rules::age(now, s.timestamp) <= cfg.mark_max_age)
     else {
         return (Verdict::StaleMark, None);

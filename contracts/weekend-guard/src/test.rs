@@ -14,8 +14,8 @@ mod verifier {
 }
 
 use crate::{
-    default_config, rules::DAY, Asset, AssetConfig, BandPolicy, Config, Error, PriceData, Verdict,
-    WeekendGuard, WeekendGuardClient,
+    default_config, rules::DAY, Asset, AssetConfig, BandPolicy, Closure, Config, Error, Mode,
+    PriceData, Verdict, WeekendGuard, WeekendGuardClient,
 };
 
 // ----- a mock weekend-mark oracle (stands in for Weekend Bell's `lastprice`) -----
@@ -719,4 +719,402 @@ fn budget() {
     assert!(snap < 5_000_000);
     assert!(last_regular < 1_000_000);
     assert!(last_weekend < 1_000_000);
+}
+
+// ----- v2: Hold mode, market closures, fixed prices -----
+
+/// Blend v2's `Pool::load_price` (blend-contracts-v2 `pool/src/pool/pool.rs`):
+/// `lastprice(Asset::Stellar(asset)).unwrap_optimized()`, then `InvalidPrice` when
+/// `timestamp + 24 h < now` or `price <= 0`.
+fn blend_load_price(t: &T, asset: &Asset) -> Result<i128, &'static str> {
+    let Some(p) = t.guard.lastprice(asset) else {
+        return Err("unwrap on None (the whole transaction reverts)");
+    };
+    if p.timestamp + 24 * HOUR < t.env.ledger().timestamp() || p.price <= 0 {
+        return Err("InvalidPrice");
+    }
+    Ok(p.price)
+}
+
+fn hold() -> T {
+    let t = setup();
+    t.guard.set_mode(&Mode::Hold);
+    t
+}
+
+/// Thursday 2026-12-24 (early close at 13:00 ET = 18:00 UTC) and Christmas Day.
+const XMAS_EVE: u64 = FRIDAY + 6 * DAY;
+const XMAS_CLOSE: u64 = XMAS_EVE + 18 * HOUR;
+const XMAS_WEEKEND: u64 = FRIDAY + 7 * DAY + 20 * HOUR;
+
+#[test]
+fn mode_defaults_to_strict_and_is_admin_set() {
+    let t = setup();
+    assert_eq!(t.guard.mode(), Mode::Strict);
+    t.guard.set_mode(&Mode::Hold);
+    assert_eq!(t.guard.mode(), Mode::Hold);
+    assert_eq!(t.guard.closures().len(), 0);
+    // Without auth the v2 admin calls fail too.
+    let env = Env::default();
+    let a = Address::generate(&env);
+    let key = BytesN::from_array(&env, &signing::public_key(&TEST_SECRET));
+    let v = env.register(verifier::WASM, (key,));
+    let id = env.register(WeekendGuard, (a.clone(), v, a.clone(), None::<Config>));
+    let g = WeekendGuardClient::new(&env, &id);
+    assert!(g.try_set_mode(&Mode::Hold).is_err());
+    assert!(g.try_set_closures(&soroban_sdk::vec![&env]).is_err());
+    assert!(g.try_set_fixed_price(&a, &10_000_000).is_err());
+}
+
+#[test]
+fn weeknight_strict_refuses_but_hold_serves_the_close_with_its_true_timestamp() {
+    let t = setup();
+    let wed_close = FRIDAY - 2 * DAY + 21 * HOUR;
+    t.at(wed_close);
+    t.guard
+        .refresh(&tsla_update(&t.env, wed_close - 1, REF_MANTISSA));
+    let close = PriceData {
+        price: REF,
+        timestamp: wed_close - 1,
+    };
+    // Thursday 02:00 UTC: v1 behaviour, and what Blend does with it.
+    t.at(FRIDAY - DAY + 2 * HOUR);
+    assert_eq!(t.quote(), (Verdict::StalePrice, None));
+    assert!(blend_load_price(&t, &t.st()).is_err());
+    // Hold: Wednesday's close, stamped with Wednesday's time.
+    t.guard.set_mode(&Mode::Hold);
+    assert_eq!(t.quote(), (Verdict::Held, Some(close.clone())));
+    assert_eq!(blend_load_price(&t, &t.st()), Ok(REF));
+    // Blend's own 24 h rule takes over: still fine at 24 h, refused one second later.
+    // The guard keeps answering; the consumer decides.
+    t.at(close.timestamp + 24 * HOUR);
+    assert_eq!(blend_load_price(&t, &t.st()), Ok(REF));
+    t.at(close.timestamp + 24 * HOUR + 1);
+    assert_eq!(blend_load_price(&t, &t.st()), Err("InvalidPrice"));
+    assert_eq!(t.quote(), (Verdict::Held, Some(close)));
+    // The next regular message wins at once.
+    let thu = FRIDAY - DAY + 15 * HOUR;
+    t.at(thu);
+    t.guard.refresh(&tsla_update(&t.env, thu - 1, 41_000_000));
+    assert_eq!(t.quote().0, Verdict::Regular);
+    assert_eq!(blend_load_price(&t, &t.st()), Ok(4_100_000_000));
+}
+
+#[test]
+fn hold_never_invents_a_price() {
+    // No served price yet: Hold has nothing to hold.
+    let t = hold();
+    t.at(FRIDAY - DAY + 2 * HOUR);
+    assert_eq!(t.quote(), (Verdict::StalePrice, None));
+    t.at(SATURDAY_NOON);
+    assert_eq!(t.quote(), (Verdict::NoReference, None));
+    // Unknown assets stay unknown.
+    assert_eq!(
+        t.guard.quote(&Asset::Stellar(Address::generate(&t.env))),
+        (Verdict::UnknownAsset, None)
+    );
+    assert_eq!(t.guard.lastprice(&other(&t.env, "TSLA")), None);
+    // One asset's price is never held for another.
+    t.friday_ref();
+    t.at(SATURDAY_NOON);
+    assert_eq!(
+        t.guard.quote(&Asset::Stellar(t.qqq.clone())),
+        (Verdict::NoReference, None)
+    );
+}
+
+#[test]
+fn weekend_hold_covers_stale_and_refused_marks_with_the_last_good_snapshot() {
+    let t = hold();
+    t.friday_ref();
+    // Friday 21:30, no snapshot yet: Friday's close is held.
+    t.at(FRI_CLOSE + 1_800);
+    assert_eq!(
+        t.quote(),
+        (
+            Verdict::Held,
+            Some(PriceData {
+                price: REF,
+                timestamp: FRI_CLOSE - 1
+            })
+        )
+    );
+    t.set_mark(pct(200));
+    let good = t.guard.refresh_mark(&t.tsla);
+    assert_eq!(t.quote(), (Verdict::Weekend, Some(good.clone())));
+    // The snapshot goes stale (keeper missed a beat): held with its own timestamp.
+    t.at(FRI_CLOSE + 1_800 + 3_601);
+    assert_eq!(t.quote(), (Verdict::Held, Some(good.clone())));
+    // Pushes walk the snapshot out of the band (+2%, +5.1%, +8.2%, +11.5%). The refused
+    // ones are never served; Hold serves the last in-band snapshot instead.
+    let mut last_in_band = good;
+    for i in 1..=4u64 {
+        t.at(SATURDAY_NOON + i * 600);
+        t.set_mark(REF * 100);
+        let snap = t.guard.refresh_mark(&t.tsla);
+        let (v, p) = t.quote();
+        if v == Verdict::Weekend {
+            last_in_band = p.clone().unwrap();
+            assert_eq!(last_in_band, snap);
+        } else {
+            assert_eq!(v, Verdict::Held);
+            assert_eq!(p, Some(last_in_band.clone()));
+        }
+        assert!(!crate::rules::diverges(p.unwrap().price, REF, 1_000));
+    }
+    assert_eq!(t.quote().0, Verdict::Held);
+    // 1.02 * 1.03 * 1.03 = +8.2%, the third step; the fourth (+11.5%) was refused.
+    assert_eq!(last_in_band.price, 4_328_472_000);
+}
+
+#[test]
+fn hold_keeps_the_caps_under_a_100x_push_for_a_whole_weekend() {
+    for policy in [BandPolicy::Refuse, BandPolicy::Clamp] {
+        let t = setup_with(Some(Config {
+            policy,
+            ..default_config()
+        }));
+        t.guard.set_mode(&Mode::Hold);
+        t.friday_ref();
+        let mut prev = REF;
+        let mut now = FRI_CLOSE + 300;
+        let end = FRIDAY + 3 * DAY + 14 * HOUR;
+        while now < end {
+            t.at(now);
+            t.set_mark(if (now / 300) & 1 == 0 { REF * 100 } else { 1 });
+            let _ = t.guard.try_refresh_mark(&t.tsla);
+            let p = t
+                .guard
+                .lastprice(&t.st())
+                .expect("Hold never returns None here");
+            assert!(
+                !crate::rules::diverges(p.price, REF, 1_000),
+                "{policy:?} {now}"
+            );
+            // Served prices move at most one 3% step (plus rounding) between reads.
+            assert!(
+                (p.price - prev).abs() * 10_000 <= prev * 300 + 10_000,
+                "{now}"
+            );
+            prev = p.price;
+            now += 1_800;
+        }
+    }
+}
+
+#[test]
+fn monday_handoff_strict_gap_hold_bridges_then_pyth_wins() {
+    let t = hold();
+    t.friday_ref();
+    let monday = FRIDAY + 3 * DAY;
+    t.at(monday + 14 * HOUR + 25 * 60);
+    t.set_mark(pct(-300));
+    let last = t.guard.refresh_mark(&t.tsla);
+    // 14:30 the window closes; the first regular message is late (14:36).
+    t.at(monday + 14 * HOUR + 31 * 60);
+    assert_eq!(t.guard.weekend_window(), None);
+    assert_eq!(t.quote(), (Verdict::Held, Some(last.clone())));
+    t.guard.set_mode(&Mode::Strict);
+    assert_eq!(t.quote(), (Verdict::StalePrice, None));
+    t.guard.set_mode(&Mode::Hold);
+    // The regular session takes over as soon as Pyth is fresh, even if it is lower.
+    let open = monday + 14 * HOUR + 36 * 60;
+    t.at(open);
+    t.guard.refresh(&tsla_update(&t.env, open - 1, 38_500_000));
+    let pyth = PriceData {
+        price: 3_850_000_000,
+        timestamp: open - 1,
+    };
+    assert_eq!(t.quote(), (Verdict::Regular, Some(pyth.clone())));
+    // Monday night: the newest served price is the Pyth one, not the weekend mark.
+    t.at(monday + DAY + 2 * HOUR);
+    assert_eq!(t.quote(), (Verdict::Held, Some(pyth)));
+    assert_eq!(t.guard.prices(&t.st(), &3).unwrap().len(), 3);
+}
+
+#[test]
+fn christmas_closure_joins_the_weekend() {
+    let t = hold();
+    // Thursday 24 Dec early close: the last regular price is the reference.
+    t.at(XMAS_CLOSE);
+    t.guard
+        .refresh(&tsla_update(&t.env, XMAS_CLOSE - 1, REF_MANTISSA));
+    // Without a closure, Christmas Day is an ordinary weekday: no snapshots.
+    let xmas_noon = FRIDAY + 7 * DAY + 12 * HOUR;
+    t.at(xmas_noon);
+    assert_eq!(t.guard.weekend_window(), None);
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::NotWeekend))
+    );
+    assert_eq!(t.quote().0, Verdict::Held); // still priced, from Thursday's close
+    t.guard.set_closures(&soroban_sdk::vec![
+        &t.env,
+        Closure {
+            start: XMAS_CLOSE,
+            end: XMAS_WEEKEND
+        }
+    ]);
+    // Thursday evening, Christmas Day and the weekend are one window.
+    for at in [
+        XMAS_CLOSE,
+        XMAS_CLOSE + 6 * HOUR,
+        xmas_noon,
+        XMAS_WEEKEND,
+        XMAS_WEEKEND + DAY,
+    ] {
+        t.at(at);
+        assert_eq!(t.guard.weekend_window(), Some(XMAS_CLOSE), "{at}");
+    }
+    t.at(XMAS_CLOSE - 1);
+    assert_eq!(t.guard.weekend_window(), None);
+    // The forecast is served on Christmas Day, and the cap chain carries on.
+    t.at(xmas_noon);
+    t.set_mark(pct(250));
+    let a = t.guard.refresh_mark(&t.tsla);
+    assert_eq!(t.quote(), (Verdict::Weekend, Some(a.clone())));
+    t.at(XMAS_WEEKEND + HOUR);
+    t.set_mark(pct(900));
+    let b = t.guard.refresh_mark(&t.tsla);
+    // Capped from Christmas Day's snapshot (+3% of it), not from the reference.
+    assert_eq!(b.price, a.price + a.price * 300 / 10_000);
+    assert_eq!(t.quote(), (Verdict::Weekend, Some(b)));
+    // Monday 28 Dec 14:30 the joined window ends.
+    t.at(FRIDAY + 10 * DAY + 14 * HOUR + 30 * 60);
+    assert_eq!(t.guard.weekend_window(), None);
+}
+
+#[test]
+fn a_weekday_holiday_on_its_own_and_closure_validation() {
+    let t = hold();
+    let wed = FRIDAY - 2 * DAY;
+    let c = Closure {
+        start: wed - 3 * HOUR,
+        end: wed + DAY + 14 * HOUR + 30 * 60,
+    };
+    t.guard.set_closures(&soroban_sdk::vec![&t.env, c]);
+    t.at(wed + 12 * HOUR);
+    assert_eq!(t.guard.weekend_window(), Some(c.start));
+    t.at(c.end);
+    assert_eq!(t.guard.weekend_window(), None);
+    let bad = |v: soroban_sdk::Vec<Closure>| t.guard.try_set_closures(&v);
+    assert_eq!(
+        bad(soroban_sdk::vec![&t.env, Closure { start: 5, end: 5 }]),
+        Err(Ok(Error::BadConfig))
+    );
+    assert_eq!(
+        bad(soroban_sdk::vec![
+            &t.env,
+            Closure {
+                start: 0,
+                end: 7 * DAY + 1
+            }
+        ]),
+        Err(Ok(Error::BadConfig))
+    );
+    let mut many = soroban_sdk::Vec::new(&t.env);
+    for i in 0..17u64 {
+        many.push_back(Closure {
+            start: i * DAY,
+            end: i * DAY + HOUR,
+        });
+    }
+    assert_eq!(bad(many.clone()), Err(Ok(Error::BadConfig)));
+    many.pop_back();
+    t.guard.set_closures(&many);
+    assert_eq!(t.guard.closures().len(), 16);
+    t.guard.set_closures(&soroban_sdk::vec![&t.env]);
+    assert_eq!(t.guard.closures().len(), 0);
+}
+
+#[test]
+fn fixed_price_assets() {
+    let t = hold();
+    let usdc = Address::generate(&t.env);
+    let one = 10_000_000i128; // $1.0000000
+    t.guard.set_fixed_price(&usdc, &one);
+    let a = Asset::Stellar(usdc.clone());
+    assert_eq!(t.guard.fixed_price(&usdc), Some(one));
+    assert_eq!(t.guard.assets().len(), 3);
+    assert_eq!(t.guard.assets().get(2).unwrap(), a);
+    for at in [
+        FRIDAY + 15 * HOUR,
+        FRI_CLOSE + HOUR,
+        SATURDAY_NOON,
+        XMAS_EVE + 2 * HOUR,
+    ] {
+        t.at(at);
+        let want = PriceData {
+            price: one,
+            timestamp: at,
+        };
+        assert_eq!(t.guard.quote(&a), (Verdict::Fixed, Some(want.clone())));
+        assert_eq!(t.guard.lastprice(&a), Some(want.clone()));
+        assert_eq!(blend_load_price(&t, &a), Ok(one));
+        assert_eq!(
+            t.guard.price(&a, &(at - 5)),
+            Some(PriceData {
+                price: one,
+                timestamp: at - 5
+            })
+        );
+        assert_eq!(
+            t.guard.prices(&a, &4),
+            Some(soroban_sdk::vec![&t.env, want])
+        );
+        assert_eq!(t.guard.prices(&a, &0), None);
+    }
+    // Not a feed asset: no snapshots, no Pyth.
+    assert_eq!(
+        t.guard.try_refresh_mark(&usdc),
+        Err(Ok(Error::UnknownAsset))
+    );
+    assert_eq!(t.guard.asset_config(&usdc), None);
+    // Re-pricing works; bad prices and feed tokens are refused.
+    t.guard.set_fixed_price(&usdc, &9_990_000);
+    assert_eq!(t.guard.lastprice(&a).unwrap().price, 9_990_000);
+    assert_eq!(t.guard.assets().len(), 3);
+    assert_eq!(
+        t.guard.try_set_fixed_price(&usdc, &0),
+        Err(Ok(Error::BadConfig))
+    );
+    assert_eq!(
+        t.guard.try_set_fixed_price(&t.tsla, &one),
+        Err(Ok(Error::BadConfig))
+    );
+    assert!(t
+        .guard
+        .try_set_asset(
+            &usdc,
+            &AssetConfig {
+                feed_id: 1,
+                mark_asset: other(&t.env, "USDC")
+            }
+        )
+        .is_err());
+    // remove_asset drops it completely.
+    t.guard.remove_asset(&usdc);
+    assert_eq!(t.guard.fixed_price(&usdc), None);
+    assert_eq!(t.guard.quote(&a), (Verdict::UnknownAsset, None));
+    assert_eq!(t.guard.assets().len(), 2);
+    t.guard.extend_ttl();
+}
+
+#[test]
+fn hold_budget() {
+    let t = hold();
+    t.friday_ref();
+    t.at(FRIDAY + 4 * DAY + 2 * HOUR); // Tuesday night: held
+    t.guard.set_closures(&soroban_sdk::vec![
+        &t.env,
+        Closure {
+            start: XMAS_CLOSE,
+            end: XMAS_WEEKEND
+        }
+    ]);
+    t.env.cost_estimate().budget().reset_default();
+    assert_eq!(t.quote().0, Verdict::Held);
+    let held = t.env.cost_estimate().budget().cpu_instruction_cost();
+    std::println!("cpu insns: lastprice(held, 1 closure) {held}");
+    assert!(held < 1_000_000);
 }

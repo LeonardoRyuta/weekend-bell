@@ -8,6 +8,8 @@ A **SEP-40 oracle that a lending pool such as Blend can point at** for tokenized
 | Friday close to Monday open | **Weekend Bell** weekend mark (`lastprice` on the Weekend Bell contract), snapshotted by the guard | the snapshot is at most `mark_max_age` old (1 h), is from this weekend, the Friday reference is at most `ref_max_age` old (4 days), and the mark is within `band_bps` (±10%) of the Friday reference |
 | Anything else (weekday overnight, holidays, a dead keeper) | none | `lastprice` returns `None` |
 
+**v2 (`dist/wb_weekend_guard_v2.wasm`, a new testnet instance `CCIMYFD6…JXQV5`)** adds a `Hold` mode, market closures and fixed prices, so a Blend v2 pool can use it: Blend's `load_price` panics on `None`. A real Blend v2 pool on testnet is priced by it; see [BLEND.md](BLEND.md) and the [v2 section](#v2-hold-mode-closures-fixed-prices). The live v1 instance `CBHKP3SA…HVRBT` is unchanged.
+
 Price data: Pyth Pro (Pyth Network). Weekend marks: Weekend Bell's weekend mark (the expected Monday open from a fully paid range market).
 
 ## Why
@@ -72,8 +74,22 @@ Read paths never fail. Write errors are listed in `src/errors.rs`.
    - On Monday the first regular Pyth message takes over from the weekend mark immediately.
 
 **Limitations:**
-- Weekday market holidays are not modelled. On a weekday holiday, `lastprice` returns `None`, which is the safe default.
+- v1: weekday market holidays are not modelled, so on a weekday holiday `lastprice` returns `None`. v2 adds admin-set closures.
 - The mark's scale is assumed to be 7 decimals (Weekend Bell's).
+
+## v2: Hold mode, closures, fixed prices
+
+All three are off by default, so v1 behaviour and v1 tests are unchanged.
+
+| Admin call | Effect |
+|---|---|
+| `set_mode(Hold)` | When no source passes the guards (a weeknight, a holiday, a stale or refused weekend mark), `lastprice` returns the newest served record with its **true timestamp** and `quote` says `Held`, instead of `None`. The consumer's own age rule decides; Blend v2 refuses prices more than 24 h old. Only prices that passed the guards are ever recorded, so a held price passed them when first served. |
+| `set_closures([{start, end}])` | Up to 16 closures, each up to 7 days. Inside one, the guard behaves as at a weekend (snapshots, band, cap). A closure that touches a weekend window or another closure joins it into one window, so the cap chain carries on (Thursday's early close → Christmas Day → the weekend). |
+| `set_fixed_price(token, price)` | Serves `token` at a constant price stamped with the ledger time (`Fixed`), e.g. test USDC at `10_000_000` ($1). Refused for a token with a Pyth feed. `remove_asset` removes it. |
+
+Views: `mode()`, `closures()`, `fixed_price(token)`. Events: `ModeSet`, `ClosuresSet`, `FixedSet`.
+
+**Monday handoff:** the window closes at Monday 14:30 UTC. Until the first fresh regular-session Pyth message arrives, `Hold` serves the last weekend snapshot with its own timestamp. From that message on, Pyth wins.
 
 ## Demo consumer: `lender/` (`wb_weekend_lender`)
 
@@ -94,9 +110,10 @@ wbTSLA, wbQQQ and wbVOO are **testnet-only stand-ins** for future tokenized shar
 
 ```bash
 cd contracts
-cargo test --lib -p wb_weekend_guard     # 31 tests: rules, refresh, routing, cap, band, property, budget
+cargo test --lib -p wb_weekend_guard     # 44 tests: rules, refresh, routing, cap, band, property, budget, v2 (hold, closures, fixed, Blend's load_price rule)
 # Windows: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test --lib -p wb_weekend_guard
-stellar contract build --optimize --package wb_weekend_guard   # compare with dist/*.sha256
+stellar contract build --optimize --package wb_weekend_guard   # HEAD builds v2: compare with dist/wb_weekend_guard_v2.wasm.sha256
+# dist/wb_weekend_guard.wasm is v1 (the live instance), built from commit e0435f0 (same code as cc4733c, formatting only)
 stellar contract build --optimize --package wb_weekend_lender
 cargo test --lib -p wb_weekend_lender    # 4 end-to-end tests against dist/wb_weekend_guard.wasm
 ```
@@ -110,6 +127,7 @@ CPU instructions measured in `test::budget` (the contract runs natively and the 
 | `refresh` | about 2.9M |
 | `refresh_mark` | about 0.31M |
 | `lastprice` | about 0.13–0.16M |
+| `lastprice` (v2, `Held`, one closure set) | about 0.20M |
 
 The network limit is 100M per transaction.
 
@@ -127,7 +145,9 @@ The signed Pyth message is passed straight to the contract and is never written 
 
 ## Testnet
 
-All contract IDs and transactions are listed in [`deployment.testnet.json`](deployment.testnet.json):
+v2 and the Blend pool: [`deployment.v2.testnet.json`](deployment.v2.testnet.json) and [BLEND.md](BLEND.md).
+
+v1: all contract IDs and transactions are listed in [`deployment.testnet.json`](deployment.testnet.json):
 
 - the guard, using the real Pyth verifier `CAYFT5JE…MRU52` and Weekend Bell as the mark oracle
 - the three test stocks

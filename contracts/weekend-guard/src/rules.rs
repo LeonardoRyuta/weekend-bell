@@ -36,6 +36,56 @@ pub fn weekend_start(now: u64, fri_close: u64, mon_open: u64) -> Option<u64> {
     None
 }
 
+/// Most closures (`[start, end)`, unix seconds) the admin may set.
+pub const MAX_CLOSURES: usize = 16;
+/// Longest single closure: one week.
+pub const MAX_CLOSURE_LEN: u64 = 7 * DAY;
+
+/// The weekend window extended by admin-set market closures (holidays, early
+/// closes).
+///
+/// `now` is "closed" when it is inside the weekend window or inside a closure.
+/// Touching or overlapping intervals join into one window, whose start is the
+/// earliest start of the chain; that start is the window id (a snapshot chain and
+/// its move cap carry on across the joined window). With no closures this is
+/// exactly [`weekend_start`].
+pub fn closed_start(
+    now: u64,
+    fri_close: u64,
+    mon_open: u64,
+    closures: &[(u64, u64)],
+) -> Option<u64> {
+    let mut start = weekend_start(now, fri_close, mon_open);
+    for &(s, e) in closures {
+        if s <= now && now < e {
+            start = Some(start.map_or(s, |w| w.min(s)));
+        }
+    }
+    let mut start = start?;
+    // Walk back through intervals that end at or after `start` and begin before it.
+    // Each step strictly lowers `start`, through at most every closure and one
+    // weekend between two of them, so this is bounded.
+    for _ in 0..(2 * closures.len() + 2) {
+        let mut next = start;
+        if let Some(w) = start
+            .checked_sub(1)
+            .and_then(|t| weekend_start(t, fri_close, mon_open))
+        {
+            next = next.min(w);
+        }
+        for &(s, e) in closures {
+            if s < start && e >= start {
+                next = next.min(s);
+            }
+        }
+        if next == start {
+            break;
+        }
+        start = next;
+    }
+    Some(start)
+}
+
 /// Converts a Pyth mantissa and exponent (`[-18, 0]`) to `DECIMALS` fixed point.
 pub fn to_decimals(mantissa: i64, exponent: i32) -> i128 {
     let shift = DECIMALS as i32 + exponent;
@@ -171,6 +221,86 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn closed_start_without_closures_is_the_weekend_window() {
+        let base = FRIDAY - 7 * DAY;
+        let mut t = base;
+        while t < base + 21 * DAY {
+            assert_eq!(closed_start(t, FRI, MON, &[]), weekend_start(t, FRI, MON));
+            t += 1_800;
+        }
+    }
+
+    #[test]
+    fn closures_join_touching_windows() {
+        let h = 3_600;
+        let thu_close = FRIDAY - DAY + 18 * h; // Thursday early close
+        let fri_win = FRIDAY + FRI;
+        let mon_open = FRIDAY + 3 * DAY + MON;
+        // Thursday close -> Friday 20:00 touches the weekend window: one window.
+        let xmas = [(thu_close, fri_win)];
+        assert_eq!(closed_start(thu_close - 1, FRI, MON, &xmas), None);
+        assert_eq!(closed_start(thu_close, FRI, MON, &xmas), Some(thu_close));
+        assert_eq!(closed_start(fri_win + 5, FRI, MON, &xmas), Some(thu_close));
+        assert_eq!(closed_start(mon_open - 1, FRI, MON, &xmas), Some(thu_close));
+        assert_eq!(closed_start(mon_open, FRI, MON, &xmas), None);
+        // A Monday holiday after the weekend: joined from Friday.
+        let mon_hol = [(mon_open, mon_open + DAY)];
+        assert_eq!(
+            closed_start(mon_open + 5 * h, FRI, MON, &mon_hol),
+            Some(fri_win)
+        );
+        assert_eq!(closed_start(mon_open + DAY, FRI, MON, &mon_hol), None);
+        // Both, plus a gap: a closure that does not touch stays on its own.
+        let both = [
+            (thu_close, fri_win),
+            (mon_open, mon_open + DAY),
+            (mon_open + 2 * DAY, mon_open + 2 * DAY + h),
+        ];
+        assert_eq!(
+            closed_start(mon_open + 3 * h, FRI, MON, &both),
+            Some(thu_close)
+        );
+        assert_eq!(
+            closed_start(mon_open + 2 * DAY + 1, FRI, MON, &both),
+            Some(mon_open + 2 * DAY)
+        );
+        // Overlapping closures in any order resolve to the earliest start.
+        let o = [
+            (fri_win - 2 * h, fri_win + h),
+            (fri_win - 5 * h, fri_win - h),
+        ];
+        assert_eq!(
+            closed_start(FRIDAY + DAY, FRI, MON, &o),
+            Some(fri_win - 5 * h)
+        );
+    }
+
+    #[test]
+    fn closed_start_property() {
+        // With random-ish closures: closed iff in a weekend or a closure, the start is
+        // <= now, and the start itself is closed.
+        let h = 3_600;
+        let cl = [
+            (FRIDAY - DAY + 18 * h, FRIDAY + FRI),
+            (FRIDAY + 3 * DAY + MON, FRIDAY + 4 * DAY + 2 * h),
+            (FRIDAY + 9 * DAY, FRIDAY + 9 * DAY + 7 * h),
+            (FRIDAY + 13 * DAY, FRIDAY + 17 * DAY),
+        ];
+        let mut t = FRIDAY - 7 * DAY;
+        while t < FRIDAY + 28 * DAY {
+            let inside =
+                weekend_start(t, FRI, MON).is_some() || cl.iter().any(|&(s, e)| s <= t && t < e);
+            let got = closed_start(t, FRI, MON, &cl);
+            assert_eq!(got.is_some(), inside, "t={t}");
+            if let Some(s) = got {
+                assert!(s <= t);
+                assert!(closed_start(s, FRI, MON, &cl) == Some(s), "t={t} s={s}");
+            }
+            t += 900;
         }
     }
 }
