@@ -1,6 +1,6 @@
 # DoraHacks submission: Stellar Hacks: Full Orbit
 
-Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked TODO: the video link (TODO-VIDEO), the weekend 2 results and proof transactions after the Mon 28 Dec settle (TODO-MON), the Blend pool (TODO-BLEND), the lender replay numbers (TODO-REPLAY), the attack demo (TODO-ATTACK) and a square logo for the BUIDL card (TODO-LOGO: `web/public/apple-touch-icon.png` or `web/public/bell.svg` can serve).
+Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked TODO: the video link (TODO-VIDEO), the weekend 2 results and proof transactions after the Mon 28 Dec settle (TODO-MON), the attack demo's weekend run (TODO-ATTACK, scheduled Fri 25 Dec) and a square logo for the BUIDL card (TODO-LOGO: `web/public/apple-touch-icon.png` or `web/public/bell.svg` can serve).
 
 ## Title
 
@@ -26,6 +26,8 @@ Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked T
 - **Real-Pyth settle (v3):** [`5e8b861d…`](https://stellar.expert/explorer/testnet/tx/5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60); **stale-open `settle_late`:** [`927d82f6…`](https://stellar.expert/explorer/testnet/tx/927d82f6f7b56381273c11433b7fa1113a5a69b587494bbc63584386bdd9ba37)
 - **Live weekend 1 settles (18–21 Dec):** [TSLA](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8), [QQQ](https://stellar.expert/explorer/testnet/tx/9425fe45e3cc8680d93b2182ac148ec89fc68c92d55b8e8e1175ecd1166cf23d), [VOO](https://stellar.expert/explorer/testnet/tx/adbfa757ce0cda84d7640842fbe93cfeecad84df43fd0df5d687420c66e8730f)
 - **Live weekend 2 (24–28 Dec):** TODO-MON (settles, guard weekend snapshot, capped push, borrow on the forecast)
+- **Blend v2 pool priced by Weekend Guard v2:** pool [`CDSZ2MMA…3HTZ`](https://stellar.expert/explorer/testnet/contract/CDSZ2MMAW4TR2XCOGRCZ4D3XQ7Q74UPOV3VOSIX4CY3NHYJOI2T43HTZ), Guard v2 [`CCIMYFD6…JXQV5`](https://stellar.expert/explorer/testnet/contract/CCIMYFD65BWZUU7W3J74MAHGOQDZZ4CKVREPF725S3CE2F3IUZ5JXQV5), weeknight borrow [`f7b26490…`](https://stellar.expert/explorer/testnet/tx/f7b26490ede55cc303dcbc31355e399f00fd5e49117ffa704279c5bf0de9739e), borrow at the exact limit [`ef6016ac…`](https://stellar.expert/explorer/testnet/tx/ef6016ace9fb0f40cd07ae20e01bd2d908e8e11f980794ce32a9a295dc419caa)
+- **Lender lab and Try to fake it:** https://leonardoryuta.github.io/weekend-bell/#/lab and [#/fake](https://leonardoryuta.github.io/weekend-bell/#/fake)
 - **Weekend Guard:** [`CBHKP3SA…VHRBT`](https://stellar.expert/explorer/testnet/contract/CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT), pointed at v3 [`5de98e10…`](https://stellar.expert/explorer/testnet/tx/5de98e1041371b4bc5772069127aa5acd552cec60fab805810cba0c9f0ba6500), lender borrow [`dda81b52…`](https://stellar.expert/explorer/testnet/tx/dda81b52e4faac5f3e32e2fc6025840b7968ec33fd0450a56267a6bac3d5c1ca)
 - **Every transaction:** [`docs/TESTNET_LOG.md`](TESTNET_LOG.md)
 
@@ -70,20 +72,20 @@ No lender uses it yet, and we say so.
 - **An oracle with a market inside.** The running forecast is the product: a SEP-40 feed any Soroban contract reads, by symbol or by token address, with a likely range and an on-chain price to move it.
 - **Not another oracle guard.** Guards choose among existing oracles. No Stellar oracle has a weekend stock price, so a guard there can only freeze. Weekend Bell makes the missing price.
 - **Settlement with no vote, no reporter and no choice.** One signed Pyth message, picked by exact timestamp on Pyth's 200 ms grid plus channel, feed, session, publisher count and freshness. When Pyth's open provably carries Friday's price forward, only the 09:35:00.000 message is accepted.
-- **Bounded manipulation.** Even if someone pays `mark_cost`, the guard moves a lender's price at most 3% per 5-minute step and never beyond ±10% of Friday's close. A test pushes the forecast 100×, and the attacker gains no more than the band allows. TODO-ATTACK: the live attack demo.
+- **Bounded manipulation.** Even if someone pays `mark_cost`, the guard moves a lender's price at most 3% per 5-minute step and never beyond ±10% of Friday's close. A test pushes the forecast 100×, and the attacker gains no more than the band allows. Judges can try it: `npm run demo:attack` deploys a fresh market, guard and two lenders on testnet (synthetic oracle) and pushes the forecast +20%. On a weekday run (23 Dec) the lender reading the raw forecast [lent 900 USDC on $1,000 of collateral](https://stellar.expert/explorer/testnet/tx/f07ff32cc6d08b7efefbf9af9b6e8c310d61acba7a786f60a51b03895fde1687) and the guarded lender lent nothing, because the guard refuses weekend prices outside Friday to Monday. The capped 3% steps show from Friday 00:00 UTC: TODO-ATTACK (weekend run scheduled Fri 25 Dec).
 - **A public grade.** Range markets on index levels are proven: Kalshi runs them, and its CFTC filing names Pyth as a price source. What is new is joining a range market to an on-chain oracle with a manipulation cost and a weekly score.
 
 ### Market fit (25)
 
 - **The customer, named:** Stellar lenders taking JQQQ-, SPXUX- or DTCC-style collateral. RedStone: "To be accepted by vault curators, an asset needs 24/7 pricing" ([RedStone](https://www.redstone.finance/blog/from-issuance-to-markets-pricing-rwas-on-stellar/)).
-- **Blend, honestly.** Blend calls `lastprice(Asset::Stellar(token))`, which the guard answers. Blend also reverts on a missing price or one older than 24 h, and today's guard has none on weeknights. Guard v2 serves the last good price with its true timestamp. A pool's oracle is fixed at creation, so this is for new pools. TODO-BLEND: the testnet pool, or the reason it wasn't deployed.
-- **What a lender buys** is a range, a manipulation cost and a public grade, not a higher LTV. Our backtest shows a weekend price narrows the centre (1.13% average miss against 1.44% for Friday's close) but not the tails, which were news after Sunday trading. TODO-REPLAY: wrong liquidations and missed losses under each weekend price.
+- **Blend, honestly.** Blend calls `lastprice(Asset::Stellar(token))`, which the guard answers. Blend also reverts on a missing price or one older than 24 h, and today's guard has none on weeknights. Guard v2 serves the last good price with its true timestamp. A pool's oracle is fixed at creation, so this is for new pools. **A real Blend v2 pool on testnet** (Blend's own Wasm, our own backstop because the shared testnet backstop needs about 168k BLND of LP to activate a pool) uses Guard v2 as its oracle. On a weeknight, when the v1 guard returned `None`, it lent 500 USDC on 10 wbTSLA, and a second borrower got exactly the $186 limit priced from the guard; $187 was refused (`#1205`). Weekend snapshots into the pool are scheduled for weekend 2.
+- **What a lender buys** is a range, a manipulation cost and a public grade, not a higher LTV. Our backtest shows a weekend price narrows the centre (1.13% average miss against 1.44% for Friday's close) but not the tails, which were news after Sunday trading. Our lender replay over the same 318 stock-weekends ([BACKTEST.md](BACKTEST.md#lender-replay-23-dec-2026), interactive at [#/lab](https://leonardoryuta.github.io/weekend-bell/#/lab)): a one-read −10% push wrongly liquidates 4,899 healthy borrowers through a raw 24/7 price against 1,167 through the guard; a +50% push lets a borrower walk away with $123,543 per $1M from a raw price against $0 through the guard. With no attack the guard costs something: 132 wrong liquidations against 187, but 114 missed against 21, because the forecast stops at Sunday's close. A push held for an hour inside the band passes through.
 - **Stellar knows what a pushable price costs.** In Feb 2026 about $10M left a Blend-based YieldBlox pool whose collateral was priced from a thin DEX market ([Bankless](https://www.bankless.com/read/news/lending-market-blend-suffers-10m-exploit)).
 - **Business model:** see above.
 
 ### Code quality (20)
 
-- 101 contract tests (`weekend_bell` 58, guard 31, lender 4, faucet 5, mock verifier 3), 41 keeper tests and 220 web tests in 40 files (23 Dec). CI runs them on every push.
+- 114 contract tests (`weekend_bell` 58, guard 44, lender 4, faucet 5, mock verifier 3), 57 keeper tests and 250 web tests in 47 files (23 Dec). CI runs them on every push.
 - No Pyth data in the repo: tests run on synthetic messages signed in Pyth's exact format.
 - LMSR in i128 fixed point with pool-favouring rounding and a solvency check after every trade. Prebuilt Wasm whose sha256 is checked by CI and the demo, and matches the code on chain.
 - The live tick is idempotent: it decides from chain state and the clock, so a rerun never opens a duplicate or settles twice.
@@ -110,7 +112,7 @@ Record on **Mon 28 Dec after the settle**, from about 15:00 UTC, at 1080p on the
 **Before recording**
 - A practice Tesla round with at least 10 minutes of trading left.
 - A terminal with a large font and the README's verify command ready.
-- stellar.expert tabs: a weekend 2 settle, the guard's weekend snapshot, the capped push and the borrow on the forecast (all TODO-MON); the v3 `settle_late`; the Blend pool if it exists (TODO-BLEND).
+- stellar.expert tabs: a weekend 2 settle, the guard's weekend snapshot, the capped push and the borrow on the forecast (all TODO-MON); the v3 `settle_late`; the Blend pool and its weeknight borrow.
 
 | # | Time | Shot | Narration (voice-over) |
 |---|---|---|---|

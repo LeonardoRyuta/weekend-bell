@@ -44,7 +44,8 @@ flowchart LR
 
 Optional, 2.5 minutes, no wallet, CLI or key (Node 22): `git clone https://github.com/LeonardoRyuta/weekend-bell.git && cd weekend-bell && npm ci && npm run demo:synthetic` deploys a fresh contract, trades, rejects three bad settles, then settles and claims, on a labelled synthetic oracle. More: [AGENTS.md](AGENTS.md).
 
-<!-- TODO-ATTACK: when `npm run demo:attack` lands, add one line: "Try to fake it: `npm run demo:attack` pushes a fresh market and shows the guard capping the lender's price (tx links printed)." -->
+**Try to fake it** (same setup, about 3 minutes): `npm run demo:attack` deploys a fresh market, Weekend Guard and two lenders on a labelled synthetic oracle, pushes the forecast +20% and prints every transaction. The lender reading the raw forecast pays out at the pushed price. The guard's capped 3% steps and band refusal show only from Friday 00:00 to Monday 23:59 UTC; on other days the guard refuses the weekend price outright, so the guarded lender lends nothing. A weekday run on 23 Dec: [push +20%](https://stellar.expert/explorer/testnet/tx/31d6910072d5c09aa49578693059b9ece085eb47529860a7a686a7687de8baa8), [raw lender lends 900 USDC on $1,000 of collateral](https://stellar.expert/explorer/testnet/tx/f07ff32cc6d08b7efefbf9af9b6e8c310d61acba7a786f60a51b03895fde1687), guarded lender refused (`PriceUnavailable`, in simulation). In the browser: [Try to fake it](https://leonardoryuta.github.io/weekend-bell/#/fake).
+<!-- TODO-ATTACK: after the weekend run (scheduled Fri 25 Dec 00:23 UTC), add "A weekend run: <refresh_mark 1>, <capped borrow>, <band refusal>" with the guarded lender's capped amount. -->
 
 ## Who it's for
 
@@ -54,7 +55,19 @@ Optional, 2.5 minutes, no wallet, CLI or key (Node 22): `git clone https://githu
 
 No lender uses it yet. Our QQQ and VOO are **stand-ins for JQQQ- and SPXUX-style collateral** (those funds price at NAV, at Monday's close, so a Monday-close market is on the roadmap).
 
-<!-- TODO-BLEND: if the contracts lane deploys a Blend v2 testnet pool on Guard v2, add a "### On a real Blend pool" subsection here: pool id, factory tx, a weekend borrow priced by the forecast next to one priced by Friday's close, and the capped push. If no-go, add one line: "A real Blend pool was not deployed; the demo lender stands in, and docs/INTEGRATE.md shows how a new Blend pool would plug in." -->
+### On a real Blend pool
+
+A Blend v2 lending pool on testnet uses **Weekend Guard v2** as its oracle: test wbTSLA as collateral, test USDC to borrow. It runs Blend's own Wasm, deployed from the code hashes Blend uploaded to testnet, not a fork. Details: [BLEND.md](contracts/weekend-guard/BLEND.md).
+
+| | |
+|---|---|
+| Blend pool `WeekendGuard` | [`CDSZ2MMA…3HTZ`](https://stellar.expert/explorer/testnet/contract/CDSZ2MMAW4TR2XCOGRCZ4D3XQ7Q74UPOV3VOSIX4CY3NHYJOI2T43HTZ) ([deployed by the pool factory](https://stellar.expert/explorer/testnet/tx/b7672f5a52e979473374f0dc7e8dcaebbf6cd96bf19d5c6b98aed3994adee323)) |
+| Its oracle, Weekend Guard v2 | [`CCIMYFD6…JXQV5`](https://stellar.expert/explorer/testnet/contract/CCIMYFD65BWZUU7W3J74MAHGOQDZZ4CKVREPF725S3CE2F3IUZ5JXQV5) |
+| Borrow 500 USDC on 10 wbTSLA, on a weeknight | [tx](https://stellar.expert/explorer/testnet/tx/f7b26490ede55cc303dcbc31355e399f00fd5e49117ffa704279c5bf0de9739e) |
+| Borrow exactly at the limit: 1 wbTSLA × $392.11 × 0.50 × 0.95 = $186.25 | [186 USDC passes](https://stellar.expert/explorer/testnet/tx/ef6016ace9fb0f40cd07ae20e01bd2d908e8e11f980794ce32a9a295dc419caa); 187 is refused (`#1205`, in simulation) |
+
+- **What it proves:** Blend's own code priced a loan from the guard. At the same moment (Wed 23 Dec, 02:05 UTC) the v1 guard returned `None`, which makes Blend revert. Guard v2 served Tuesday's Pyth close with its true timestamp, and Blend's own 24 h rule accepted it.
+- **Honest notes:** we run our own backstop, because activating a pool on Blend's shared testnet backstop takes about 168k BLND of LP, and Blend's faucet pays 5k per account. Blend fixes a pool's oracle at creation, so this is for **new** pools. The weekend path (forecast snapshots into the pool) is scheduled for weekend 2.
 
 ## Business model (planned)
 
@@ -92,7 +105,18 @@ n = 3, all priors: weekend 1 had no trades, so its forecast was our opening spre
 and the paragraph above with:
 "Weekend 2 did not run: <reason>. The settlement path is proven by weekend 1's three live settles and by the v3 real-Pyth settle and settle_late below; the guard's weekend path by its tests<, the attack demo> and the lender replay. n stays 3, all priors." -->
 
-<!-- TODO-REPLAY: when docs/BACKTEST.md has the lender replay, add one short subsection here, "### What a lender would have seen (318 past weekends)": a 4-row table (frozen Friday close / raw Sunday perp / Weekend Guard / Monday open) × (wrong liquidations, missed losses), the chart image, and one honest line: the guard bounds manipulation, not news gaps. -->
+### What a lender would have seen (318 past stock-weekends)
+
+A 75% / 85% lender, $1M lent per stock-weekend, 29 real weekends from May to Dec 2026, replayed with a push on Sunday afternoon ([BACKTEST.md](docs/BACKTEST.md#lender-replay-23-dec-2026), interactive in the app's [Lender lab](https://leonardoryuta.github.io/weekend-bell/#/lab)):
+
+| Someone fakes the weekend price | Lender reads the raw 24/7 price | Lender reads Weekend Guard |
+|---|---|---|
+| −10% for one read | 4,899 healthy borrowers liquidated | 1,167 |
+| −50% for one read | 22,069 | 1,167 |
+| +50%, then borrow and walk away | $123,543 lost per $1M | $0 (largest borrow $825k) |
+| No attack at all | 187 wrong liquidations, 21 missed | 132 wrong, **114 missed** |
+
+The guard bounds how fast and how far the price moves; it does not see news after the market's Sunday close, so with no attack it misses more. A push held for an hour inside the ±10% band passes through it.
 
 ## The skeptic's table
 
@@ -100,10 +124,10 @@ and the paragraph above with:
 |---|---|
 | "It's just a prediction market." | Its output is a price other contracts read: [guard pointed at v3](https://stellar.expert/explorer/testnet/tx/5de98e1041371b4bc5772069127aa5acd552cec60fab805810cba0c9f0ba6500), [`lastprice` read](https://stellar.expert/explorer/testnet/tx/bf30f2a2612c4203368f286033506f2525cdcbaa622d7265b0a6e2fe8b5a43b5), [lender borrow](https://stellar.expert/explorer/testnet/tx/dda81b52e4faac5f3e32e2fc6025840b7968ec33fd0450a56267a6bac3d5c1ca) (weekday, Pyth path). The first weekend snapshot is scheduled for weekend 2. <!-- TODO-MON: refresh_mark tx --> |
 | "It's another oracle guard." | Guards pick among existing oracles. No Stellar oracle has a weekend stock price, so a guard there can only freeze. Weekend Bell *makes* the missing price. |
-| "A whale can push it." | `mark_cost` prices the push in advance (step 3), and the guard caps what a lender sees. A test pushes the forecast 100× and the attacker gets no more than the band. A live capped push is scheduled for weekend 2. <!-- TODO-MON: capped push tx. TODO-ATTACK: demo:attack link --> |
+| "A whale can push it." | `mark_cost` prices the push in advance (step 3), and the guard caps what a lender sees. A test pushes the forecast 100× and the attacker gets no more than the band. Over 318 past stock-weekends a one-read −10% push wrongly liquidates 4,899 borrowers on a raw price, 1,167 through the guard ([above](#what-a-lender-would-have-seen-318-past-stock-weekends)). On testnet, `npm run demo:attack` pushes +20%: the raw lender [lends 900 USDC on $1,000](https://stellar.expert/explorer/testnet/tx/f07ff32cc6d08b7efefbf9af9b6e8c310d61acba7a786f60a51b03895fde1687) (on a weekday the guard refuses outright; its capped steps run Friday to Monday). A live capped push is scheduled for weekend 2. <!-- TODO-MON: capped push tx. TODO-ATTACK: weekend demo:attack capped-borrow tx --> |
 | "The admin picks the result." | Only Pyth's signed 09:30:00.000 message settles ([v3 settle](https://stellar.expert/explorer/testnet/tx/5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60)); if it carries Friday's price, only 09:35:00.000 does ([`settle_late`](https://stellar.expert/explorer/testnet/tx/927d82f6f7b56381273c11433b7fa1113a5a69b587494bbc63584386bdd9ba37)). The admin can swap the verifier, the main trust point: [SECURITY.md](docs/SECURITY.md). In practice, our test key signs, so we are the oracle. |
 | "The bots just copy a perp." | Largely. The market adds a range and a price to move it. In our [backtest](docs/BACKTEST.md) (318 weekends) the Sunday perp missed the open by 1.13% on average against 1.44% for Friday's close: a better centre, not thinner tails. |
-| "Will Blend read it?" | Blend calls `lastprice(Asset::Stellar(token))`, which the guard answers. But Blend reverts on a missing price or one over 24 h old ([pool.rs](https://github.com/blend-capital/blend-contracts-v2/blob/main/pool/src/pool/pool.rs)), and today's guard has none on weeknights. Guard v2 serves the last price with its true timestamp. Blend fixes a pool's oracle at creation, so this is for **new** pools. <!-- TODO-BLEND: Guard v2 id + pool link --> |
+| "Will Blend read it?" | Blend calls `lastprice(Asset::Stellar(token))`, which the guard answers. But Blend reverts on a missing price or one over 24 h old ([pool.rs](https://github.com/blend-capital/blend-contracts-v2/blob/main/pool/src/pool/pool.rs)), and today's guard has none on weeknights. Guard v2 serves the last price with its true timestamp, and a [Blend testnet pool](https://stellar.expert/explorer/testnet/contract/CDSZ2MMAW4TR2XCOGRCZ4D3XQ7Q74UPOV3VOSIX4CY3NHYJOI2T43HTZ) on it [lent on a weeknight](https://stellar.expert/explorer/testnet/tx/f7b26490ede55cc303dcbc31355e399f00fd5e49117ffa704279c5bf0de9739e), refusing $1 over its limit ([above](#on-a-real-blend-pool)). Blend fixes a pool's oracle at creation, so this is for **new** pools. |
 
 ## On-chain record (testnet)
 
@@ -115,14 +139,20 @@ Full list: [docs/TESTNET_LOG.md](docs/TESTNET_LOG.md). Check any hash: `curl -s 
 | Weekend 1 settles (18–21 Dec, v2) | [TSLA](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8), [QQQ](https://stellar.expert/explorer/testnet/tx/9425fe45e3cc8680d93b2182ac148ec89fc68c92d55b8e8e1175ecd1166cf23d), [VOO](https://stellar.expert/explorer/testnet/tx/adbfa757ce0cda84d7640842fbe93cfeecad84df43fd0df5d687420c66e8730f) |
 | Weekend 2 (24–28 Dec, v3): opens, guard snapshot, capped push, borrow, settles | TODO-MON |
 | Weekend Guard | [`CBHKP3SA…VHRBT`](https://stellar.expert/explorer/testnet/contract/CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT), [Pyth refresh](https://stellar.expert/explorer/testnet/tx/e1ba05131fc8eeeb5339eb2f552c37610dfe9bcce36bf2914084a5c6ef8505cb) |
+| Weekend Guard v2 and its Blend pool | [`CCIMYFD6…JXQV5`](https://stellar.expert/explorer/testnet/contract/CCIMYFD65BWZUU7W3J74MAHGOQDZZ4CKVREPF725S3CE2F3IUZ5JXQV5), [Pyth refresh](https://stellar.expert/explorer/testnet/tx/c8ce77dded16918520fbc41ef8acfba05d3c3e243760e79f2fed7f26c49248e8); pool [`CDSZ2MMA…3HTZ`](https://stellar.expert/explorer/testnet/contract/CDSZ2MMAW4TR2XCOGRCZ4D3XQ7Q74UPOV3VOSIX4CY3NHYJOI2T43HTZ), [borrow](https://stellar.expert/explorer/testnet/tx/f7b26490ede55cc303dcbc31355e399f00fd5e49117ffa704279c5bf0de9739e) |
 | Practice (test-key signer) | [`CDJUCKGK…QZQ3Q`](https://stellar.expert/explorer/testnet/contract/CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q), [a smart-account buy](https://stellar.expert/explorer/testnet/tx/f79e5f904b80d5322b3c6e7f31d6297c161c86e3c25c3d8b202f0a38ecf1ca5c) |
 
-Ids: [`deployments/`](deployments/) and [`contracts/weekend-guard/deployment.testnet.json`](contracts/weekend-guard/deployment.testnet.json).
+Ids: [`deployments/`](deployments/), [`contracts/weekend-guard/deployment.testnet.json`](contracts/weekend-guard/deployment.testnet.json) and [`deployment.v2.testnet.json`](contracts/weekend-guard/deployment.v2.testnet.json) (Guard v2 and the Blend pool).
 
 ## Screens
 
-<!-- TODO-SHOTS: add a 3×2 table from docs/screenshots/v4/: home.png (hero + weekend price feed panel), ticket.png (Higher/Lower ticket with "moves the forecast"), result.png (Won/Lost banner), developers.png (For developers: forecast, range, cost to move, guard status), lender-lab.png (replay chart / try to fake it), phone.png (375 px). Practice or ?mock=1 only, no live-weekend prices. Then delete the line below. The pre-redesign shots stay in docs/screenshots/ but are no longer shown. -->
-New screenshots are on the way; the live app shows the current design.
+| Home: practice round and weekend price feed | A market: ticket and forecast | Phone |
+|---|---|---|
+| <img src="docs/screenshots/v4/hero-desktop.png" alt="Home page with the practice round and the weekend price feed" width="360"> | <img src="docs/screenshots/v4/market-desktop.png" alt="A market page with the Higher or Lower ticket" width="360"> | <img src="docs/screenshots/v4/hero-phone.png" alt="Home page on a phone" width="150"> |
+| **Lender lab: 318 past stock-weekends** | **Try to fake it: cost of a push, what the guard lets through** | **Lender lab on a phone** |
+| <img src="docs/screenshots/v4/lab-desktop.png" alt="Lender lab comparing the raw 24/7 price with Weekend Guard" width="360"> | <img src="docs/screenshots/v4/fake-desktop.png" alt="Try to fake it: a push, its on-chain cost and the guard's capped steps" width="360"> | <img src="docs/screenshots/v4/lab-phone.png" alt="Lender lab on a phone" width="150"> |
+
+The live testnet app on 23 Dec. Practice prices come from Hyperliquid; the weekend price feed and Try to fake it show Pyth-derived prices (data: Pyth Network).
 
 ## What's real vs mocked
 
@@ -139,13 +169,13 @@ cd web && npm ci && npm run dev      # http://localhost:5173 (?deployment=sandbo
 cd contracts && cargo test --lib     # Windows without MSVC: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu
 ```
 
-Tests on 23 Dec: contracts 101, keeper 41 (one skips without our private Pyth archive), web 220. CI runs them on every push. Practice and live markets run 24/7 on GitHub Actions ([RUNBOOK](docs/RUNBOOK.md)).
+Tests on 23 Dec: contracts 114, keeper 57 (one skips without our private Pyth archive), web 250. CI runs them on every push. Practice and live markets run 24/7 on GitHub Actions ([RUNBOOK](docs/RUNBOOK.md)).
 
 **Docs:** [INTEGRATE](docs/INTEGRATE.md) · [SECURITY](docs/SECURITY.md) · [MECHANISM](docs/MECHANISM.md) · [ORACLE](docs/ORACLE.md) · [BACKTEST](docs/BACKTEST.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [PRACTICE](docs/PRACTICE.md) · [SPEC](docs/SPEC.md) · [interface](contracts/weekend-bell/INTERFACE.md)
 
 ## Roadmap
 
-1. Guard v2 on a real Blend testnet pool; a scorecard row per stock every weekend.
+1. The Blend pool on Blend's shared backstop, fed weekend forecasts; a scorecard row per stock every weekend.
 2. Pooled liquidity.
 3. Before mainnet: a paid Pyth plan, a timelock or 2-of-N admin, an audit, and a legal check (US range markets on stock prices are regulated, as Kalshi's CFTC registration shows).
 

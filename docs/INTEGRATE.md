@@ -82,7 +82,15 @@ On 22 Dec 2026, v3's `lastprice` for `TSLA` returns `null`: weekend 1 ran on the
 
 Point the pool's oracle at the guard and ask for `lastprice(Asset::Stellar(token))`, the call Blend already makes.
 
-> **Blend pools: use Guard v2, not this guard.** Blend v2's `load_price` unwraps `lastprice` and reverts when it is `None` or more than 24 h old ([pool.rs](https://github.com/blend-capital/blend-contracts-v2/blob/main/pool/src/pool/pool.rs)). The deployed guard returns `None` on weeknights and holidays (`StalePrice` below), so every borrow, withdrawal and liquidation in a Blend pool would revert then. The demo lender pauses cleanly instead. Guard v2 (a new instance, in progress) serves the last good price with its true timestamp, so Blend's own 24 h rule decides. A Blend pool's oracle is fixed when the pool is created, so this applies to new pools. <!-- TODO-BLEND: Guard v2 id and how to point a new pool at it -->
+> **Blend pools: use Guard v2, not this guard.** Blend v2's `load_price` unwraps `lastprice` and reverts when it is `None` or more than 24 h old ([pool.rs](https://github.com/blend-capital/blend-contracts-v2/blob/main/pool/src/pool/pool.rs)). The deployed guard returns `None` on weeknights and holidays (`StalePrice` below), so every borrow, withdrawal and liquidation in a Blend pool would revert then. The demo lender pauses cleanly instead. **Guard v2** ([`CCIMYFD65BWZUU7W3J74MAHGOQDZZ4CKVREPF725S3CE2F3IUZ5JXQV5`](https://stellar.expert/explorer/testnet/contract/CCIMYFD65BWZUU7W3J74MAHGOQDZZ4CKVREPF725S3CE2F3IUZ5JXQV5), mode `Hold`) serves the last good price with its true timestamp, so Blend's own 24 h rule decides. A Blend pool's oracle is fixed when the pool is created, so this applies to new pools.
+>
+> A new pool names Guard v2 as its oracle in the pool factory's `deploy`:
+> ```bash
+> stellar contract invoke --network testnet --source-account <admin> --id <BLEND_POOL_FACTORY> -- deploy \
+>   --admin <G…> --name MyPool --salt <32-byte hex> --oracle CCIMYFD65BWZUU7W3J74MAHGOQDZZ4CKVREPF725S3CE2F3IUZ5JXQV5 \
+>   --backstop_take_rate 1000000 --max_positions 4 --min_collateral 0
+> ```
+> Our testnet pool built this way ([`CDSZ2MMA…3HTZ`](https://stellar.expert/explorer/testnet/contract/CDSZ2MMAW4TR2XCOGRCZ4D3XQ7Q74UPOV3VOSIX4CY3NHYJOI2T43HTZ)) lent 500 USDC on 10 wbTSLA on a weeknight ([tx](https://stellar.expert/explorer/testnet/tx/f7b26490ede55cc303dcbc31355e399f00fd5e49117ffa704279c5bf0de9739e)) and refused a borrow $1 over its limit. It uses its own backstop, because activating a pool on Blend's shared testnet backstop takes about 168k BLND of LP. The full steps, reserves and keeper duties: [BLEND.md](../contracts/weekend-guard/BLEND.md) and [`scripts/blend-pool.sh`](../contracts/weekend-guard/scripts/blend-pool.sh). Someone must keep the guard fresh: a Pyth `refresh` at least daily on weekdays, `refresh_mark` at least hourly at weekends.
 
 The deployed guard's rules (`default_config()`, also the testnet config; read it with `config()`):
 
