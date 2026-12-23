@@ -31,10 +31,11 @@ All of these are **testnet keys**, stored only as GitHub Actions secrets. None i
 | | (none) | **Cannot** move traders' money. Payouts go only to traders (`claim`, `refund`) and to the funder (`withdraw_funder`, only what is not owed to traders) | | |
 | | (none) | **Cannot** upgrade the code. `weekend_bell` has no upgrade function | | Immutable by design |
 | Practice contract | same as v3 | Same code as v3, but its verifier is our mock verifier, which trusts our test signer. **In practice, we are the oracle.** | | Labelled as practice everywhere |
-| Weekend Guard | `upgrade` | Replaces the guard's code | **none** | Upgradeable because it is a demo integration |
+| Weekend Guard (deployed, `CBHKP3SA…VHRBT`) | `upgrade` | Replaces the guard's code | **none** | Upgradeable because it is a demo integration |
 | | `set_verifier`, `set_mark_oracle` | Points the guard at another Pyth verifier or another forecast source | **none** | Roadmap: emit events, add a timelock |
 | | `set_config`, `set_asset`, `remove_asset` | Changes the step cap, band and windows, and which tokens it prices | `ConfigSet`, `AssetSet`, `AssetRemoved` | `set_config` validates the values |
 | | `set_admin` | Hands over the admin role | none | The new admin must sign too |
+| Weekend Guard v2 (new instance, in progress; the guard above is untouched) | the guard's functions above, plus `set_mode`, `set_closures`, `set_fixed_price` | Switches between refusing (`Strict`) and serving the last good price with its true timestamp (`Hold`); sets market-closure dates such as holidays; gives a token a fixed price (for test USDC at $1). **A fixed price overrides the oracle for that token** | `ModeSet`, `ClosuresSet`, `FixedSet` | <!-- TODO-BLEND: confirm the final function list and the deployed id once the contracts lane ships Guard v2 --> Meant for the stablecoin leg only |
 | Demo lender | (none) | No admin. The oracle, tokens and LTV are fixed when it is deployed (LTV capped at 90%) | | Immutable |
 | Test-USDC faucet | `set_amount`, `withdraw` | Changes the drip size; takes the faucet's own test USDC | `AmountSet`, `Withdrawn` | Holds only worthless test USDC |
 | Mock verifier | (none) | Trusts one signer key, fixed when it is deployed | | Used by practice and the synthetic demo only |
