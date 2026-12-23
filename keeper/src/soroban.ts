@@ -24,6 +24,7 @@ export const sv = {
   vecI128: (a: (number | bigint)[]) => xdr.ScVal.scvVec(a.map((x) => nativeToScVal(BigInt(x), { type: "i128" }))),
 };
 
+/** weekend_bell error codes; keeper/test/errors.test.ts checks them against contracts/weekend-bell/src/errors.rs. */
 export const CONTRACT_ERRORS: Record<number, string> = {
   1: "NotFound", 2: "TradingClosed", 3: "Slippage", 4: "BadPayload", 5: "WrongTimestamp",
   6: "WrongFeed", 7: "WrongSession", 8: "WrongChannel", 9: "NotSettled", 10: "AlreadySettled",

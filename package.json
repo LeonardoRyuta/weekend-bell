@@ -10,6 +10,7 @@
     "demo:attack": "tsx keeper/src/cli.ts demo:attack",
     "status": "npm run status -w keeper --",
     "verify": "npm run --silent verify -w keeper --",
-    "test": "npm test -w keeper"
+    "test": "npm test -w keeper",
+    "check": "node scripts/check.mjs"
   }
 }

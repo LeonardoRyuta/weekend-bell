@@ -35,7 +35,8 @@ export const STATUS_FILE = process.env.WB_LIVE_STATUS_FILE ?? join(ROOT, "web", 
 const STATE_FILE = join(KEEPER_DIR, ".live-state.json"); // gitignored; only dedupes Pages dispatches
 const LOCK_FILE = join(KEEPER_DIR, ".live-oneshot.lock"); // gitignored; the tick leaves writes to a running one-shot
 const VOID_AFTER_S = 72 * 3600;
-const GUARD_ERRORS: Record<number, string> = {
+/** weekend_guard error codes; keeper/test/errors.test.ts checks them against contracts/weekend-guard/src/errors.rs. */
+export const GUARD_ERRORS: Record<number, string> = {
   1: "UnknownAsset", 2: "BadPayload", 3: "WrongFeed", 4: "WrongSession", 5: "TooFewPublishers", 6: "NoPrice",
   7: "NotNewer", 8: "FutureTimestamp", 9: "NotWeekend", 10: "NoReference", 11: "TooSoon", 12: "MarkUnavailable", 13: "BadConfig",
 };

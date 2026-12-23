@@ -8,6 +8,8 @@ on:
 permissions:
   contents: read
 
+# Every gate here also runs locally with `npm run check`. Coverage tables land in each run's summary page,
+# and the lcov reports are kept as artifacts for 14 days.
 jobs:
   contracts:
     name: contracts (fmt, clippy, test)
@@ -38,8 +40,38 @@ jobs:
         working-directory: contracts
         run: cargo test --lib
 
+  contracts-coverage:
+    name: contracts coverage (cargo llvm-cov)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: contracts
+          key: llvm-cov
+      - name: cargo llvm-cov (unit tests, test modules excluded from the report)
+        working-directory: contracts
+        run: |
+          ignore='(/test/|/test\.rs$|/tests?/)'
+          cargo llvm-cov --workspace --lib --no-report
+          cargo llvm-cov report --ignore-filename-regex "$ignore" --summary-only | tee "$RUNNER_TEMP/contracts-cov.txt"
+          cargo llvm-cov report --ignore-filename-regex "$ignore" --lcov --output-path "$RUNNER_TEMP/contracts-lcov.info"
+          { echo '### Contract coverage (cargo llvm-cov, `cargo test --lib`)'; echo '```'; cat "$RUNNER_TEMP/contracts-cov.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-contracts
+          path: ${{ runner.temp }}/contracts-lcov.info
+          retention-days: 14
+
   keeper:
-    name: keeper (lint, typecheck, test)
+    name: keeper (lint, typecheck, test + coverage)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -51,10 +83,23 @@ jobs:
       - run: npm ci
       - run: npm run lint -w keeper
       - run: npm run typecheck -w keeper
-      - run: npm test -w keeper
+      - name: test with coverage (same tests as `npm test -w keeper`, under c8)
+        working-directory: keeper
+        run: |
+          npx --yes c8@10 --reports-dir "$RUNNER_TEMP/keeper-cov" --exclude 'test/**' \
+            --reporter text --reporter lcov --reporter json-summary tsx --test test/*.test.ts
+          node -e '
+            const s = require(process.argv[1]).total, p = (k) => s[k].pct.toFixed(1) + "%";
+            console.log(`### Keeper coverage (c8)\n\n| lines | statements | branches | functions |\n|---|---|---|---|\n| ${p("lines")} | ${p("statements")} | ${p("branches")} | ${p("functions")} |`);
+          ' "$RUNNER_TEMP/keeper-cov/coverage-summary.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-keeper
+          path: ${{ runner.temp }}/keeper-cov/lcov.info
+          retention-days: 14
 
   web:
-    name: web (lint, vitest, build)
+    name: web (lint, vitest + coverage, build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -72,5 +117,19 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix lint
       - run: npm run lint
-      - run: npm test
+      - name: vitest with coverage (same tests as `npm test`; the v8 provider is installed for CI only)
+        run: |
+          npm install --no-save --no-audit --no-fund "@vitest/coverage-v8@$(node -p 'require("vitest/package.json").version')"
+          npx vitest run --coverage --coverage.provider=v8 --coverage.include='src/**' --coverage.exclude='src/**/*.test.ts' \
+            --coverage.reportsDirectory="$RUNNER_TEMP/web-cov" \
+            --coverage.reporter=text-summary --coverage.reporter=lcov --coverage.reporter=json-summary
+          node -e '
+            const s = require(process.argv[1]).total, p = (k) => s[k].pct.toFixed(1) + "%";
+            console.log(`### Web coverage (vitest, v8)\n\n| lines | statements | branches | functions |\n|---|---|---|---|\n| ${p("lines")} | ${p("statements")} | ${p("branches")} | ${p("functions")} |`);
+          ' "$RUNNER_TEMP/web-cov/coverage-summary.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-web
+          path: ${{ runner.temp }}/web-cov/lcov.info
+          retention-days: 14
       - run: npm run build
