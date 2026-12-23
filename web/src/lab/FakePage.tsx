@@ -140,14 +140,14 @@ export function FakePage() {
                   <>
                     <span className="lab-big num">{usd(toUsdc(c.v.cost), 0)}</span>
                     <span className="muted small">
-                      to move the forecast {pushText(push)}, from {usd(before)} to {usd(Number(c.v.markAfter) / 1e7)}. The cheapest single trade, from the contract&rsquo;s <code>mark_cost</code>. This testnet market is small; the cost grows in step with a market&rsquo;s depth.
+                      to move the forecast {pushText(push)}, from {usd(before)} to {usd(Number(c.v.markAfter) / 1e7)}: the capital to hold the move, from the contract&rsquo;s <code>mark_cost</code>. It grows with the market&rsquo;s depth. Bought and sold in one transaction, it costs only fees.
                     </span>
                   </>
                 ) : (
                   <>
                     <span className="lab-big">Out of reach</span>
                     <span className="muted small">
-                      This market&rsquo;s ranges stop at ±6%, so no trade can push it {pushText(push)}. On a wider test market we paid{' '}
+                      This market&rsquo;s ranges stop at ±6%, so no trade can push it {pushText(push)}. On a wide-range test stock ($100 reference) we paid{' '}
                       <a href={txUrl(WIDE_RUN.tx)} target="_blank" rel="noreferrer">
                         {usd(WIDE_RUN.cost, 0)}
                       </a>{' '}
@@ -179,10 +179,10 @@ export function FakePage() {
               </div>
             </div>
 
-            {path.length > 2 && <FakeStairs path={path} target={target} ref={ref} bandBps={GUARD_DEFAULTS.bandBps} />}
+            {path.length > 2 && <FakeStairs key={path.map((x) => x.price.toFixed(2)).join('/')} path={path} target={target} ref={ref} bandBps={GUARD_DEFAULTS.bandBps} />}
 
             <p className="muted small fake-note">
-              <Icon name="info" size={14} /> A push held over time is a trade: if Monday opens where it really was, the pushed ranges pay nothing, and anyone can trade the forecast back. A push bought and sold in one transaction costs only fees; the guard&rsquo;s caps still limit what lenders see.
+              <Icon name="info" size={14} /> A push held over time is a trade: if Monday opens where it really was, the pushed ranges pay nothing, and anyone can trade the forecast back. A push bought and sold in one transaction costs only fees; the guard&rsquo;s step cap and band still limit what lenders see.
             </p>
             <PythCredit what="Friday close" real />
           </>

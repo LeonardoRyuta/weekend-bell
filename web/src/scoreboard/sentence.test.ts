@@ -12,6 +12,6 @@ describe('scoreboard sentence', () => {
     expect(s).toMatch(/1 more had no trades, so their mark is just the starting odds/);
   });
   it('says so when nothing traded', () => {
-    expect(scoreSentence([row(27, 30, 0)], 'round')).toBe('This round had no trades, so its mark is just the starting odds. There is no crowd to score yet.');
+    expect(scoreSentence([row(27, 30, 0)], 'round')).toBe('This round had no trades, so its mark is just the starting odds. There is no forecast to score yet.');
   });
 });

@@ -54,7 +54,7 @@ export function ProofStrip() {
   );
 }
 
-/** One stock's result. With no trades there was no forecast (only the starting spread): "No bets", not scored. */
+/** One stock's result. With no trades there was no forecast (only the starting spread): "No trades", not scored. */
 export function ProofRow({ m }: { m: ScoreboardMarket }) {
   const quiet = m.trades === 0;
   const v = quiet ? null : verdict(m);
@@ -65,8 +65,8 @@ export function ProofRow({ m }: { m: ScoreboardMarket }) {
         {displayName(m.symbol)}
       </span>
       <span className="proof-cell">
-        <span className="muted small">Our forecast</span>
-        {quiet ? <span className="muted">No bets</span> : <span className={`num ${v === 'forecast' ? 'up' : ''}`}>off {missPct(m.crowdErrorBps)}</span>}
+        <span className="muted small">Forecast</span>
+        {quiet ? <span className="muted">No trades</span> : <span className={`num ${v === 'forecast' ? 'up' : ''}`}>off {missPct(m.crowdErrorBps)}</span>}
       </span>
       <span className="proof-cell">
         <span className="muted small">Friday close</span>

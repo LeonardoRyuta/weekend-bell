@@ -113,7 +113,7 @@ const FAQ: { q: string; a: ReactNode }[] = [
   },
   {
     q: 'Who takes the other side of my bet?',
-    a: <p>The contract does, with an automated market maker, so you can always buy or sell. Some trades come from our own bots; they are labelled Bot.</p>,
+    a: <p>The contract does, with an automated market maker, so you can always buy or sell. All weekend trades so far come from our house bots: test accounts we run, labelled House bot.</p>,
   },
   {
     q: 'What if the price never arrives?',

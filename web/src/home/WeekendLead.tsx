@@ -1,4 +1,4 @@
-// Home's lead, every day: the weekend price feed per stock (Friday's close, the crowd's forecast for
+// Home's lead, every day: the weekend price feed per stock (Friday's close, the market's forecast for
 // the reopening, what lenders read from Weekend Guard now), with the forecast chart for the first
 // stock that trades, and the two ways in for a judge: Try to fake it and For developers. The
 // practice game sits below. With no weekend market open (a weekday, or between weekends) it shows
@@ -223,7 +223,7 @@ export function WeekendLead({ now }: { now: number }) {
   );
 }
 
-/** The last settled weekend: Friday's close, the closing forecast ("No bets" when nobody traded) and the Monday open it settled on. */
+/** The last settled weekend: Friday's close, the closing forecast ("No trades" when nobody traded) and the Monday open it settled on. */
 export function LastTable({ rows, feed, live, mock, now = Date.now() }: { rows: LastRow[]; feed: ReturnType<typeof useFeed>; live: WeekendBellClient | null; mock: boolean; now?: number }) {
   const when = nyDate(rows[0].ref, { weekday: 'short', day: 'numeric', month: 'short' });
   return (

@@ -29,7 +29,7 @@ export interface LeadRow {
   symbol: string;
   /** Friday's close (Pyth) the weekend market started from, dollars. */
   friday: number | null;
-  /** The crowd's forecast for the reopening, dollars. */
+  /** The market's forecast for the reopening, dollars. */
   forecast: number | null;
   /** The weekend market to trade, when one is open. */
   marketId: number | null;
@@ -55,7 +55,7 @@ export interface LastRow {
   symbol: string;
   /** Friday's close (Pyth) the market started from, dollars. */
   friday: number;
-  /** The crowd's forecast when trading closed, dollars (scoreboard, else the market's implied open). null with no bets. */
+  /** The market's forecast when trading closed, dollars (scoreboard, else the market's implied open). null with no bets. */
   forecast: number | null;
   /** Nobody bet: the market only ever showed its starting spread, which is not a forecast. */
   noBets: boolean;

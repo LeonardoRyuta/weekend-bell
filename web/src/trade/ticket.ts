@@ -1,5 +1,5 @@
 // The ticket, in plain words: what you pay, what you get if it lands in your range, the most you
-// can lose, the crowd's chance, and what the button should say. Pure string formatting; tested in
+// can lose, the market's chance, and what the button should say. Pure string formatting; tested in
 // ticket.test.ts.
 
 import { nyDate, usd, type BucketRange } from '../lib/format';
@@ -15,7 +15,7 @@ export interface TicketInput {
   payouts: number[];
   /** What you pay now, fee included (USDC). */
   cost: number;
-  /** The crowd's chance (before the trade) that the price lands where this trade pays. */
+  /** The market's chance (before the trade) that the price lands where this trade pays. */
   chance: number;
   /** The same chance after this trade moves the odds, if known. */
   chanceAfter?: number;
@@ -129,7 +129,7 @@ export function formatTicket(t: TicketInput): Ticket {
   const loss = Math.max(0, t.cost - floor);
   const details: string[] = [];
   if (paying.length) {
-    if (t.chanceAfter !== undefined) details.push(`Your buy moves the crowd’s chance from ${pct(t.chance)} to ${pct(t.chanceAfter)}.`);
+    if (t.chanceAfter !== undefined) details.push(`Your buy moves the market’s chance from ${pct(t.chance)} to ${pct(t.chanceAfter)}.`);
     details.push(`Price includes a ${(t.feeBps ?? 100) / 100}% fee.`);
     details.push('If the price moves more than 1% before your buy goes through, nothing is bought and nothing is charged.');
   }
@@ -175,7 +175,7 @@ export function buyButton(s: {
   if (s.justBought) return { label: 'Bought ✓', disabled: true };
   if (!(s.budget > 0)) return { label: 'Enter an amount', disabled: true };
   if (s.allPicked) return { label: 'Pick fewer ranges', disabled: true };
-  if (!s.hasTrade) return { label: s.draw ? 'Draw above the crowd’s odds' : 'Pick a range', disabled: true };
+  if (!s.hasTrade) return { label: s.draw ? 'Draw above the market’s odds' : 'Pick a range', disabled: true };
   if (s.quote === null) return { label: 'Getting price…', disabled: true };
   if (!s.signedIn) return { label: 'Sign in to buy', disabled: false };
   if (s.balance !== null && s.balance < 0.01 && s.quote > 0) return { label: 'Get test dollars', disabled: false, fund: true };

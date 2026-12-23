@@ -159,7 +159,7 @@ export function HomePage() {
           </div>
         )
       ) : (
-        kind === 'weekend' && client.mode === 'testnet' ? <BetweenWeekends now={now} current={markets} /> : <NothingOpen kind={kind} now={now} />
+        kind === 'weekend' && client.mode === 'testnet' ? <BetweenWeekends now={now} current={markets} compact={lead} /> : <NothingOpen kind={kind} now={now} />
       )}
       </div>
 
@@ -294,7 +294,7 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow, second }: { snap:
   }, []);
 
   const ww = weekendWindow(new Date(now));
-  // Practice symbols without a Hyperliquid coin (older synthetic rounds) show the crowd's expected price.
+  // Practice symbols without a Hyperliquid coin (older synthetic rounds) show the market forecast.
   const paused = live && hl.down;
   const big = live ? hl.price : snap.impliedOpen;
   const ch = big !== null ? changeVs(ref, big) : null;
@@ -368,7 +368,7 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow, second }: { snap:
           </p>
 
           <div className="hero-figure">
-            <p className="hero-label muted">{live ? 'Live price' : practice ? 'Crowd expects' : 'Monday open forecast'}</p>
+            <p className="hero-label muted">{live ? 'Live price' : practice ? 'Forecast' : 'Monday open forecast'}</p>
             <p className="hero-num">
               <span className={`num${flash ? ` flash-${flash}` : ''}`}>
                 {big !== null ? usd(big) : paused ? '–' : <span className="skeleton" style={{ display: 'inline-block', width: 140, height: 36 }} />}

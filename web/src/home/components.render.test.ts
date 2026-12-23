@@ -135,10 +135,10 @@ describe('Home pieces', () => {
     expect(render(h(MyRounds)).length).toBeGreaterThanOrEqual(0);
     expect(render(h(FeedPanel)).length).toBeGreaterThanOrEqual(0);
   });
-  it('ProofRow shows "No bets" instead of a forecast miss for a market nobody traded', () => {
+  it('ProofRow shows "No trades" instead of a forecast miss for a market nobody traded', () => {
     const m = { marketId: 2, symbol: 'TSLA', weekend: '2026-12-18', oracle: 'pyth', crowdErrorBps: -200.5, fridayErrorBps: -201.8, bucketCount: 11, winningBucket: 7, winningRange: '', winnerFinalOdds: 0.1, winnerPriorOdds: 0.1, brier: 0.9, priorBrier: 0.9, trades: 0, settleTx: null } as never;
     const quiet = render(h('ul', null, h(ProofRow, { m })));
-    expect(quiet).toContain('No bets');
+    expect(quiet).toContain('No trades');
     expect(quiet).toContain('Not scored');
     expect(quiet).not.toContain('off 2.00%');
     expect(quiet).toContain('off 2.02%');

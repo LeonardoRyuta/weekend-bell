@@ -59,7 +59,7 @@ export interface Copy {
   disclosure: string;
   /** Column head for price ranges. */
   rangeHead: string;
-  /** The crowd's expected price, named. */
+  /** The market's forecast price, named. */
   markLabel: string;
   /** Plain explanation of that number (title attribute / details). */
   markHint: string;
@@ -89,7 +89,7 @@ export const COPY: Record<CopyMode, Copy> = {
     howSettled: (when) => `Settles on Hyperliquid’s last one-minute price before ${when}, signed by our test key. Same contract and maths as the real markets.`,
     disclosure: 'Practice round: prices from Hyperliquid (24/7), not the official exchange. Free test money.',
     rangeHead: 'Price when the round ends',
-    markLabel: 'Crowd expects',
+    markLabel: 'Market forecast',
     markHint: 'Where the odds say the price will be: the odds-weighted middle of every range.',
     priceTakenAt: (t) => `Price taken at ${t}`,
     wonHere: 'Ended here',
@@ -110,8 +110,8 @@ export const COPY: Record<CopyMode, Copy> = {
     howSettled: () => 'Settled on Pyth’s price at exactly 09:30:00.000 New York time. The contract checks it before paying anyone.',
     disclosure: 'Real stock prices from Pyth. Test money on Stellar testnet, with no value.',
     rangeHead: 'Monday open',
-    markLabel: 'Crowd expects',
-    markHint: 'The crowd’s guess for Monday’s open: the odds-weighted middle of every range. Lending apps on Stellar can read it.',
+    markLabel: 'Market forecast',
+    markHint: 'The market forecast for Monday’s open: the probability-weighted middle of every range. Lending apps on Stellar can read it.',
     priceTakenAt: (t) => `Bell rang ${t}`,
     wonHere: 'Opened here',
   },
@@ -131,8 +131,8 @@ export const COPY: Record<CopyMode, Copy> = {
     howSettled: () => 'A past weekend, reopened. It settles on Pyth’s archived 09:30:00.000 price, so the answer is already public.',
     disclosure: 'Replay of a past weekend. The open already happened, so this tests the mechanics, not your foresight.',
     rangeHead: 'Monday open',
-    markLabel: 'Crowd expects',
-    markHint: 'The crowd’s guess for the open: the odds-weighted middle of every range.',
+    markLabel: 'Market forecast',
+    markHint: 'The market forecast for the open: the probability-weighted middle of every range.',
     priceTakenAt: (t) => `Bell rang ${t}`,
     wonHere: 'Opened here',
   },
@@ -152,8 +152,8 @@ export const COPY: Record<CopyMode, Copy> = {
     howSettled: () => 'Simulated in your browser. Nothing is sent to Stellar.',
     disclosure: 'Offline demo: invented stocks and prices, simulated in this browser.',
     rangeHead: 'Monday open',
-    markLabel: 'Crowd expects',
-    markHint: 'The crowd’s guess for Monday’s open: the odds-weighted middle of every range.',
+    markLabel: 'Market forecast',
+    markHint: 'The market forecast for Monday’s open: the probability-weighted middle of every range.',
     priceTakenAt: (t) => `Bell rang ${t}`,
     wonHere: 'Opened here',
   },

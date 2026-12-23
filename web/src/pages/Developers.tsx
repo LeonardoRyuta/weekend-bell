@@ -465,7 +465,7 @@ function TrackRecord() {
               </tbody>
             </table>
           </div>
-          <p className="muted small">Weekend markets with no trades keep their starting guess, so their forecast says little. Bot trades are ours and labelled.</p>
+          <p className="muted small">Weekend markets with no trades keep their starting guess, so their forecast says little. All weekend trades so far come from our house bots (test accounts we run, labelled).</p>
         </>
       )}
       {!sample && <PythCredit what="Opening prices" real />}

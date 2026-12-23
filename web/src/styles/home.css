@@ -886,3 +886,7 @@ a.lead-tr:hover {
     line-height: 22px;
   }
 }
+/* Between weekends under the weekend lead: one short line and the way into practice. */
+.hero.between-compact {
+  grid-template-columns: 1fr;
+}

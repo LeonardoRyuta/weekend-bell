@@ -80,7 +80,7 @@ export function QuickTicket({ snap, side, onClose, onDone, resumed }: { snap: Ma
   const line = q ? usd(q.line) : '';
   const dir = side === 'higher' ? 'higher' : 'lower';
   const title = practice ? `${name} is ${dir} than ${line} at ${at}` : mode === 'mock' ? `${name} opens ${dir} than ${line}` : `${name} opens ${dir} than ${line}`;
-  const movedWhat = practice ? `the crowd’s ${at} price` : 'Monday’s forecast';
+  const movedWhat = practice ? `the ${at} forecast` : 'Monday’s forecast';
 
   const buy = async (force?: SideQuote, classic = false) => {
     if (running && !classic) return;
@@ -153,7 +153,7 @@ export function QuickTicket({ snap, side, onClose, onDone, resumed }: { snap: Ma
     notify({
       kind: 'ok',
       text: boughtText({ amount, name, side, resultAt: practice ? at : mode === 'mock' ? 'the open' : 'Monday’s open (9:30 ET)' }),
-      detail: practice ? `You moved the crowd’s ${at} price ${moveText(moved)}.` : `You moved ${name}’s Monday forecast ${moveText(moved)}.`,
+      detail: practice ? `You moved the ${at} forecast ${moveText(moved)}.` : `You moved ${name}’s Monday forecast ${moveText(moved)}.`,
       hash: tx || undefined,
       hashLabel: 'View transaction',
       actions: practice ? [{ label: 'How it works ›', href: '#/about' }] : [{ label: 'Who uses this price? ›', href: '#/developers' }],

@@ -48,13 +48,13 @@ export function FakeStairs({ path, target, ref, bandBps }: { path: Step[]; targe
           {up ? '+' : '−'}
           {bandBps / 100}% band
         </text>
-        <path className="fs-raw" d={`M${x(0)},${y(path[0].price)} V${y(target)} H${x(tEnd)}`} />
+        <path className="fs-raw" pathLength={1} d={`M${x(0)},${y(path[0].price)} V${y(target)} H${x(tEnd)}`} />
         <text className="fs-label fs-raw-label" x={W - PAD.r + 6} y={y(target) + 4}>
           Raw {usd(target)}
         </text>
-        <path className="fs-guard" d={d} />
-        {served.map((s) => (
-          <g key={s.min}>
+        <path className="fs-guard" pathLength={1} d={d} style={{ animationDuration: `${0.6 * path.length}s` }} />
+        {served.map((s, i) => (
+          <g key={s.min} className="fs-in" style={{ animationDelay: `${0.6 * (i + 1)}s` }}>
             <circle className="fs-dot" cx={x(s.min)} cy={y(s.price)} r={4} />
             <text className="fs-label fs-step" x={x(s.min) + 6} y={y(s.price) + (up ? 16 : -8)}>
               {usd(s.price)}
@@ -62,7 +62,7 @@ export function FakeStairs({ path, target, ref, bandBps }: { path: Step[]; targe
           </g>
         ))}
         {refused && (
-          <g className="fs-refused">
+          <g className="fs-refused fs-in" style={{ animationDelay: `${0.6 * path.length}s` }}>
             <line x1={x(refused.min) - 6} x2={x(refused.min) + 6} y1={y(refused.tried ?? refused.price) - 6} y2={y(refused.tried ?? refused.price) + 6} />
             <line x1={x(refused.min) - 6} x2={x(refused.min) + 6} y1={y(refused.tried ?? refused.price) + 6} y2={y(refused.tried ?? refused.price) - 6} />
             <text className="fs-label" x={x(refused.min) + 10} y={y(refused.tried ?? refused.price) + 4}>

@@ -9,8 +9,7 @@ A weekend stock price for Stellar lenders: expensive to fake, capped for safety,
 **Live app:** https://leonardoryuta.github.io/weekend-bell/ · **Try to fake it:** [#/fake](https://leonardoryuta.github.io/weekend-bell/#/fake) · Stellar **testnet**, free test money
 <!-- TODO-VIDEO: put "**▶ Video (2:30):** <link> ·" first on the line above -->
 
-<!-- TODO-STAIRCASE-GIF: the web lane replaces this image with the +20% staircase GIF ($103.00 → $106.09 → $109.27 → refused at $112.55) -->
-<img src="docs/screenshots/v4/fake-desktop.png" alt="Try to fake it: a push on the forecast, the raw feed jumps, Weekend Guard moves 3% per 5 minutes" width="720">
+<img src="docs/screenshots/v4/staircase.gif" alt="Try to fake it on the live site (read-only simulation on the latest Tesla test market): a +20% push makes the raw feed jump to $476.52; Weekend Guard steps $409.02, $421.29, $433.92 at 3% per 5 minutes and refuses $446.94, past ±10% of Friday's close" width="720">
 
 **We put 3,075 test USDC into pushing a test stock's weekend price up 20%. Lenders reading Weekend Guard saw 9%, then nothing.** ([push](https://stellar.expert/explorer/testnet/tx/2376916196df2b62a668a2192160b45e41ca7f7b5f27be9b4411a62f8dce6095), [4th step refused](https://stellar.expert/explorer/testnet/tx/79acec84302b9a37620abb675b3f42de3d639a614775c8ba00cf716785665b8c))
 

@@ -57,7 +57,7 @@ const absPct = (bps: number) => `${(Math.abs(bps) / 100).toFixed(2)}%`;
 type Kind = 'live' | 'replay' | 'practice';
 const KIND_LABEL: Record<Kind, string> = { live: 'Live', replay: 'Replays', practice: 'Practice' };
 
-/** How accurate was the weekend crowd, compared with just assuming no change? */
+/** How accurate was the weekend forecast, compared with just assuming no change? */
 export function ScoreboardPage() {
   const { client } = useApp();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
@@ -95,7 +95,7 @@ export function ScoreboardPage() {
     <div className="page leader">
       <header className="page-head">
         <div>
-          <h1 className="page-title">How good is the crowd?</h1>
+          <h1 className="page-title">How good is the forecast?</h1>
           <p className="page-sub">Was the market&rsquo;s guess closer to the real price than assuming no change?</p>
         </div>
         {sample && <span className="pill pill-practice">Example data</span>}
@@ -166,10 +166,10 @@ export function scoreSentence(list: ScoreboardMarket[], unit: string): string {
   const quietText = quiet ? ` ${quiet} more had no trades, so their mark is just the starting odds and isn’t counted.` : '';
   if (!traded.length)
     return list.length === 1
-      ? `This ${unit} had no trades, so its mark is just the starting odds. There is no crowd to score yet.`
-      : `None of these ${list.length} ${unit}s had a trade, so their marks are just the starting odds. There is no crowd to score yet.`;
+      ? `This ${unit} had no trades, so its mark is just the starting odds. There is no forecast to score yet.`
+      : `None of these ${list.length} ${unit}s had a trade, so their marks are just the starting odds. There is no forecast to score yet.`;
   const s = summarise(traded)!;
-  return `The crowd was closer to the real price than ${list[0]?.oracle === 'synthetic' ? 'the start price' : 'Friday’s close'} in ${s.crowdCloser} of ${s.count} ${unit}${s.count === 1 ? '' : 's'} that had trades. Its average miss was ${absPct(s.crowdMae)}, against ${absPct(s.fridayMae)}.${quietText}`;
+  return `The forecast (weekend trades so far are our house bots) was closer to the real price than ${list[0]?.oracle === 'synthetic' ? 'the start price' : 'Friday’s close'} in ${s.crowdCloser} of ${s.count} ${unit}${s.count === 1 ? '' : 's'} that had trades. Its average miss was ${absPct(s.crowdMae)}, against ${absPct(s.fridayMae)}.${quietText}`;
 }
 
 function ScoreSection({
@@ -197,12 +197,12 @@ function ScoreSection({
           <span className="stat-sub">{traded.length} with trades</span>
         </div>
         <div className="card stat stat-card">
-          <span className="stat-label">Crowd beat &ldquo;no change&rdquo;</span>
+          <span className="stat-label">Forecast beat &ldquo;no change&rdquo;</span>
           <span className="stat-value">{s ? `${Math.round((s.crowdCloser / s.count) * 100)}%` : '–'}</span>
           <span className="stat-sub">{s ? `${s.crowdCloser} of ${s.count} traded markets` : 'No trades yet'}</span>
         </div>
         <div className="card stat stat-card">
-          <span className="stat-label">Avg crowd miss</span>
+          <span className="stat-label">Avg forecast miss</span>
           <span className="stat-value">{s ? absPct(s.crowdMae) : '–'}</span>
           <span className="stat-sub">{s ? `vs ${absPct(s.fridayMae)} for no change` : 'No trades yet'}</span>
         </div>
@@ -217,7 +217,7 @@ function ScoreSection({
               <th scope="col">Market</th>
               <th scope="col">Date</th>
               <th scope="col" className="r">
-                Crowd miss
+                Forecast miss
               </th>
               <th scope="col" className="r">
                 No-change miss

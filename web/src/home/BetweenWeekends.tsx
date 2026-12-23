@@ -45,7 +45,7 @@ const etShort = (d: Date) => `${nyDate(d, { weekday: 'short', day: 'numeric', mo
  * included) and a way into practice. With no next open and no settlement key: a calm "Last verified
  * weekend" page.
  */
-export function BetweenWeekends({ now, current }: { now: number; current: MarketSnapshot[] | null }) {
+export function BetweenWeekends({ now, current, compact = false }: { now: number; current: MarketSnapshot[] | null; compact?: boolean }) {
   const { client, available } = useApp();
   const status = useLiveStatus();
   const { previous } = useLiveClient();
@@ -78,22 +78,26 @@ export function BetweenWeekends({ now, current }: { now: number; current: Market
     scores ?? [],
   );
   const practice = client.mode === 'testnet' && available.includes('sandbox');
+  // Under the weekend lead (which already shows the last weekend) this is a short second card.
+  const H = compact ? 'h2' : 'h1';
 
   return (
-    <section className="card hero hero-calm between" aria-labelledby="between-h">
+    <section className={`card hero hero-calm between${compact ? ' between-compact' : ''}`} aria-labelledby="between-h">
       <div className="hero-main">
         <p className="hero-status">
           <Icon name="clock" size={14} />
           <span>{calm ? 'No weekend market is scheduled' : soon ? 'Weekend markets open shortly' : `Next weekend markets: ${etShort(new Date(next.at))}`}</span>
           {!calm && !soon && <span className="num">· in {shortIn(next.at - now)}</span>}
         </p>
-        <h1 id="between-h" className="hero-title">
+        <H id="between-h" className={`hero-title${compact ? ' hero-title-2' : ''}`}>
           {calm ? 'Last verified weekend' : ww.inWeekend ? 'Stocks are closed. Markets open shortly.' : `Stocks are trading. Weekend markets open ${nyDate(new Date(next.at), { weekday: 'long' })}.`}
-        </h1>
+        </H>
         <p className="hero-sub">
           {calm
             ? 'Each result below was settled on-chain on the official opening price. New weekend markets open when settlement is covered again.'
-            : 'Here is how the last weekend ended. Practice rounds run all week in the meantime.'}
+            : compact
+              ? 'Practice rounds run all week in the meantime.'
+              : 'Here is how the last weekend ended. Practice rounds run all week in the meantime.'}
         </p>
         {practice && (
           <p>
@@ -103,6 +107,7 @@ export function BetweenWeekends({ now, current }: { now: number; current: Market
           </p>
         )}
       </div>
+      {!compact && (
       <div className="between-results">
         {results.length === 0 ? (
           <p className="muted">{current === null || (previous && prevSnaps === null) ? 'Loading the last results…' : 'No weekend has settled yet.'}</p>
@@ -126,7 +131,7 @@ export function BetweenWeekends({ now, current }: { now: number; current: Market
                   </span>
                   <span className="proof-cell">
                     <span className="muted small">Forecast</span>
-                    {noBets ? <span className="muted small">No bets</span> : <span className="num">{fc !== null ? usd(fc) : '–'}</span>}
+                    {noBets ? <span className="muted small">No trades</span> : <span className="num">{fc !== null ? usd(fc) : '–'}</span>}
                   </span>
                   <span className="proof-cell">
                     <span className="muted small">Friday close</span>
@@ -144,6 +149,7 @@ export function BetweenWeekends({ now, current }: { now: number; current: Market
         )}
         {results.length > 0 && <PythCredit what="Prices" real />}
       </div>
+      )}
     </section>
   );
 }

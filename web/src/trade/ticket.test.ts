@@ -19,7 +19,7 @@ describe('ticket text', () => {
     expect(t.chance).toBe('15% chance');
     expect(t.perDollar).toBe('$1 pays $6.24');
     expect(t.warn).toBeNull();
-    expect(t.details[0]).toBe('Your buy moves the crowd’s chance from 15% to 17%.');
+    expect(t.details[0]).toBe('Your buy moves the market’s chance from 15% to 17%.');
     expect(t.details.join(' ')).toMatch(/1% fee/);
   });
 
