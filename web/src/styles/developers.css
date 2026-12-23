@@ -7,6 +7,38 @@
 .dev .page-sub {
   max-width: 78ch;
 }
+.dev-try {
+  display: grid;
+  gap: var(--s-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.dev-try-card {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color var(--fast) var(--ease);
+}
+.dev-try-card:hover {
+  text-decoration: none;
+  border-color: var(--brand);
+}
+.dev-try-card > svg:first-child {
+  flex: none;
+  color: var(--brand);
+}
+.dev-try-card > span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dev-try-card > svg:last-child {
+  flex: none;
+  color: var(--muted);
+}
 .dev-tiles {
   display: grid;
   gap: var(--s-4);

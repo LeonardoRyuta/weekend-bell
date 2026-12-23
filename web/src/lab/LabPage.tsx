@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { usd } from '../lib/format';
 import { REPO_URL } from '../marks/onchain';
 import { REPLAY, findPush, pushLabel, pushSizes, type Mode } from './replay';
+import { LabSwitch } from './LabSwitch';
 
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const int = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -60,6 +61,7 @@ export function LabPage() {
 
   return (
     <div className="page lab">
+      <LabSwitch current="lab" />
       <header className="page-head">
         <div>
           <h1 className="page-title">Lender lab</h1>

@@ -128,6 +128,25 @@ export function DevelopersPage() {
 
       {mock && <p className="notice small">Offline demo: these tiles are simulated in your browser. The contract links below are the real testnet ones.</p>}
 
+      <nav className="dev-try" aria-label="Test it like a lender">
+        <a className="card dev-try-card" href="#/lab">
+          <Icon name="shield" />
+          <span>
+            <strong>Lender lab</strong>
+            <span className="muted small">What 318 past weekends would have cost a lender, with and without the guard</span>
+          </span>
+          <Icon name="arrowRight" size={16} />
+        </a>
+        <a className="card dev-try-card" href="#/fake">
+          <Icon name="target" />
+          <span>
+            <strong>Try to fake it</strong>
+            <span className="muted small">Pick a push, see its cost on the contract and what the guard lets through</span>
+          </span>
+          <Icon name="arrowRight" size={16} />
+        </a>
+      </nav>
+
       <section aria-labelledby="tiles-h">
         <h2 id="tiles-h" className="section-title">
           Prices now

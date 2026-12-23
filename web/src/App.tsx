@@ -33,6 +33,7 @@ const NAV: { href: string; label: string; short?: string; icon: IconName; match:
   { href: '#/markets', label: 'Markets', icon: 'grid', match: (p) => p === 'markets' || p === 'market' },
   { href: '#/bets', label: 'Portfolio', icon: 'wallet', match: (p) => p === 'bets' },
   { href: '#/developers', label: 'For developers', short: 'Developers', icon: 'code', match: (p) => p === 'developers' || p === 'scoreboard' },
+  { href: '#/lab', label: 'Lender lab', short: 'Lab', icon: 'shield', match: (p) => p === 'lab' || p === 'fake' },
   { href: '#/about', label: 'How it works', short: 'Help', icon: 'book', match: (p) => p === 'about' },
 ];
 

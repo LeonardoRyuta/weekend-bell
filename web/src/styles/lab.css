@@ -4,6 +4,10 @@
   flex-direction: column;
   gap: var(--s-5);
 }
+.lab-switch {
+  align-self: flex-start;
+  margin-bottom: calc(-1 * var(--s-2));
+}
 .lab-grid {
   display: grid;
   gap: var(--s-5);

@@ -7,6 +7,7 @@ import { contractUrl, nyDate, openDate, refUsd, toUsdc, usd } from '../lib/forma
 import { Avatar } from '../components/ui/Avatar';
 import { Icon } from '../components/ui/Icon';
 import { GUARD_DEFAULTS, guardPath, minutesToFull } from './fakeSim';
+import { LabSwitch } from './LabSwitch';
 import type { MarketSnapshot, WeekendBellClient } from '../lib/types';
 import type { MarkCostView } from '../lib/contract';
 
@@ -71,6 +72,7 @@ export function FakePage() {
 
   return (
     <div className="page lab fake">
+      <LabSwitch current="fake" />
       <header className="page-head">
         <div>
           <h1 className="page-title">Try to fake it</h1>
