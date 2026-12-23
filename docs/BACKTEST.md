@@ -182,6 +182,21 @@ What this says:
   - The guard's forecast here is the perp, not a real Weekend Bell market, and the borrower model is simple, not Blend's.
 - **Self-check:** `python replay.py --check` recomputes everything, asserts these comparisons (including the ones the guard loses) and fails if `replay.json` is stale.
 
+## Capacity: how much depth a pool needs (23 Dec 2026)
+
+Guard v2.2 (demo instances; the live guard runs v2.1) stores a weekend step only if moving the forecast one 3% step costs at least what that step could extract: `mark_cost(3%) ≥ secured × LTV × 3% × safety`. Turned round, **`capacity` = mark_cost(3%) / (3% × safety)**: the most borrowing the forecast can back now ([guard README](../contracts/weekend-guard/README.md#v22-a-cost-of-corruption-check-and-capacity-demo-instances-only)). `python backtest/capacity.py` replays the 318 weekends at the live ranges in two states, and writes `capacity.json` (aggregates only); `--check` asserts the closed form against the contract test and that the file is current.
+
+| Depth `b` | `capacity` at 1×, untraded prior | Traded to the Sunday perp: median / 95% of weekends at least |
+|---|---|---|
+| $300 (weekend 2) | $5,652 | $5,152 / $3,446 |
+| $1,000 | $18,840 | $17,173 / $11,485 |
+| $3,000 | $56,521 | $51,518 / $34,456 |
+| $10,000 | $188,404 | $171,727 / $114,853 |
+
+- Capacity is linear in `b`: about $18.8 of borrowing per $1 of depth for an untraded market, $17.2 typical once it has traded, $11.5 at the 5th percentile (a forecast already off-centre is cheaper to push one way).
+- **A $1M pool needs b ≈ $53k** (untraded), **$58k** on a typical traded weekend, **$87k** to pass on 95% of weekends, at 1×; double at 2×.
+- Limits: one-step granularity; a downward push that extracts through liquidation bonuses is not modelled separately; the quote token is taken as $1; the forecast states are modelled (prior, or the perp), not real Weekend Bell markets.
+
 ## Fee model (fixed 21 Dec 2026)
 
 An earlier version of `bt2.py` built the informed and perfect traders' target state directly as `q = b·ln(belief)`, whose cost function is always 0, so their trade cost and fees came out as zero. Trades are now buy-only moves to the target prices, as the contract's `buy` works. The pre-fee house P&L did not change (+$83, +$270, −$1,827); the fee rows are new and real.

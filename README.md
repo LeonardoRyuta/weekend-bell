@@ -42,12 +42,14 @@ Contracts and keeper: [ARCHITECTURE.md](docs/ARCHITECTURE.md). Integrating the f
 ## Proof (all on Stellar testnet)
 | | |
 |---|---|
+| **Two real Blend pools, one +20% push: the raw one lent $10,259 on $10,000; ours refused with Blend's own `#1205`** and still lent $8,549 at the real price. The push cost 922.49 USDC of capital and 18.27 USDC of fees; the raw pool keeps the bad debt (Guard v2.2, demo instances) | [raw pool lends 10,259](https://stellar.expert/explorer/testnet/tx/54498a034a6bf4a1b75f5b5daedcdc8745c21d52f8a9ebe58882ec9fcb2cf8a4), [guarded pool lends 8,549](https://stellar.expert/explorer/testnet/tx/399cf9d632bb448ae36fd7d0beb8f84af8a0a9b94e1b04fe2327069761053ede), [run](docs/TESTNET_LOG.md#attack-real-blend-two-blend-v2-pools-one-push-23-dec-2026) |
 | A real **Blend v2 pool** uses our guard as its oracle. Blend's own code lent **$186 and refused $187** | [pool](https://stellar.expert/explorer/testnet/contract/CDSZ2MMAW4TR2XCOGRCZ4D3XQ7Q74UPOV3VOSIX4CY3NHYJOI2T43HTZ), [borrow at the limit](https://stellar.expert/explorer/testnet/tx/ef6016ace9fb0f40cd07ae20e01bd2d908e8e11f980794ce32a9a295dc419caa) |
 | **A +20% push on a demo market, capped**: the guard served $103.00, $106.09, $109.27, then refused $112.55 | [$103.00](https://stellar.expert/explorer/testnet/tx/403deab829e28aa0fad873f50b927b3a29105f697e8566f3915e1705b4adc47d), [$112.55 refused](https://stellar.expert/explorer/testnet/tx/79acec84302b9a37620abb675b3f42de3d639a614775c8ba00cf716785665b8c) |
 | **A one-transaction push moved the guard $0**: buy (forecast $100 → $106), `refresh_mark`, sell back. Guard v2 stored $103.00; v2.1, live since 23 Dec, stored $100.00. The attacker paid 11.68 USDC in fees | [push tx](https://stellar.expert/explorer/testnet/tx/75016f52687be074703e916a828378c96159fdd731e019cb333d1a937a4514df), [v2.1 upgrade](https://stellar.expert/explorer/testnet/tx/688cbdf29845cc32a944ff79d65aef1537140369414ef0a4d55a1ee20ce7ce28) |
 | **Settled on Pyth's real Monday open**: weekend 1, TSLA, QQQ, VOO <!-- TODO-MON: + weekend 2 --> | [TSLA settle](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8) |
 | **318 past weekends, guard rules on a perp stand-in**: a fake +50% cost a raw-price lender $123,543 per $1M; through the guard, $0 | [Lender lab](https://leonardoryuta.github.io/weekend-bell/#/lab), [BACKTEST.md](docs/BACKTEST.md) |
-| ~600 tests, CI green; one command deploys and attacks a fresh market | `npm ci && npm run demo:attack:closure` |
+| **The report card is a contract**: an admin-less grader stores each weekend's forecast vs Friday's close vs the verified open | [grader](contracts/wb-grader/README.md), `npm run grade -- --read` |
+| ~670 tests, CI green; one command deploys and attacks a fresh market | `npm ci && npm run demo:attack:blend` |
 
 **Honest status:** testnet only; no lender uses it yet; weekend trades come from our own house bots, not users; QQQ/VOO stand in for JQQQ/SPXUX; not audited. [Real vs mocked](#whats-real-vs-mocked) · [Risk page](docs/RISK.md).
 
@@ -95,14 +97,14 @@ Amounts have 7 decimals: `"cost":"2184076755"` is $218.41 of test USDC. That is 
 |---|---|
 | **Working product (30)** | [Live app](https://leonardoryuta.github.io/weekend-bell/) any hour; weekend 1 [settled on Pyth](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8); a [Blend pool borrow](https://stellar.expert/explorer/testnet/tx/ef6016ace9fb0f40cd07ae20e01bd2d908e8e11f980794ce32a9a295dc419caa) priced by the guard; `npm run demo:attack:closure`; weekend 2 graded in public on Mon 28 Dec <!-- TODO-MON --> |
 | **Innovation (25)** | A price made by a market, served as SEP-40 with a range and the capital to move it; settlement on one exact signed Pyth message, with a stale-open fallback ([ORACLE.md](docs/ORACLE.md)); a guard that holds the last good price on holidays ([SECURITY.md](docs/SECURITY.md)) |
-| **Market fit (25)** | Blend's own Wasm lent against it ([below](#on-a-real-blend-pool)); [where this fits](#where-this-fits); [who pays](#business-model-planned). No lender uses it yet |
-| **Code quality (20)** | Tests: contracts 131, keeper 127, web 370; line coverage about 96% / 82% / 68%; CI on every push; on-chain Wasm matches `dist/` sha256; [SECURITY.md](docs/SECURITY.md), [RISK.md](docs/RISK.md), [internal review](docs/REVIEW_CONTRACT.md) |
+| **Market fit (25)** | Blend's own Wasm lent against it ([below](#on-a-real-blend-pool)), and two Blend pools under attack showed the difference (`demo:attack:blend`); `capacity` tells a pool how much it can safely lend; [where this fits](#where-this-fits); [who pays](#business-model-planned). No lender uses it yet |
+| **Code quality (20)** | Tests: contracts 156, keeper 129, web 385; line coverage about 96% / 82% / 68%; CI on every push; on-chain Wasm matches `dist/` sha256; [SECURITY.md](docs/SECURITY.md), [RISK.md](docs/RISK.md), [internal review](docs/REVIEW_CONTRACT.md) |
 
 ## Where this fits
 
 > Script3, Blend's developer, after the YieldBlox exploit (a thin market, Sunday 22 Feb 2026, 00:10 UTC): **"Exploiting the oracle just becomes a cost function."** ([post](https://x.com/script3official/status/2029289721114051073))
 >
-> Weekend Bell puts one input of that function on chain: the capital a push needs (`mark_cost`). The guard caps what the push buys.
+> Weekend Bell prices that function on chain. `mark_cost` is the capital a push needs; the guard caps what it buys; and **`capacity`** (Guard v2.2) turns the cost into a limit: the most borrowing the forecast can back right now. About **$18.8 of borrowing per $1 of depth** at 1×: b = $300 backs ≈ $5.6k, $3k ≈ $56.5k, $10k ≈ $188k. A $1M pool needs b ≈ $58k on a typical weekend, $87k on 95% of them ([BACKTEST](docs/BACKTEST.md#capacity-how-much-depth-a-pool-needs-23-dec-2026)). Live, at b = 300, that is thin, and the guard says so on chain. The live guard runs v2.1; v2.2 runs on demo instances.
 
 The ecosystem is adding limits. Weekend Bell supplies the weekend price they apply to.
 - **Reflector**, Stellar's main oracle, added a step cap on 22 Dec 2026: a price moves at most 2% per minute ([commit](https://github.com/reflector-network/reflector-node/commit/cb138a3c94)). Weekend Guard's 3% per 5 minutes is the same idea, for stocks.
@@ -166,6 +168,8 @@ Nothing earns money yet.
 | Service fee per market-weekend | $100 | $250 | $500 |
 | Protocol share of the 1% fee | $10 | $60 | $300 |
 | **Protocol revenue a year** (× 52) | **≈ $17k** | **≈ $242k** | **≈ $2.1M** |
+
+**Capacity sizes the deal.** "How much depth does a pool need?" is now a number the guard computes on chain. A pool can set its weekend borrow cap to `capacity` and pay nothing, or sponsor the depth it wants to lend against: $1M of weekend borrowing needs b ≈ $53k–87k at 1×, double at 2× safety. That is the sponsor's product.
 
 **The honest catch.** Depth is not what keeps a lender safe: a flash push costs only fees at any depth. The guard keeps lenders safe, and it is free. Depth makes a held push tie up more capital and widens the range the market can express. It also has a worst case: about $4.6k per stock-weekend at b = $1k, more than a $1M pool earning 5% takes in a month (about $960 a week). So sponsorship pays only for issuers or for pools with several million of stock collateral, which is the DTCC column, not today. Our backtest's average for the funder was +$127 per market at b = $1k, against one simulated strategy; worst market −$4.6k. Break-even is about 10 sponsored markets at $250 (a Pyth plan plus one part-time operator).
 
@@ -260,7 +264,7 @@ cd web && npm ci && npm run dev      # http://localhost:5173 (?deployment=sandbo
 cd contracts && cargo test --lib     # Windows without MSVC: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu
 ```
 
-Tests on 23 Dec: contracts 131, keeper 127 (one skips without our private Pyth archive), web 370. CI runs them on every push and posts line coverage for all three in the run summary; `npm run check` runs the same gates locally. Practice and live markets run 24/7 on GitHub Actions ([RUNBOOK](docs/RUNBOOK.md)).
+Tests on 23 Dec: contracts 156, keeper 129 (one skips without our private Pyth archive), web 385. CI runs them on every push and posts line coverage for all three in the run summary; `npm run check` runs the same gates locally. Practice and live markets run 24/7 on GitHub Actions ([RUNBOOK](docs/RUNBOOK.md)).
 
 **Docs:** [RISK](docs/RISK.md) · [INTEGRATE](docs/INTEGRATE.md) · [SECURITY](docs/SECURITY.md) · [MECHANISM](docs/MECHANISM.md) · [ORACLE](docs/ORACLE.md) · [BACKTEST](docs/BACKTEST.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [PRACTICE](docs/PRACTICE.md) · [SPEC](docs/SPEC.md) · [MONDAY](docs/MONDAY.md) · [interface](contracts/weekend-bell/INTERFACE.md)
 
