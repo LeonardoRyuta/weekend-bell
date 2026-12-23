@@ -1,6 +1,8 @@
 # DoraHacks submission: Stellar Hacks: Full Orbit
 
-Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked TODO: the video link (TODO-VIDEO), the weekend 2 results and proof transactions after the Mon 28 Dec settle (TODO-MON).
+Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked TODO: the video link (TODO-VIDEO), the weekend 2 results and proof transactions after the Mon 28 Dec settle (TODO-MON; ready-made wording in [MONDAY.md](MONDAY.md)), and the Guard v2 upgrade wording (TODO-GUARDFIX).
+
+**Rules note:** every weekend trade comes from our house bots (`wb-alice`, `wb-bob`, `wb-carol`). Never describe them as users or traders.
 
 **Logo and banner:** [`docs/brand/logo-1024.png`](brand/logo-1024.png) (square, also [512 px](brand/logo-512.png) and [SVG](brand/logo.svg)) for the BUIDL logo; [`docs/brand/banner-1200x630.png`](brand/banner-1200x630.png) for the BUIDL cover and the repo's social preview.
 
@@ -10,20 +12,20 @@ Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked T
 
 ## Tagline (≤ 140 characters)
 
-> A weekend stock price for Stellar lenders that costs money to fake and gets graded every Monday.
+> A weekend stock price for Stellar lenders: expensive to fake, capped for safety, graded by Monday's bell.
 
-(96 characters)
+(105 characters). Category label: **The weekend oracle for tokenized stocks on Stellar.** Hook: **We put 3,075 test USDC into pushing a test stock's weekend price up 20%. Lenders saw 9%, then nothing.**
 
 ## Vision (a few lines)
 
-> Stocks now trade at weekends, but thinly, and one trade can move the price. Stellar lenders can't read a weekend stock price at all. Weekend Bell turns a market into a SEP-40 price feed with a range and an on-chain cost to fake it, guards it for lenders, and grades it against Pyth's signed Monday open.
+> Stocks close for 65 hours a week; tokenized stocks don't. A weekend price now exists off-chain, but no Stellar contract can read it, nobody publishes what it costs to move, and nobody grades it. Weekend Bell makes one on chain: a market's forecast served as a SEP-40 price with a range and the capital it takes to move it, capped for lenders by Weekend Guard, and graded against Pyth's signed Monday open.
 
 ## Links
 
 - **Repo:** https://github.com/LeonardoRyuta/weekend-bell
 - **Live app:** https://leonardoryuta.github.io/weekend-bell/ (practice at any hour; **For developers** in the header shows the feed)
 - **Demo video:** TODO-VIDEO
-- **Security and admin powers:** [`docs/SECURITY.md`](SECURITY.md); **integration guide:** [`docs/INTEGRATE.md`](INTEGRATE.md)
+- **Risk page:** [`docs/RISK.md`](RISK.md); **security and admin powers:** [`docs/SECURITY.md`](SECURITY.md); **integration guide:** [`docs/INTEGRATE.md`](INTEGRATE.md)
 - **Contract v3 (testnet):** [`CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D`](https://stellar.expert/explorer/testnet/contract/CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D)
 - **Real-Pyth settle (v3):** [`5e8b861d…`](https://stellar.expert/explorer/testnet/tx/5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60); **stale-open `settle_late`:** [`927d82f6…`](https://stellar.expert/explorer/testnet/tx/927d82f6f7b56381273c11433b7fa1113a5a69b587494bbc63584386bdd9ba37)
 - **Live weekend 1 settles (18–21 Dec):** [TSLA](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8), [QQQ](https://stellar.expert/explorer/testnet/tx/9425fe45e3cc8680d93b2182ac148ec89fc68c92d55b8e8e1175ecd1166cf23d), [VOO](https://stellar.expert/explorer/testnet/tx/adbfa757ce0cda84d7640842fbe93cfeecad84df43fd0df5d687420c66e8730f)
@@ -42,7 +44,7 @@ Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked T
 
 **The fix.** Each stock gets one market per weekend on where Monday opens, split into price ranges. The contract is always the counterparty, so the odds always exist. They give a forecast, a likely range and the capital one trade needs to move it (`mark_cost`), published after every trade as a SEP-40 feed. Live forecasts can't leave about ±7% of Friday's close. **Weekend Guard**, a SEP-40 router a lending pool points at, serves it at weekends, at most 3% per step and never beyond ±10% of Friday's close. On Monday the contract settles on Pyth Pro's signed price at exactly 09:30:00.000, checked by Pyth's verifier on chain, so nobody picks the result. Then the forecast is scored by a rule fixed in advance, always with n.
 
-**Try it:** open the site, press Higher or Lower on the Tesla practice round, and buy $10 of free test money. Everything is on testnet.
+**Try it:** open the site and press **Try to fake it**: pick a push, see the capital it needs and what the guard lets through. Then try practice: Higher or Lower on Tesla, $10 of free test money. Everything is on testnet.
 
 ## Who it's for
 
@@ -55,9 +57,11 @@ No lender uses it yet, and we say so.
 ## Business model (planned)
 
 - Reading the feed is free.
-- Traders pay a 1% fee to the market's funder. In our 318-weekend backtest, the funder averaged +$127 per market at depth b = $1,000 against a trader using the Sunday perp signal.
-- Lenders sponsor depth, so a push ties up more capital and is harder to hold. The worst case is fixed up front, like an oracle fee: at b = $1,000, moving the forecast +1% costs about $156 and the funder's worst case is about $4,600 a weekend. Both scale linearly with b.
-- Later, pooled liquidity lets many funders share each market.
+- A sponsor (a lender, or an issuer that wants its token used as collateral) pays a flat fee per stock per weekend and funds the market's depth, with a worst case fixed in advance (about $4.6k at b = $1k).
+- Traders pay a 1% fee; we propose a 20% protocol share.
+- Scenarios (all inputs assumptions): about $17k a year at a 3-stock pilot, about $242k at 15 stocks after DTCC's 2027 launch, about $2.1M at 50. Break-even is about 10 sponsored markets.
+- **The honest catch:** depth does not keep a lender safe (a flash push costs only fees at any depth); the guard does, for free. So sponsorship pays only for issuers or pools with several million of stock collateral, which is the DTCC column, not today. Details: [README](../README.md#business-model-planned).
+
 
 ## Answers by judging criterion
 
@@ -83,7 +87,9 @@ No lender uses it yet, and we say so.
 - **Blend, honestly.** Blend calls `lastprice(Asset::Stellar(token))`, which the guard answers. Blend also reverts on a missing price or one older than 24 h, and the first guard has none on weeknights. Guard v2 serves the last good price with its true timestamp. A pool's oracle is fixed at creation, so this is for new pools. **A real Blend v2 pool on testnet** (Blend's own Wasm, our own backstop because the shared testnet backstop needs about 168k BLND of LP to activate a pool) uses Guard v2 as its oracle. On a weeknight, when the v1 guard returned `None`, it lent 500 USDC on 10 wbTSLA, and a second borrower got exactly the $186 limit priced from the guard; $187 was refused (`#1205`). Weekend snapshots into the pool are scheduled for weekend 2.
 - **What a lender buys** is a range, a manipulation cost and a public grade, not a higher LTV. Our backtest shows a weekend price narrows the centre (1.13% average miss against 1.44% for Friday's close) but not the tails, which were news after Sunday trading. Our lender replay over the same 318 stock-weekends applies the guard's rules to a perp stand-in, not a real Weekend Bell market ([BACKTEST.md](BACKTEST.md#lender-replay-23-dec-2026), interactive at [#/lab](https://leonardoryuta.github.io/weekend-bell/#/lab)): a one-read −10% push wrongly liquidates 4,899 healthy borrowers through a raw 24/7 price against 1,167 through the guard; a +50% push lets a borrower walk away with $123,543 per $1M from a raw price against $0 through the guard. With no attack the guard costs something: 132 wrong liquidations against 187, but 114 missed against 21, because the forecast stops at Sunday's close. A push held for an hour inside the band passes through, and live forecasts can't leave about ±7%, so the ±10% band only binds in the attack demo.
 - **What a lender gains, quantified** ([BACKTEST.md](BACKTEST.md#what-a-lender-gains-23-dec-2026)): against the options a pool has today (pause, frozen close, frozen close with a haircut, raw perp), per $1M lent per stock-weekend. To flag as much at-risk debt as the guard, a frozen price needs a 0.95% haircut that costs borrowers about twice as much in wrongful liquidations ($872 against $445). At the same $0 loss to a +50% push, the guard keeps a 75% loan limit where a raw perp must drop to 59.6% (26% more lending). Pausing closes lending for the weekend. Bad debt was $0 for every option on these weekends, the perp flags more risk, and a frozen close can't be pushed at all.
-- **Stellar knows what a pushable price costs.** In Feb 2026 about $10M left a Blend-based YieldBlox pool whose collateral was priced from a thin DEX market ([Bankless](https://www.bankless.com/read/news/lending-market-blend-suffers-10m-exploit)).
+- **Stellar knows what a pushable price costs.** In Feb 2026 about $10M left the Blend-based YieldBlox pool, priced from a thin market, at 00:10 UTC on a Sunday ([BlockSec](https://blocksec.com/blog/yieldblox-dao-incident-on-stellar-oracle-misconfiguration-enabled-a-10m-drain)). Script3, Blend's developer: "Exploiting the oracle just becomes a cost function" ([post](https://x.com/script3official/status/2029289721114051073)). Weekend Bell puts the capital a push needs on chain, and the guard caps what it buys.
+- **Where this fits.** Reflector added a 2%-per-minute step cap on 22 Dec 2026; the Blend v3 proposal adds a per-reserve `max_price_age`. The ecosystem is adding limits; Weekend Bell supplies the weekend price they apply to. Multi-oracle guards can read it as one more source.
+- **Size.** Tokenized stocks are $3.6B across chains, but only about $30M is lent against anywhere. On Stellar, RWAs are $5B, and JQQQ holds $4.6M with $0 in DeFi. DTCC brings tokenized stocks to Stellar in H1 2027.
 - **Business model:** see above.
 
 ### Code quality (20)
