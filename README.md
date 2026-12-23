@@ -152,6 +152,8 @@ Ids: [`deployments/`](deployments/), [`contracts/weekend-guard/deployment.testne
 | Home: practice round and weekend price feed | A market: ticket and forecast | Phone |
 |---|---|---|
 | <img src="docs/screenshots/v4/hero-desktop.png" alt="Home page with the practice round and the weekend price feed" width="360"> | <img src="docs/screenshots/v4/market-desktop.png" alt="A market page with the Higher or Lower ticket" width="360"> | <img src="docs/screenshots/v4/hero-phone.png" alt="Home page on a phone" width="150"> |
+| **Home on a weekend (`?weekend=1` previews it): the price lenders read** | | **Weekend home on a phone** |
+| <img src="docs/screenshots/v4/weekend-hero-desktop.png" alt="Home while stocks are shut: Friday close, forecast, Monday open and what lenders get now, per stock" width="360"> | | <img src="docs/screenshots/v4/weekend-hero-phone.png" alt="Weekend home on a phone" width="150"> |
 | **Lender lab: 318 past stock-weekends** | **Try to fake it: cost of a push, what the guard lets through** | **Lender lab on a phone** |
 | <img src="docs/screenshots/v4/lab-desktop.png" alt="Lender lab comparing the raw 24/7 price with Weekend Guard" width="360"> | <img src="docs/screenshots/v4/fake-desktop.png" alt="Try to fake it: a push, its on-chain cost and the guard's capped steps" width="360"> | <img src="docs/screenshots/v4/lab-phone.png" alt="Lender lab on a phone" width="150"> |
 
