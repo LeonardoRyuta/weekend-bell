@@ -1,6 +1,6 @@
 # AGENTS.md: run and verify Weekend Bell
 
-Machine-oriented instructions. Human overview: [README.md](README.md); integrating the feed: [docs/INTEGRATE.md](docs/INTEGRATE.md). Weekend Bell is a weekend price feed for US stocks: a fully paid LMSR range market whose implied Monday open is served as a SEP-40 feed (`lastprice`), read by Weekend Guard, and settled on Pyth's signed Monday open. Everything targets **Stellar testnet**; no command spends real money.
+Machine-oriented instructions. Human overview: [README.md](README.md); integrating the feed: [docs/INTEGRATE.md](docs/INTEGRATE.md); keys and admin powers: [docs/SECURITY.md](docs/SECURITY.md). Weekend Bell is a weekend price feed for US stocks: a fully paid LMSR range market whose implied Monday open is served as a SEP-40 feed (`lastprice`), read by Weekend Guard, and settled on Pyth's signed Monday open. Everything targets **Stellar testnet**; no command spends real money.
 
 ## Requirements
 - Node 22.18+ and npm (web/lint needs 22.18; `engines` says so in every package.json). Internet access to `soroban-testnet.stellar.org`, `horizon-testnet.stellar.org`, `friendbot.stellar.org` (and `channels.openzeppelin.com` for the web app's fee sponsorship).
@@ -20,7 +20,7 @@ Machine-oriented instructions. Human overview: [README.md](README.md); integrati
 | Install | `npm ci` | exit 0 |
 | Keeper tests | `npm test` | `# tests 41`, `# pass 40`, `# skipped 1` (archived-Pyth test skipped on a fresh clone; 41 pass with the local archive), `# fail 0` |
 | Keeper lint/types | `npm run lint -w keeper && npm run typecheck -w keeper` | exit 0, no output from eslint/tsc |
-| Web tests | `cd web && npm ci && npm test` | `Test Files 36 passed`, `Tests 200 passed` (count as of 22 Dec; grows as tests are added) |
+| Web tests | `cd web && npm ci && npm test` | `Test Files 40 passed`, `Tests 220 passed` (count as of 23 Dec; grows as tests are added) |
 | Web build | `cd web && npm run build` | `dist/` written, exit 0 |
 | Web dev | `cd web && npm run dev` | `http://localhost:5173/`; add `?deployment=sandbox` for practice rounds (the hosted build picks practice or live by the clock), `?mock=1` for the offline mock (header button **Sign in** uses a demo wallet that starts with 1,000 test dollars), `?aa=0` to turn smart accounts off |
 | Contract tests | `cd contracts && cargo test --lib` | `weekend_bell` 58, `wb_weekend_guard` 31, lender 4, faucet 5, mock verifier 3 passed (cold build ~5 min) |

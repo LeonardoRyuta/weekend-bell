@@ -21,11 +21,11 @@ flowchart LR
 - **How a lender uses it.** [Weekend Guard](../contracts/weekend-guard/README.md) serves Pyth's verified price on weekdays and, inside the weekend window, a snapshot of the mark taken by the permissionless `refresh_mark`: at most every 5 minutes, at most 3% from the previous snapshot, refused (or clamped) beyond ±10% of Friday's close, never older than 1 hour. The demo lender calls the guard's `lastprice(Stellar(wbTSLA))` and fails closed on `None`.
 - **On testnet.** The guard's mark oracle is set to v3 ([`5de98e10…`](https://stellar.expert/explorer/testnet/tx/5de98e1041371b4bc5772069127aa5acd552cec60fab805810cba0c9f0ba6500)); a real Pyth refresh, a `lastprice` read and a lender borrow are in [`TESTNET_LOG.md`](TESTNET_LOG.md#weekend-guard-and-demo-lender-21-dec-2026). Those ran on a weekday (Pyth path). The weekend path runs from Fri 25 Dec 20:00 UTC; until then it is covered by the guard's 31 tests and the lender's 4, including a 100x push on the mark.
 
-Read it yourself against the practice rounds (synthetic prices):
+Read it yourself against the practice rounds (Hyperliquid prices signed by our test key, not Pyth data):
 
 ```bash
-stellar contract invoke --network testnet --source-account <any funded testnet key> --send=no \
-  --id CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q -- lastprice --asset '{"Other":"SYNTH_A"}'
+stellar contract invoke --network testnet --source-account <any funded testnet address> --send=no \
+  --id CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q -- lastprice --asset '{"Other":"TSLA"}'
 ```
 
 ## Settlement on one signed Pyth message

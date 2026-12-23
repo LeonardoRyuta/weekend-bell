@@ -70,8 +70,8 @@ Both files are gitignored and testnet only.
 | Command | What it does |
 |---|---|
 | `npm run deploy [-- --wasm <path>] [--token-only] [--keep-contract]` | Creates/funds identities (friendbot), creates classic `USDC` issued by `wb-admin` and its SAC, adds trustlines and funds `wb-funder` (100k) and bots (10k each), uploads + deploys `weekend_bell` with `(admin, token, pyth verifier)`, writes `deployments/testnet.json` and `web/public/deployments.json`. Idempotent for identities/token. |
-| `npm run sandbox:deploy [-- --edges v2\|v3] [--fund 20000] [--verifier <C...>]` | Creates the **rolling practice sandbox** (**synthetic oracle**: not Pyth data). Admin and funder are one identity, `wb-sbx-admin`. It deploys its own `weekend_bell` on the existing mock verifier (which trusts the sandbox test signer, `~/.wbsecrets/sandbox-signer.key`, outside the repo), trading the official test USDC with the official faucet. It registers SYNTH_A/B/C, funds the funder from `wb-admin` once, and writes `deployments/sandbox.json` and `web/public/deployments.sandbox.json` with `"rolling": true`, the schedule and the labelled sandbox bots. |
-| `npm run sandbox:cycle [-- --dry-run] [--no-create] [--no-bots]` | One rolling-sandbox step. `.github/workflows/sandbox-runner.yml` runs it 20 s after every :00 and :30 UTC slot. (1) It settles the rounds opening at that slot, using a synthetic signed open at exactly `open_ts`. (2) It withdraws the funder's leftover. (3) It starts the next SYNTH_A/B/C rounds. Each round lasts 60 minutes: trading closes 5 min before its open, and it opens and settles at the slot an hour after it started. Two generations overlap, so a round is always trading. After downtime, it also fills the next slot if 15 or more minutes of trading are left. Prices follow a seeded, mean-reverting random walk (sd about 0.8% per round, with occasional 2–4% jumps). The seed is derived from the signer key, so prices are unpredictable but reproducible. The step is idempotent (one round per symbol per open slot) and safe if a run is late or repeated. In CI the keys come from `WB_SECRET_SBX_ADMIN` and `WB_SANDBOX_SIGNER_KEY`. Two labelled noise bots, with keys derived from the admin secret, trade small amounts on new markets. |
+| `npm run sandbox:deploy [-- --edges v2\|v3] [--fund 20000] [--verifier <C...>]` | Creates the **practice sandbox** (prices signed by a test key, not Pyth data). Admin and funder are one identity, `wb-sbx-admin`. It deploys its own `weekend_bell` on the existing mock verifier (which trusts the sandbox test signer, kept outside the repo), trading the official test USDC with the official faucet. It registers the practice feeds (TSLA, US100, US500), funds the funder from `wb-admin` once, and writes `deployments/sandbox.json` and `web/public/deployments.sandbox.json` with `"rolling": true`, the schedule and the labelled sandbox bots. |
+| `npm run sandbox:cycle [-- --dry-run] [--no-create] [--bots]` | One practice step, priced by Hyperliquid's 24/7 `xyz` perps ([docs/PRACTICE.md](../docs/PRACTICE.md)). `.github/workflows/sandbox-runner.yml` runs it 20 s after :00, :25, :30 and :55 UTC. At :25 and :55 it opens the next 30-minute round per symbol (Tesla, US100, US500), with the Hyperliquid 1-minute close as its start price; at :00 and :30 it settles the round that just ended on the close of the 1-minute candle ending then, and withdraws the funder's leftover. Trading closes 5 minutes before each result. If Hyperliquid is unreachable, no round opens and no price is invented. The step is idempotent and safe if a run is late or repeated. In CI the keys come from `WB_SECRET_SBX_ADMIN` and `WB_SANDBOX_SIGNER_KEY`. Labelled noise bots are off by default (`--bots` turns them on). The old SYNTH_A/B/C random-walk rounds are retired. |
 | `npm run extend-ttl` | Extends to the network maximum (about 180 days): the instance and code TTLs of official and sandbox `weekend_bell`, the USDC SAC, the faucet, the mock verifier and the Pyth testnet verifier, plus the USDC balance entries held by those contracts. |
 | `npm run withdraw -- <id>...` | Funder withdraws a settled or voided market's leftover. |
 | `npm run set-feeds` | Admin registers TSLA->1435, QQQ->1363, VOO->1472 (v2 needs this before `create_market`; `deploy` does it automatically). |
@@ -115,22 +115,15 @@ Blend that reject older marks.
 
 The repository is public, so GitHub-hosted runners are free and unmetered.
 
-- **Rolling sandbox: `.github/workflows/sandbox-runner.yml`.**
+- **One self-relaying runner: `.github/workflows/sandbox-runner.yml`.**
   GitHub cron runs arrive minutes to hours late, too late for 30-minute rounds. So one long job loops for about 5 h 40 min:
-  - It runs `sandbox:cycle` 20 s after every :00 and :30 UTC slot. Each cycle settles the rounds opening at that slot, withdraws, and starts a 60-minute round per symbol. Two generations overlap, so a round is always open for trading.
-  - It dispatches `pages.yml` hourly to refresh the hosted scoreboard.
-  - Before the 6 h job limit, it dispatches itself again (`actions: write` on `GITHUB_TOKEN`).
-  - A failed cycle is logged and the loop continues.
+  - **`sandbox` job (practice):** runs `sandbox:cycle` 20 s after :00, :25, :30 and :55 UTC. At :25 and :55 it opens the next 30-minute round per symbol on the Hyperliquid 1-minute close; at :00 and :30 it settles the round that just ended and withdraws. Secrets: `WB_SECRET_SBX_ADMIN` and `WB_SANDBOX_SIGNER_KEY` only.
+  - **`live` job (weekend markets):** runs only when the repository variable `LIVE_WEEKEND_ENABLED` is `true` (on since 22 Dec). It runs `live:tick` every 5 minutes, which decides from chain state and the clock what to do (open, guard refresh, bot trades, settle with retries, claims, the site's status file), plus the timed open at the session close. It runs on its own machine, so the practice job never sees the live keys.
+  - It dispatches `pages.yml` to refresh the hosted scoreboard and status.
+  - Before the 6 h job limit, it dispatches itself again (`actions: write` on `GITHUB_TOKEN`). A failed cycle is logged and the loop continues.
   - A cron every 3 h is only a watchdog: it restarts the chain if a relay was lost, and exits at once when a runner is already going.
-  - Start it once with `gh workflow run sandbox-runner.yml`.
-  - Stop it by cancelling the run (`gh run cancel <id>`) and disabling the workflow (`gh workflow disable sandbox-runner.yml`).
-  - Code changes take effect at the next relay.
-  - Secrets: `WB_SECRET_SBX_ADMIN` and `WB_SANDBOX_SIGNER_KEY` only.
-  - `sandbox-keeper.yml` is now a manual single cycle.
-- **Live weekends: `.github/workflows/live-weekend.yml`.** It is disabled.
-  - It runs only when the repository variable `LIVE_WEEKEND_ENABLED` is `true`, and it needs the official testnet keys and the Pyth key as repo secrets. The file header lists them.
-  - Each task (`open`, `bots`, `guard`, `settle`) is a manual dispatch with a start time. It sleeps until then, relaying across the 6 h limit the same way.
-  - The weekend 2 dispatch commands are in the file header.
+  - Start it once with `gh workflow run sandbox-runner.yml`. Stop it by cancelling the run (`gh run cancel <id>`) and disabling the workflow (`gh workflow disable sandbox-runner.yml`). Code changes take effect at the next relay.
+- **Manual backups.** `sandbox-keeper.yml` runs one practice cycle. `live-weekend.yml` runs one live task (`open`, `bots`, `guard`, `settle`) as a manual dispatch with a start time; its header lists the secrets it needs. The operator timeline is in [docs/RUNBOOK.md](../docs/RUNBOOK.md).
 
 ## Building the contract on this Windows machine
 There is no MSVC `link.exe`, so build with the GNU host toolchain through the Stellar CLI (soroban-sdk 30 requires that):
