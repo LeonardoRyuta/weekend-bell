@@ -14,7 +14,7 @@ Weekend Bell's risks, laid out under the headings of SDF's [Stellar DeFi securit
 
 ## Security audits
 
-No third-party audit. An internal review of `weekend_bell` found a critical void-refund bug (C1) and others; each fix has a regression test ([REVIEW_CONTRACT.md](REVIEW_CONTRACT.md)). Tests on 23 Dec: contracts 131, keeper 125, web 370; line coverage about 96%, 82% and 68%. CI runs them on every push. An audit comes before any mainnet use.
+No third-party audit. An internal review of `weekend_bell` found a critical void-refund bug (C1) and others; each fix has a regression test ([REVIEW_CONTRACT.md](REVIEW_CONTRACT.md)). Tests on 23 Dec: contracts 131, keeper 127, web 370; line coverage about 96%, 82% and 68%. CI runs them on every push. An audit comes before any mainnet use.
 
 ## Disclosure
 

@@ -94,7 +94,7 @@ No lender uses it yet, and we say so.
 
 ### Code quality (20)
 
-- 131 contract tests (`weekend_bell` 58, guard 60, lender 4, faucet 5, mock verifier 3, demo attacker 1), 125 keeper tests and 370 web tests in 56 files (23 Dec). CI runs them on every push.
+- 131 contract tests (`weekend_bell` 58, guard 60, lender 4, faucet 5, mock verifier 3, demo attacker 1), 127 keeper tests and 370 web tests in 56 files (23 Dec). CI runs them on every push.
 - No Pyth data in the repo: tests run on synthetic messages signed in Pyth's exact format.
 - LMSR in i128 fixed point with pool-favouring rounding and a solvency check after every trade. Prebuilt Wasm whose sha256 is checked by CI and the demo, and matches the code on chain.
 - The live tick is idempotent: it decides from chain state and the clock, so a rerun never opens a duplicate or settles twice.

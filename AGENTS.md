@@ -19,7 +19,7 @@ Machine-oriented instructions. Human overview: [README.md](README.md); integrati
 |---|---|---|
 | Install | `npm ci` | exit 0 |
 | Every gate at once | `npm run check` (`-- --only keeper,web,contracts` for a subset) | the gates below plus `cargo fmt --check` and clippy `-D warnings`; ends with a table and `all gates passed` (contracts are skipped when cargo is missing) |
-| Keeper tests | `npm test` | `# tests 125`, `# pass 124`, `# skipped 1` (archived-Pyth test skipped on a fresh clone; 125 pass with the local archive), `# fail 0` |
+| Keeper tests | `npm test` | `# tests 127`, `# pass 126`, `# skipped 1` (archived-Pyth test skipped on a fresh clone; 127 pass with the local archive), `# fail 0` |
 | Keeper lint/types | `npm run lint -w keeper && npm run typecheck -w keeper` | exit 0, no output from eslint/tsc |
 | Web tests | `cd web && npm ci && npm test` | `Test Files 56 passed`, `Tests 370 passed` (count as of 23 Dec; grows as tests are added) |
 | Web build | `cd web && npm run build` | `dist/` written, exit 0 |
