@@ -1,0 +1,101 @@
+{
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "note": "Weekend Guard v2: a NEW instance (the v1 guard CBHKP3SA…HVRBT is untouched). Mode Hold, Christmas and New Year closures, test USDC fixed at $1. It prices a Blend v2 pool (see blend section and BLEND.md). Works with scripts/guard-keeper.mjs via GUARD_DEPLOYMENT=../deployment.v2.testnet.json.",
+  "guard": {
+    "contractId": "CCIMYFD65BWZUU7W3J74MAHGOQDZZ4CKVREPF725S3CE2F3IUZ5JXQV5",
+    "version": "0.2.0",
+    "wasm": "dist/wb_weekend_guard_v2.wasm",
+    "wasmSha256": "a35ce13a0bf991d0680e0369f6d7282fd197859d7b50f23a888ba90eb869a395",
+    "admin": "GBDS34UQEUOD6HUOQZ2UM77SF72DMFMQXJA6GTVFIX35IKGOW7M6YL7K",
+    "uploadTx": "80d3e7dcff0ecbce9747e7416745e4f99b05d38b75fdc541cac6faae61d8dbce",
+    "deployTx": "8c041ad49f376fe09cec9354d46313556eccca728dc21b0879c9049db2c1e1cd",
+    "verifier": "CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52",
+    "markOracle": "CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D",
+    "markOracleNote": "Weekend Bell v3, asked with Asset::Other(symbol)",
+    "config": "default_config()",
+    "mode": "Hold",
+    "modeTx": "4259331960a7704674dc4ee4ecd9d49a428a0843da7293559687190180c13bb6",
+    "closures": [
+      { "label": "Christmas: Thu 24 Dec 2026 early close 18:00 UTC to the weekend window, Fri 25 Dec 20:00 UTC", "start": 1798135200, "end": 1798228800 },
+      { "label": "New Year: Thu 31 Dec 2026 21:00 UTC to the weekend window, Fri 1 Jan 2027 20:00 UTC", "start": 1798750800, "end": 1798833600 }
+    ],
+    "closuresTx": "bcd49a8120aeb053ac373b800b7bab8be4df5ef7338d6d3890457ebcb7b993e7"
+  },
+  "stockIssuer": "GBP6PEVCLJNYFILQYELNXPSFC3PQJBWYIHXOGZL23YQCZKW4OU7AQNMW",
+  "assets": [
+    { "code": "wbTSLA", "token": "CBBOWUGDCU3QNFX65RONMVMMRFJXOPNORUVI7CHLQ5MSBN67CVYBOGYG", "feedId": 1435, "markAsset": { "Other": "TSLA" }, "setAssetTx": "99ce1505777f5e8c9a920c051209b76462773fbc5228d79e63337eb7be2322bc" },
+    { "code": "wbQQQ", "token": "CBLHIELTISSFXXBH255DCUCJZELMU453ZGDF2XL4DES6AMLIRYYV35J5", "feedId": 1363, "markAsset": { "Other": "QQQ" }, "setAssetTx": "b18b044622fad10bf9e1b25e4418a04e5246680387503e487825885ca4fb3825" },
+    { "code": "wbVOO", "token": "CB3SYRETVKHQPSNKDYKMVUTWPU3OWAYWNEA557YOIJVDOWCX3H2EFDA6", "feedId": 1472, "markAsset": { "Other": "VOO" }, "setAssetTx": "48e2c7c57914c08859ed91eb48bb2d04b5fe00405385c525e8044f10f437dbb1" }
+  ],
+  "fixedAssets": [
+    { "code": "USDC (test)", "token": "CD4KG7GW5FOMMHOLHCO5XQ7FLAXQ36EPYHQXKS23HG5CTHPOGXLW4LSS", "price": "10000000", "priceNote": "$1.0000000 at 7 decimals", "setFixedPriceTx": "ae37dca36b309dde840a423bb21fe25675594987333a27b70563d93f515a72d5" }
+  ],
+  "txs": {
+    "pythRefresh_TueClose_3feeds": {
+      "tx": "c8ce77dded16918520fbc41ef8acfba05d3c3e243760e79f2fed7f26c49248e8",
+      "note": "Pyth Pro regular-session message at Tue 22 Dec 2026 20:59:59 UTC (TSLA $392.11, QQQ $668.90, VOO $669.6625), stored 3"
+    },
+    "quote_overnight": "Wed 23 Dec 02:05 UTC (simulation): v2 quote(wbTSLA) = Held {price 3921100000, timestamp 1797973199}; v1 guard at the same moment = StalePrice, None"
+  },
+  "blend": {
+    "what": "A Blend v2 lending pool (Blend's audited Wasm, deployed from the code hashes Blend uploaded to testnet) whose oracle is Weekend Guard v2. Our own backstop, emitter, pool factory and BLND:USDC comet, because Blend's shared testnet backstop needs about 168k BLND + 12.5k USDC of LP to activate a new pool and its faucet pays 5k BLND + 1k USDC once per account.",
+    "blendWasm": {
+      "lendingPoolV2": "a41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e",
+      "poolFactoryV2": "31328050548831f63d2b72e37bcfd0bb7371b7907135755dbe09ed434d755ca9",
+      "backstopV2": "c1f4502a757e25c611f5a159bc1ab0eef64085adac6c68123dca66e87faffbc2",
+      "emitter": "438a5528cff17ede6fe515f095c43c5f15727af17d006971485e52462e7e7b89",
+      "source": "github.com/blend-capital/blend-utils testnet.contracts.json"
+    },
+    "cometFactory": "CDX2TKELFKHP2MWISDCXWWZ73CL7F57GHYRJAWJWNOTLNJNNM7XLT4JY",
+    "admin": "GDCHGWQATSCGR5LANGQVDUH44ON62JUV4WG2FQ2ACYABQG26OG4WNM3K",
+    "blnd": { "contractId": "CDRAXFUL6U322LQIGLPFKUO4H7BRSSESM3WEOKHFIA243XZ53SZKPO2I", "asset": "BLND:GDCHGWQATSCGR5LANGQVDUH44ON62JUV4WG2FQ2ACYABQG26OG4WNM3K", "note": "test BLND issued by the pool admin for this backstop only" },
+    "usdc": "CD4KG7GW5FOMMHOLHCO5XQ7FLAXQ36EPYHQXKS23HG5CTHPOGXLW4LSS",
+    "comet": "CA3RXYGK4QPWAQQ5RZCG2ORQVZFDNQBUWJ4XYGQNI67HC4VNT5XXXF7N",
+    "emitter": "CCCEUESJM6EIBPNVP3DWKUZKH5PLQOEW6DXWWW7TEENT3NLIEVTMFVSM",
+    "poolFactory": "CDGIJCN5QSDQHJ6DU7XTST642CYM4FAP5T6H54UE65HKOP7YKQCVTIAF",
+    "backstop": "CCWREBNMZV37UDVHATQU4TKIIKF4P7S3TUEIYYCPARPVBYQL7HDZAS27",
+    "pool": {
+      "contractId": "CDSZ2MMAW4TR2XCOGRCZ4D3XQ7Q74UPOV3VOSIX4CY3NHYJOI2T43HTZ",
+      "name": "WeekendGuard",
+      "oracle": "CCIMYFD65BWZUU7W3J74MAHGOQDZZ4CKVREPF725S3CE2F3IUZ5JXQV5",
+      "status": "0 (admin active)",
+      "backstopTakeRate": 1000000,
+      "maxPositions": 4,
+      "reserves": [
+        { "index": 0, "asset": "wbTSLA", "token": "CBBOWUGDCU3QNFX65RONMVMMRFJXOPNORUVI7CHLQ5MSBN67CVYBOGYG", "cFactor": 5000000, "role": "collateral (50%)" },
+        { "index": 1, "asset": "USDC (test)", "token": "CD4KG7GW5FOMMHOLHCO5XQ7FLAXQ36EPYHQXKS23HG5CTHPOGXLW4LSS", "lFactor": 9500000, "role": "borrow" }
+      ]
+    },
+    "accounts": {
+      "whale (backstop depositor)": "GCWXLS43FFI43MM36O6CDCK6QVLRXJUXZAMA3OWZ64KRVRXLEMKUNMBS",
+      "lender": "GDJGUZMLID52NPVPHSQDCQFFSL3RVNWGVZY3I7AEVHS7C2I43G5LKWQQ",
+      "borrower": "GAAGV6UXJ2PBKWLVP6HRPFI32MFM5DMC2T6M4LTZWGVJDPSXSLMTFB6V",
+      "borrower2": "GAME66XY2Y2G7GV74ERHJJ2RMYZTG6UYCWEINQ3H4CK3YBGTGCSKELDY"
+    },
+    "txs": {
+      "blnd_sac_and_mint_2M_to_whale": "401725119f1f1406ef6ba3372f2f0ec5b3cb61d0336aa9565ebee4652e3e6db6",
+      "faucet_drip_whale": "6f54a525d139a7875716ff081848d124cae38ba1cd735896b25b37ed9de3e5ac",
+      "faucet_drip_lender": "c346d06fd7cc88e569fa0cb3bf3b4d04e8818d2618103c59b4149066f52330dd",
+      "comet_new_c_pool_2M_BLND_50_USDC": "4ced05db37128421c253c72666484de1c1c52ab3bdc84a145080e557a44af3c1",
+      "emitter_deploy": "40f4d924e22b8439cadb2caa0b05b479178ceab42803fdf2ba324a15eb98dbf2",
+      "emitter_initialize": "de2c8d0d38e0984fced5a1955681074797b682b87f59f006a356cc29abbd4d71",
+      "pool_factory_deploy": "5bb1711d9731616a31e3a7dc23b7ccd35100983fcc5f177b51462d6f9fcdd432",
+      "backstop_deploy": "af8ca3bb7f5773cfa8a2e6d759d77070c2c9b95b1f064de01a859baf3879ff39",
+      "pool_deploy_via_factory": "b7672f5a52e979473374f0dc7e8dcaebbf6cd96bf19d5c6b98aed3994adee323",
+      "queue_set_reserve_wbTSLA": "72609cc33467f35f1bc1fba41a08b6485607f5e67946527eba908c388d3a60b7",
+      "set_reserve_wbTSLA": "e386218b1529ac30d08d9e151acb64f0b373d249aef6a6d901bbeced92f419ac",
+      "queue_set_reserve_USDC": "da4c425b85f73c6e77988b659ecf43690383f762674dad265dd47fac2d1ecdb0",
+      "set_reserve_USDC": "49c200b0685e2f73afe2e2c3998b35e1ccb3d0661ccdf1880a45026f194050ba",
+      "backstop_deposit_all_LP": "3c87d362eab6765e7da9a62d4c7de52ca3277f8ce9170149574439856eb972a2",
+      "pool_set_status_active": "7af3065643891504e488781e40de0ce28b4cf91b4b2218bac219f4002bba84d7",
+      "mint_10_wbTSLA_borrower": "42c664b13ce9760bb881164d10205e709708cff9326068e63acdc1119fc9571e",
+      "lender_supply_1000_USDC": "f9a08928e2f5dc73629c94a8fe77ad82cd5b4005c48296f992c47e11a8e4b34e",
+      "borrower_supply_10_wbTSLA_borrow_500_USDC": "f7b26490ede55cc303dcbc31355e399f00fd5e49117ffa704279c5bf0de9739e",
+      "mint_1_wbTSLA_borrower2": "0af3678c82e8314cbe77c8239d73e1b0766aecc1b7f3e7e853e6edc2cd75a284",
+      "borrower2_supply_1_wbTSLA_borrow_186_USDC_at_the_limit": "ef6016ace9fb0f40cd07ae20e01bd2d908e8e11f980794ce32a9a295dc419caa",
+      "borrower2_borrow_187_USDC": "rejected in simulation with Error(Contract, #1205) InvalidHf (no tx): 1 wbTSLA x $392.11 x 0.50 c_factor x 0.95 l_factor = $186.25 limit"
+    },
+    "pricedAt": "Wed 23 Dec 2026 02:08 UTC, a weeknight: Guard v2 served Held $392.11 stamped Tue 20:59:59 UTC (inside Blend's 24 h rule); the v1 guard returned None at the same time, which makes Blend's load_price panic"
+  }
+}
