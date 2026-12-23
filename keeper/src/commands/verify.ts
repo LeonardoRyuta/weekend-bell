@@ -81,7 +81,7 @@ function distOf(dir: string, file: string) {
 }
 
 interface GuardFile {
-  guard: { contractId: string; wasmSha256?: string; wasmHash?: string; admin?: string; verifier?: string };
+  guard: { contractId: string; wasm?: string; wasmSha256?: string; wasmHash?: string; admin?: string; verifier?: string };
   assets: { code: string; token: string }[];
   lender?: { contractId: string; wasmSha256?: string };
 }
@@ -109,7 +109,7 @@ export async function cmdVerify(argv: string[]) {
     { name: "weekend_bell sandbox (practice)", id: sbx?.contractId, dist: bell, recorded: [["deployments/sandbox.json wasmHash", sbx?.wasmHash]] },
     { name: "weekend_guard", id: g?.guard.contractId, dist: distOf("contracts/weekend-guard/dist", "wb_weekend_guard.wasm"),
       recorded: [["deployment.testnet.json guard.wasmSha256", g?.guard.wasmSha256], ["deployment.testnet.json guard.wasmHash", g?.guard.wasmHash]] },
-    { name: "weekend_guard v2 (Blend oracle)", id: g2?.guard.contractId, dist: distOf("contracts/weekend-guard/dist", "wb_weekend_guard_v2.wasm"),
+    { name: "weekend_guard v2 (Blend oracle)", id: g2?.guard.contractId, dist: distOf("contracts/weekend-guard", g2?.guard.wasm ?? "dist/wb_weekend_guard_v2.wasm"),
       recorded: [["deployment.v2.testnet.json guard.wasmSha256", g2?.guard.wasmSha256]] },
     { name: "weekend_lender", id: g?.lender?.contractId, dist: distOf("contracts/weekend-guard/dist", "wb_weekend_lender.wasm"),
       recorded: [["deployment.testnet.json lender.wasmSha256", g?.lender?.wasmSha256]] },

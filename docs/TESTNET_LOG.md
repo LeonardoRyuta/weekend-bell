@@ -72,6 +72,10 @@ Guard v2 (0.2.0, mode `Hold`) is a new instance; the guard above is untouched. E
 | Lender supplies 1,000 USDC | [`f9a08928…`](https://stellar.expert/explorer/testnet/tx/f9a08928e2f5dc73629c94a8fe77ad82cd5b4005c48296f992c47e11a8e4b34e) |
 | Borrower: 10 wbTSLA in, 500 USDC out (weeknight, Guard v2 `Held` $392.11) | [`f7b26490…`](https://stellar.expert/explorer/testnet/tx/f7b26490ede55cc303dcbc31355e399f00fd5e49117ffa704279c5bf0de9739e) |
 | Second borrower: 1 wbTSLA, 186 USDC at the $186.25 limit; 187 refused in simulation (`#1205`) | [`ef6016ac…`](https://stellar.expert/explorer/testnet/tx/ef6016ace9fb0f40cd07ae20e01bd2d908e8e11f980794ce32a9a295dc419caa) |
+| Upgrade to v2.1 (0.2.1, Wed 23 Dec): upload `dist/wb_weekend_guard_v2_1.wasm`, sha256 `6274006c…3cc7` | [`3d249ab3…`](https://stellar.expert/explorer/testnet/tx/3d249ab3c9e24dd20104db605d4f230796477dc9ebe44198557eae750c946c5d) |
+| `upgrade(6274006c…)` by the Guard v2 admin: same address, so the Blend pool's oracle is unchanged. `refresh_mark` now stores the 5-minute time-weighted Bell mark (a trade in the same transaction has no weight) and refuses an earlier window's mark (`#14 MarkBeforeWindow`) | [`688cbdf2…`](https://stellar.expert/explorer/testnet/tx/688cbdf29845cc32a944ff79d65aef1537140369414ef0a4d55a1ee20ce7ce28) |
+| Code TTL extended (an upload starts at 7 days) | [`a796d907…`](https://stellar.expert/explorer/testnet/tx/a796d907a9a699e742e4888c5809ea639b85b7b73602fa44004b76a7925d56f8) |
+| After the upgrade (simulations): code fetched back = dist; `lastprice` wbTSLA/wbQQQ/wbVOO unchanged (`Held` $391.33 / $671.94 / $670.76), USDC `Fixed` $1; config, `Hold`, both closures and `mark_twap` 300 read back; Blend `submit` (borrow 1 USDC) simulates `SUCCESS`; `npm run verify` 46/46 ok | read-only |
 
 ### `npm run demo:attack`, weekday run (23 Dec 2026, 02:00 UTC, synthetic oracle, fresh accounts)
 
