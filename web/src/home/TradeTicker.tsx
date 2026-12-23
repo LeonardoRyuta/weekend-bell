@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useApp, useNow } from '../state';
 import { useMarkets } from '../lib/useMarkets';
 import { useBots } from '../components/BotLabel';
-import { legsOf } from '../bets/position';
+import { legsOf, legsSpan } from '../bets/position';
 import { displayName } from '../copy';
 import { shortAddr, toUsdc, txUrl, usd } from '../lib/format';
 import type { MarketSnapshot, TradeEvent } from '../lib/types';
@@ -60,7 +60,7 @@ export function TradeTicker() {
       <ul className="ticker-list">
         {items.map(({ t, snap }) => {
           const legs = legsOf(snap.market, t.shares);
-          const side = legs.length === 1 ? legs[0].short : legs.map((l) => l.short).join(' + ') || 'a range';
+          const side = legsSpan(legs) || 'a range';
           const bot = bots.get(t.user);
           const tone = legs.length === 1 && legs[0].kind === 'higher' ? 'up' : legs.length === 1 && legs[0].kind === 'lower' ? 'down' : '';
           return (

@@ -91,5 +91,17 @@ export function legStatus(leg: Pick<Leg, 'lo' | 'hi'>, price: number): LegStatus
 /** "Higher" or "Higher + Lower" or "$10 Higher" for a list of legs. */
 export const legsShort = (legs: Leg[]) => legs.map((l) => l.short).join(' + ');
 
+/** Words for what was bought, with touching range legs read as one span ("$40.17 – $40.98"). */
+export function legsSpan(legs: Leg[]): string {
+  const out: Leg[] = [];
+  for (const l of legs) {
+    const prev = out[out.length - 1];
+    if (prev && prev.kind === 'range' && l.kind === 'range' && prev.buckets[prev.buckets.length - 1] === l.buckets[0] - 1) {
+      out[out.length - 1] = { ...prev, buckets: [...prev.buckets, ...l.buckets], hi: l.hi, short: rangeShort(prev.lo, l.hi) };
+    } else out.push(l);
+  }
+  return legsShort(out);
+}
+
 /** What the position pays at a price (USDC): the legs that hold it. */
 export const payoutAt = (legs: Leg[], price: number) => legs.filter((l) => legHolds(l, price)).reduce((a, l) => a + l.payout, 0);

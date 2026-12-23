@@ -387,7 +387,7 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow }: { snap: MarketS
             {!mock && (
               <a className="hero-chip" href="#/developers">
                 <Icon name="zap" size={14} />
-                {practice ? 'Weekend bets set a price lending apps read' : 'Live on Stellar: lending apps read this price'} ›
+                <span>{practice ? 'Weekend bets set a price lending apps read' : 'Live on Stellar: lending apps read this price'}&nbsp;›</span>
               </a>
             )}
             <button type="button" className="btn-text small" onClick={onHow}>

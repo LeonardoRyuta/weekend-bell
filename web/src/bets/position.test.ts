@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EDGES_12, market } from '../trade/fixtures';
-import { legStatus, legsOf, legsShort, payoutAt } from './position';
+import { legStatus, legsOf, legsShort, legsSpan, payoutAt, type Leg } from './position';
 
 const U = 10_000_000n;
 const vec = (n: number, set: Record<number, bigint>) => Array.from({ length: n }, (_, i) => set[i] ?? 0n);
@@ -46,5 +46,15 @@ describe('legStatus / payoutAt', () => {
   it('pays only the legs that hold the price', () => {
     expect(payoutAt([higher], 101)).toBe(18);
     expect(payoutAt([higher], 99)).toBe(0);
+  });
+});
+
+describe('legsSpan', () => {
+  const leg = (kind: Leg['kind'], b: number[], lo: number | null, hi: number | null, short: string): Leg => ({ kind, buckets: b, payout: 1, lo, hi, short, long: short });
+  it('reads touching ranges as one span', () => {
+    expect(legsSpan([leg('range', [4], 40.17, 40.57, 'a'), leg('range', [5], 40.57, 40.98, 'b')])).toBe('$40.17 – $40.98');
+  });
+  it('keeps Higher and Lower apart', () => {
+    expect(legsSpan([leg('lower', [0, 1], null, 39, 'Lower'), leg('higher', [9, 10], 41, null, 'Higher')])).toBe('Lower + Higher');
   });
 });

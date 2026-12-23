@@ -124,7 +124,7 @@ export function FakePage() {
                   <>
                     <span className="lab-big num">{usd(toUsdc(c.v.cost), 0)}</span>
                     <span className="muted small">
-                      to move the forecast {pushText(push)}, from {usd(before)} to {usd(Number(c.v.markAfter) / 1e7)}. The cheapest single trade, from the contract&rsquo;s <code>mark_cost</code>.
+                      to move the forecast {pushText(push)}, from {usd(before)} to {usd(Number(c.v.markAfter) / 1e7)}. The cheapest single trade, from the contract&rsquo;s <code>mark_cost</code>. This testnet market is small; the cost grows in step with a market&rsquo;s depth.
                     </span>
                   </>
                 ) : (
@@ -137,7 +137,7 @@ export function FakePage() {
               <div className="fake-step">
                 <span className="lab-kicker">2. A raw price feed shows</span>
                 <span className="lab-big num">{usd(target)}</span>
-                <span className="muted small">at once. A lender reading it values collateral {pushText(push)} wrong{push > 0 ? ' and lends too much' : ' and liquidates healthy borrowers'}.</span>
+                <span className="muted small">at once. A lender reading it values collateral {Math.abs(push)}% too {push > 0 ? 'high and lends too much' : 'low and liquidates healthy borrowers'}.</span>
               </div>
               <div className="fake-step fake-guard">
                 <span className="lab-kicker">3. Weekend Guard shows</span>

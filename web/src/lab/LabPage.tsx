@@ -4,6 +4,7 @@ import { usd } from '../lib/format';
 import { REPO_URL } from '../marks/onchain';
 import { REPLAY, findPush, pushLabel, pushSizes, type Mode } from './replay';
 
+const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const int = (n: number) => Math.round(n).toLocaleString('en-US');
 const money0 = (n: number) => usd(n, 0);
 const BACKTEST_URL = `${REPO_URL}/blob/main/docs/BACKTEST.md`;
@@ -63,7 +64,7 @@ export function LabPage() {
         <div>
           <h1 className="page-title">Lender lab</h1>
           <p className="page-sub">
-            A lender holding stock tokens over {int(s.stock_weekends)} past stock-weekends ({s.weekends} weekends, {s.first} to {s.last}), {money0(lent)} lent each time. What if someone fakes the weekend price?
+            A lender holding stock tokens over {int(s.stock_weekends)} past stock-weekends ({s.weekends} weekends, {day(s.first)} to {day(s.last)}), {money0(lent)} lent each time. What if someone fakes the weekend price?
           </p>
         </div>
       </header>
