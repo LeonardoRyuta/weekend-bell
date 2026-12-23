@@ -105,7 +105,7 @@ The deployed guard's rules (`default_config()`, also the testnet config; read it
 | `band_bps`, `policy` | 1,000, `Refuse` | a snapshot more than ±10% from Friday's reference is refused (`Clamp` would cut it to the band edge instead) |
 | `min_publishers` | 3 | for Pyth prices |
 
-Both writes are permissionless: `refresh(update: Bytes) -> Result<u32, Error>` stores a verified Pyth price, and `refresh_mark(token: Address) -> Result<PriceData, Error>` snapshots Weekend Bell's forecast (inside the window only). <!-- TODO-GUARDFIX: today it reads `lastprice`; if the upgrade lands, say "the forecast as it stood 5 minutes earlier". --> The live keeper calls `refresh_mark` at least every 45 minutes per token through the weekend, and again 5 minutes after the forecast changes. It skips a forecast stamped before the weekend window.
+Both writes are permissionless: `refresh(update: Bytes) -> Result<u32, Error>` stores a verified Pyth price, and `refresh_mark(token: Address) -> Result<PriceData, Error>` snapshots Weekend Bell's forecast (inside the window only). Guard v2.1 (the live Guard v2 since 23 Dec) stores the forecast's time-weighted average over the last `mark_twap` seconds (300), read from Weekend Bell's SEP-40 `prices` history; a trade in the same transaction has zero weight. It fails with `MarkUnavailable` if the history does not cover the whole period, and with `#14 MarkBeforeWindow` if the forecast in force at its start belongs to an earlier window. Guard v1 reads `lastprice`. The live keeper calls `refresh_mark` at least every 45 minutes per token through the weekend, and again 5 minutes after the forecast changes. It skips a forecast stamped before the weekend window.
 
 `quote(asset: Asset) -> (Verdict, Option<PriceData>)` is `lastprice` plus the reason:
 
@@ -142,7 +142,7 @@ pub struct MarkCost {
 - A **flash push** (buy, `refresh_mark`, sell, in one transaction) costs about 2% of `cost`: about $3.34 for a 3% move at b = 300.
 - A push that must **stay** on the market costs more, because anyone can trade against it. After trading closes (Sunday 18:00 ET) it must be held to Monday's settle: about $1,261 expected loss for a −6.9% push at b = 300 (if the opening odds are right).
 
-A lender's protection is the guard: at most one 3% step per 5 minutes, never past ±10% of Friday's close. `mark_cost` shows how much capital a push ties up; it is a transparency number, not a deterrent on its own. <!-- TODO-GUARDFIX: if the upgrade lands, add "Guard v2 reads the forecast as it stood 5 minutes earlier, so a flash push never reaches it." -->
+A lender's protection is the guard: at most one 3% step per 5 minutes, never past ±10% of Friday's close. `mark_cost` shows how much capital a push ties up; it is a transparency number, not a deterrent on its own. Since Guard v2.1 (23 Dec), a push bought and sold back in one transaction never reaches the guard ([testnet proof](https://stellar.expert/explorer/testnet/tx/75016f52687be074703e916a828378c96159fdd731e019cb333d1a937a4514df): v2 stored $103.00, v2.1 $100.00); a held push counts for the time it is held. Point a pool at Guard v2.1 (`CCIMYFD6…`), not v1.
 
 **Ceiling.** The live markets' outer ranges have midpoints at ±7%, so their forecast cannot move further than about ±7% from Friday's close (`Unreachable` beyond that). The guard's ±10% band therefore never binds on live markets.
 

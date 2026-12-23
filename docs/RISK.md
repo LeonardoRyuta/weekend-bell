@@ -14,7 +14,7 @@ Weekend Bell's risks, laid out under the headings of SDF's [Stellar DeFi securit
 
 ## Security audits
 
-No third-party audit. An internal review of `weekend_bell` found a critical void-refund bug (C1) and others; each fix has a regression test ([REVIEW_CONTRACT.md](REVIEW_CONTRACT.md)). Tests on 23 Dec: contracts 114, keeper 125, web 364; line coverage about 96%, 82% and 68%. CI runs them on every push. An audit comes before any mainnet use.
+No third-party audit. An internal review of `weekend_bell` found a critical void-refund bug (C1) and others; each fix has a regression test ([REVIEW_CONTRACT.md](REVIEW_CONTRACT.md)). Tests on 23 Dec: contracts 131, keeper 125, web 370; line coverage about 96%, 82% and 68%. CI runs them on every push. An audit comes before any mainnet use.
 
 ## Disclosure
 
@@ -53,15 +53,15 @@ Testnet only, so the posture is "disclose everything, fix what affects the demo"
 | +6.9% (near the ceiling) | $1,287 | $4,291 | $25.36 | $1,261 |
 | beyond ±7% | not reachable | | | |
 
-The expected loss assumes the opening odds are right. The flash column is only the 1% fee each way: the market ends where it started.
+The expected loss assumes the opening odds are right. The flash column is only the 1% fee each way: the market ends where it started. It moves Guard v1 (and v2 before 23 Dec); Guard v2.1 gives it zero weight (below).
 
 **What a push buys** (the 318-weekend replay's lender: 75% loan limit, liquidation at 85%, 5% bonus, $1M lent):
 - **Down push → wrongful liquidations.** A −7% read liquidates every borrower above about 79.4% LTV: about 15% of the book, about $150k of debt, about **$7.4k of liquidation bonus per $1M**.
 - **Up push → over-borrowing.** No profit while collateral factor × liability factor × 1.07 < 1. Our Blend pool: 0.50 × 0.95 × 1.07 = 0.51.
 
-**So:** the gain from a down push (about $7.4k per $1M) is far above the cost of a flash push ($10–25 for three steps at b = 300). Even held to settlement (about $1,261) it is about 6×. Depth alone would need b ≳ $1.7k per $1M of at-risk debt just for the held case. **Depth is not the defence. The guard is:** one 3% step per 5 minutes, never past ±10%, and a lender should keep weekend headroom of at least 7% between its loan limit and its liquidation line.
+**So:** the gain from a down push (about $7.4k per $1M) was far above the cost of a flash push ($10–25 for three steps at b = 300), which is why Guard v2.1 ignores flash pushes. Even held to settlement (about $1,261) it is about 6×. Depth alone would need b ≳ $1.7k per $1M of at-risk debt just for the held case. **Depth is not the defence. The guard is:** one 3% step per 5 minutes, never past ±10%, and a lender should keep weekend headroom of at least 7% between its loan limit and its liquidation line.
 
-<!-- TODO-GUARDFIX: if the Guard v2 upgrade lands, add here: "Since <date>, Guard v2 reads the forecast as it stood 5 minutes earlier ([upgrade tx](…), test `<name>`), so a flash push never reaches it. A push must now stay on the market for 5 minutes, where anyone can trade against it, and the 'held' columns apply." If it does not land: "Guard v2 still reads the current forecast. Three flash pushes in 15 minutes (about $10–25 at b = 300) move it to about ±7%, and the keeper's honest snapshot, 5 minutes later, can move it back only 3% at a time." -->
+**Since 23 Dec 2026 the live Guard v2 runs v2.1** ([upgrade tx](https://stellar.expert/explorer/testnet/tx/688cbdf29845cc32a944ff79d65aef1537140369414ef0a4d55a1ee20ce7ce28), same address, so the Blend pool's oracle is unchanged; test `atomic_buy_refresh_sell_on_the_real_bell_is_ignored`). `refresh_mark` stores the forecast's 5-minute time-weighted average, and a trade in the same transaction has zero weight, so a flash push never reaches a lender. On testnet, [one attacker transaction](https://stellar.expert/explorer/testnet/tx/75016f52687be074703e916a828378c96159fdd731e019cb333d1a937a4514df) bought (forecast $100 → $106 mid-transaction), called `refresh_mark` on a Guard v2 and a Guard v2.1 and sold back: v2 stored $103.00, v2.1 $100.00, and the attacker paid 11.68 USDC in fees (`npm run demo:attack:atomic`). A push must now stay on the market, where anyone can trade against it, and moves the average only for the share of the 5 minutes it is held: the "held" column applies. Limits that remain are listed under [Known limitations](#known-limitations). The live Guard v1 (`CBHKP3SA…`) still reads the forecast at call time; lenders should use v2.1.
 
 ### Parameter governance
 
@@ -99,7 +99,7 @@ Secrets live only in GitHub Actions, except the Guard v2 admin, kept offline. Wa
 |---|---|---|---|
 | `weekend_bell` v3 | No | `set_verifier` (affects open markets) | `VerifierSet` |
 | Weekend Guard v1 | Yes (`upgrade`) | `set_verifier`, `set_mark_oracle` | none |
-| Weekend Guard v2 (Blend pool's oracle) | Yes (`upgrade`) | `remove_asset` + `set_fixed_price` sets any price for the collateral, so the admin could borrow the pool's test USDC | `FixedSet`; none on `upgrade`, `set_verifier`, `set_mark_oracle` |
+| Weekend Guard v2 (Blend pool's oracle) | Yes (`upgrade`) | `remove_asset` + `set_fixed_price` sets any price for the collateral, so the admin could borrow the pool's test USDC | `FixedSet`; since v2.1 ([23 Dec](https://stellar.expert/explorer/testnet/tx/688cbdf29845cc32a944ff79d65aef1537140369414ef0a4d55a1ee20ce7ce28)) also `AdminSet`, `VerifierSet`, `MarkOracleSet`, `Upgraded` |
 
 No multisig, no timelock. Before mainnet: a timelock with events on every admin call, each market keeping the verifier it was created with, and 2-of-N keys. Full table: [SECURITY.md](SECURITY.md#admin-powers).
 
@@ -121,8 +121,10 @@ No multisig, no timelock. Before mainnet: a timelock with events on every admin 
 
 ## Known limitations
 
-- **Flash push**: see [Cost of attack](#cost-of-attack). <!-- TODO-GUARDFIX -->
-- **Old forecast at the start of a weekend.** Before this weekend's market exists, the forecast feed still shows last weekend's settled open. A guard snapshot taken then would carry it. Our keeper skips any snapshot whose forecast is stamped before the weekend window and alerts if that lasts 30 minutes after the close (commit `2249b0c`). `refresh_mark` is permissionless, so someone else could still take that snapshot. <!-- TODO-GUARDFIX: if the upgrade adds the contract check that rejects a forecast older than the window, replace the last sentence. -->
+- **Flash push**: fixed in Guard v2.1, which gives a trade in the same transaction zero weight ([Cost of attack](#cost-of-attack), [testnet proof](https://stellar.expert/explorer/testnet/tx/75016f52687be074703e916a828378c96159fdd731e019cb333d1a937a4514df)). Guard v1 still reads the forecast at call time.
+- **Held push**: still counts in v2.1 for the time it is held, at most one 3% step per 5 minutes, inside ±10%. After trading closes on Sunday evening the forecast is frozen, so a push placed before the close must be held to settlement.
+- **Trade flood**: more than 31 trades in one 5-minute period make `refresh_mark` fail (`MarkUnavailable`), because the forecast keeps 32 points. The guard then freezes on its last good price (`Hold`); the flood cannot move it.
+- **Old forecast at the start of a weekend.** Before this weekend's market exists, the forecast feed still shows last weekend's settled open. A guard snapshot taken then would carry it. Our keeper skips any snapshot whose forecast is stamped before the weekend window and alerts if that lasts 30 minutes after the close (commit `2249b0c`). Since v2.1 the contract refuses it too: if the forecast in force at the start of the averaging period predates the window by more than `mark_max_age`, `refresh_mark` fails with `#14 MarkBeforeWindow`. Guard v1 has no such check, and `refresh_mark` is permissionless, so on v1 someone else could still take that snapshot.
 - **The forecast stops at Sunday 18:00 ET**, so news after that reaches lenders only at Monday's open.
 - **Down moves** are capped like up moves; a slower cap for down moves is on the roadmap.
 - **Pull model on weekdays**: a Pyth price up to 1 h old can be served as `Held`. Integrators should push a fresh Pyth message in the same transaction before borrowing or liquidating.
