@@ -144,3 +144,5 @@ jobs:
           python-version: '3.12'
       - name: Replay invariants and committed replay.json up to date
         run: python backtest/replay.py --check
+      - name: Capacity backtest (closed form matches the contract; capacity.json up to date)
+        run: python backtest/capacity.py --check

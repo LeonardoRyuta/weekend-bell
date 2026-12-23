@@ -26,6 +26,7 @@ const GATES = [
   ['contracts', 'clippy', 'cargo clippy --workspace --all-targets -- -D warnings', 'contracts'],
   ['contracts', 'test', 'cargo test --lib', 'contracts'],
   ['backtest', 'replay self-check', 'python backtest/replay.py --check', '.'],
+  ['backtest', 'capacity self-check', 'python backtest/capacity.py --check', '.'],
 ];
 
 const run = (cmd, cwd) => spawnSync(cmd, { cwd: join(ROOT, cwd), stdio: 'inherit', shell: true }).status;

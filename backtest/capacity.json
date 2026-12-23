@@ -1,0 +1,101 @@
+{
+  "weekends": 318,
+  "step_bps": 300,
+  "fee_bps": 100,
+  "edges_bps": [
+    -600,
+    -400,
+    -250,
+    -150,
+    -50,
+    0,
+    50,
+    150,
+    250,
+    400,
+    600
+  ],
+  "pool_usd": 1000000,
+  "states": {
+    "prior": {
+      "capacity_per_usd_of_b": {
+        "min": 18.84,
+        "p5": 18.84,
+        "median": 18.84,
+        "max": 18.84
+      },
+      "by_depth": {
+        "300": {
+          "capacity_usd_median": 5652,
+          "capacity_usd_p5": 5652,
+          "capacity_usd_min": 5652,
+          "weekends_a_1m_pool_is_refused_pct": 100.0
+        },
+        "1000": {
+          "capacity_usd_median": 18840,
+          "capacity_usd_p5": 18840,
+          "capacity_usd_min": 18840,
+          "weekends_a_1m_pool_is_refused_pct": 100.0
+        },
+        "3000": {
+          "capacity_usd_median": 56521,
+          "capacity_usd_p5": 56521,
+          "capacity_usd_min": 56521,
+          "weekends_a_1m_pool_is_refused_pct": 100.0
+        },
+        "10000": {
+          "capacity_usd_median": 188404,
+          "capacity_usd_p5": 188404,
+          "capacity_usd_min": 188404,
+          "weekends_a_1m_pool_is_refused_pct": 100.0
+        }
+      },
+      "b_for_1m_pool": {
+        "1x_median": 53077,
+        "1x_p5": 53077,
+        "2x_median": 106155,
+        "2x_p5": 106155
+      }
+    },
+    "informed": {
+      "capacity_per_usd_of_b": {
+        "min": 9.32,
+        "p5": 11.49,
+        "median": 17.17,
+        "max": 18.83
+      },
+      "by_depth": {
+        "300": {
+          "capacity_usd_median": 5152,
+          "capacity_usd_p5": 3446,
+          "capacity_usd_min": 2796,
+          "weekends_a_1m_pool_is_refused_pct": 100.0
+        },
+        "1000": {
+          "capacity_usd_median": 17173,
+          "capacity_usd_p5": 11485,
+          "capacity_usd_min": 9321,
+          "weekends_a_1m_pool_is_refused_pct": 100.0
+        },
+        "3000": {
+          "capacity_usd_median": 51518,
+          "capacity_usd_p5": 34456,
+          "capacity_usd_min": 27964,
+          "weekends_a_1m_pool_is_refused_pct": 100.0
+        },
+        "10000": {
+          "capacity_usd_median": 171727,
+          "capacity_usd_p5": 114853,
+          "capacity_usd_min": 93214,
+          "weekends_a_1m_pool_is_refused_pct": 100.0
+        }
+      },
+      "b_for_1m_pool": {
+        "1x_median": 58232,
+        "1x_p5": 87068,
+        "2x_median": 116464,
+        "2x_p5": 174136
+      }
+    }
+  }
+}

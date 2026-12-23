@@ -40,4 +40,12 @@ pub enum Error {
     /// period is older than this weekend window (it is an earlier window's mark,
     /// e.g. last Monday's settled open before this weekend's market exists).
     MarkBeforeWindow = 14,
+    /// v2.2, `refresh_mark` with a cost-of-corruption check set: moving the forecast
+    /// by one step costs less than that step could extract from the lender
+    /// (`CocQuote::ok` is false). Nothing is stored.
+    Unaffordable = 15,
+    /// v2.2, `refresh_mark` with a cost-of-corruption check set: Weekend Bell has no
+    /// open live market for the symbol among its newest markets, or `mark_cost`
+    /// failed in both directions. Nothing is stored.
+    NoMarketCost = 16,
 }

@@ -1,0 +1,17 @@
+[package]
+name = "wb_demo_raw_oracle"
+version = "0.1.0"
+edition = "2021"
+description = "Demo only: a thin SEP-40 adapter that serves Weekend Bell's raw forecast (lastprice) with no guard, plus one stablecoin at $1, so a Blend pool can be priced by the raw forecast"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+wb_pyth_sign = { path = "../pyth-sign" }

@@ -189,6 +189,37 @@ pub fn mark_in_window(anchor_ts: u64, window: u64, grace: u64) -> bool {
     anchor_ts.saturating_add(grace) >= window
 }
 
+/// v2.2 cost-of-corruption check: the safety factor may be 1× to 100×.
+pub const SAFETY_RANGE: core::ops::RangeInclusive<u32> = 10_000..=1_000_000;
+/// v2.2: largest `CocConfig::secured` (10^13 quote units at 7 decimals), so the
+/// products below never overflow.
+pub const MAX_SECURED: i128 = 100_000_000_000_000_000_000;
+
+/// What one weekend step of `step_bps` could extract from a lender that accepts
+/// `secured` of collateral value at `ltv_bps`, times `safety_bps`: `secured × ltv ×
+/// step × safety`, rounded up (the conservative side). `set_coc` and `validate` keep
+/// `secured ≤ MAX_SECURED`, `ltv ≤ 10_000`, `step ≤ 5_000` and `safety ≤
+/// 1_000_000`, so the product stays below 10^35.
+pub fn coc_required(secured: i128, ltv_bps: u32, step_bps: u32, safety_bps: u32) -> i128 {
+    let num = secured * ltv_bps as i128 * step_bps as i128 * safety_bps as i128;
+    let den = BPS * BPS * BPS;
+    (num + den - 1) / den
+}
+
+/// The most borrowing (`secured × ltv`) a forecast can back when moving it by
+/// `step_bps` costs `cost`: the largest `B` with `B × step × safety ≤ cost`, rounded
+/// down. `0` for a non-positive cost or a zero step or safety factor.
+///
+/// `secured × ltv_bps ≤ coc_capacity(..) × 10_000` implies
+/// `coc_required(secured, ltv_bps, ..) ≤ cost`, and one quote unit of borrowing past
+/// it fails the check (see the property test).
+pub fn coc_capacity(cost: i128, step_bps: u32, safety_bps: u32) -> i128 {
+    if cost <= 0 || step_bps == 0 || safety_bps == 0 {
+        return 0;
+    }
+    cost * BPS * BPS / (step_bps as i128 * safety_bps as i128)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -471,5 +502,52 @@ mod tests {
         // Last Monday's settled open, four days before the window.
         assert!(!mark_in_window(window - 4 * DAY, window, 3_600));
         assert!(mark_in_window(u64::MAX, 0, u64::MAX));
+    }
+
+    #[test]
+    fn coc_required_and_capacity() {
+        // $100k secured at 50% LTV, one 3% step, 1x: the step could move $1,500 of
+        // borrowing.
+        let usd = 10_000_000i128;
+        assert_eq!(coc_required(100_000 * usd, 5_000, 300, 10_000), 1_500 * usd);
+        assert_eq!(coc_required(100_000 * usd, 5_000, 300, 20_000), 3_000 * usd);
+        // Rounded up: one base unit of extraction is never rounded away.
+        assert_eq!(coc_required(1, 1, 1, 10_000), 1);
+        assert_eq!(coc_required(0, 5_000, 300, 10_000), 0);
+        // A $170 move of one 3% step backs $5,666.66 of borrowing at 1x, half at 2x.
+        assert_eq!(coc_capacity(170 * usd, 300, 10_000), 56_666_666_666);
+        assert_eq!(coc_capacity(170 * usd, 300, 20_000), 28_333_333_333);
+        assert_eq!(coc_capacity(0, 300, 10_000), 0);
+        assert_eq!(coc_capacity(-5, 300, 10_000), 0);
+        assert_eq!(coc_capacity(5, 0, 10_000), 0);
+        // The extremes `set_coc` allows do not overflow.
+        assert!(coc_required(MAX_SECURED, 10_000, 5_000, *SAFETY_RANGE.end()) > 0);
+        assert!(coc_capacity(i128::MAX / (BPS * BPS), 1, 10_000) > 0);
+    }
+
+    /// For any inputs: borrowing at most `capacity` passes the check, and borrowing
+    /// one quote unit (1e-7) more than `capacity` per 10,000 bps of LTV fails it.
+    #[test]
+    fn property_capacity_is_the_exact_threshold() {
+        let mut x: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = |m: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % m
+        };
+        for _ in 0..20_000 {
+            let cost = next(1_000_000_000_000) as i128 + 1;
+            let step = next(5_000) as u32 + 1;
+            let safety = 10_000 + next(990_001) as u32;
+            let ltv = next(10_000) as u32 + 1;
+            let cap = coc_capacity(cost, step, safety);
+            // The largest `secured` whose borrowing `secured × ltv` is within capacity.
+            let secured = cap * BPS / ltv as i128;
+            assert!(secured * ltv as i128 <= cap * BPS);
+            assert!(coc_required(secured, ltv, step, safety) <= cost);
+            // `capacity + 1` of borrowing (at 100% LTV) fails.
+            assert!(coc_required(cap + 1, 10_000, step, safety) > cost);
+        }
     }
 }

@@ -2118,6 +2118,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "wb_demo_raw_oracle"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+ "wb_pyth_sign",
+]
+
+[[package]]
 name = "wb_faucet"
 version = "0.1.0"
 dependencies = [
@@ -2151,7 +2159,7 @@ dependencies = [
 
 [[package]]
 name = "wb_weekend_guard"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "hex",
  "soroban-sdk",

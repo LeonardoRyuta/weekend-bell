@@ -159,3 +159,49 @@ pub struct Closure {
     pub start: u64,
     pub end: u64,
 }
+
+/// v2.2: the cost-of-corruption check of one token (admin-set with `set_coc`; absent
+/// by default, so a token without it behaves exactly as in v2.1).
+///
+/// On every weekend step, `refresh_mark` asks Weekend Bell what the cheapest single
+/// trade that moves the forecast by one full step (`max_move_bps`, up or down,
+/// whichever is cheaper) needs in capital (`mark_cost`), and compares it with what
+/// one such step could extract from the lender: `secured × ltv_bps × step`. The
+/// step is stored only if `cost ≥ secured × ltv × step × safety_bps`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CocConfig {
+    /// The Weekend Bell symbol whose live market makes this token's forecast (the
+    /// guard finds that market by scanning the newest markets for it).
+    pub symbol: Symbol,
+    /// Value of this token's collateral the lender accepts, in the quote unit at 7
+    /// decimals (for Blend: the reserve's supply cap × price).
+    pub secured: i128,
+    /// The lender's loan-to-value for this collateral, bps (for Blend:
+    /// `c_factor × l_factor`).
+    pub ltv_bps: u32,
+    /// Safety factor, bps (`10_000` = 1×: the push must cost at least what it could
+    /// extract).
+    pub safety_bps: u32,
+}
+
+/// v2.2: the cost-of-corruption check as it stands now (`coc_quote`).
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CocQuote {
+    /// The Weekend Bell market the forecast comes from.
+    pub market_id: u32,
+    /// The step the check is made at (`Config::max_move_bps`).
+    pub step_bps: u32,
+    /// Capital the cheapest single trade needs to move the forecast by one step, up
+    /// or down, whichever is cheaper (Weekend Bell `mark_cost`, fee included).
+    pub cost: i128,
+    /// What one step could extract at the configured `secured` and `ltv_bps`, times
+    /// `safety_bps`.
+    pub required: i128,
+    /// The most borrowing this forecast can back now: the largest
+    /// `secured × ltv` with `required ≤ cost`. In the quote unit, 7 decimals.
+    pub capacity: i128,
+    /// `required ≤ cost`: `refresh_mark` would accept a step now.
+    pub ok: bool,
+}

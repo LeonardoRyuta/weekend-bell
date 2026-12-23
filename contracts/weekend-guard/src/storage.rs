@@ -4,7 +4,9 @@
 
 use soroban_sdk::{contracttype, Address, Env, Vec};
 
-use crate::types::{AssetConfig, Closure, Config, Mode, Observation, PriceData, Snapshot};
+use crate::types::{
+    AssetConfig, Closure, CocConfig, Config, Mode, Observation, PriceData, Snapshot,
+};
 
 const DAY_LEDGERS: u32 = 17_280;
 const TTL_THRESHOLD: u32 = 14 * DAY_LEDGERS;
@@ -31,6 +33,8 @@ enum DataKey {
     Fixed(Address),
     // v2.1 (absent on an instance upgraded from v2; `mark_twap` defaults to 300 s)
     MarkTwap,
+    // v2.2 (absent unless the admin sets a cost-of-corruption check for the token)
+    Coc(Address),
 }
 
 pub fn bump_instance(env: &Env) {
@@ -102,6 +106,7 @@ pub fn remove_asset(env: &Env, token: &Address) {
         DataKey::Mark(token.clone()),
         DataKey::History(token.clone()),
         DataKey::Fixed(token.clone()),
+        DataKey::Coc(token.clone()),
     ] {
         p.remove(&k);
     }
@@ -153,6 +158,7 @@ pub fn bump_asset(env: &Env, token: &Address) {
         DataKey::Mark(token.clone()),
         DataKey::History(token.clone()),
         DataKey::Fixed(token.clone()),
+        DataKey::Coc(token.clone()),
     ] {
         if p.has(&k) {
             p.extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND_TO);
@@ -198,6 +204,20 @@ pub fn mark_twap(env: &Env) -> u64 {
 }
 pub fn set_mark_twap(env: &Env, secs: u64) {
     env.storage().instance().set(&DataKey::MarkTwap, &secs);
+}
+
+/// The token's cost-of-corruption check, if the admin set one.
+pub fn coc(env: &Env, token: &Address) -> Option<CocConfig> {
+    pget(env, &DataKey::Coc(token.clone()))
+}
+pub fn set_coc(env: &Env, token: &Address, c: &Option<CocConfig>) {
+    match c {
+        Some(c) => pset(env, &DataKey::Coc(token.clone()), c),
+        None => env
+            .storage()
+            .persistent()
+            .remove(&DataKey::Coc(token.clone())),
+    }
 }
 
 pub fn init(env: &Env, admin: &Address, verifier: &Address, mark_oracle: &Address, c: &Config) {

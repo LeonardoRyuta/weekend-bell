@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["weekend-bell", "faucet", "mock-verifier", "pyth-sign", "weekend-guard", "weekend-guard/lender", "demo-attacker", "wb-grader"]
+members = ["weekend-bell", "faucet", "mock-verifier", "pyth-sign", "weekend-guard", "weekend-guard/lender", "demo-attacker", "demo-raw-oracle", "wb-grader"]
 
 [workspace.dependencies]
 soroban-sdk = "30.0.0"

@@ -2,7 +2,7 @@
 
 use soroban_sdk::{contractevent, Address, BytesN, Vec};
 
-use crate::{AssetConfig, Closure, Config, Mode};
+use crate::{AssetConfig, Closure, CocConfig, Config, Mode};
 
 /// A regular-session Pyth price was verified and stored.
 #[contractevent(topics = ["guard", "pyth"])]
@@ -124,4 +124,29 @@ pub struct MarkOracleSet {
 #[contractevent(topics = ["guard", "upgrade"])]
 pub struct Upgraded {
     pub wasm_hash: BytesN<32>,
+}
+
+/// v2.2: a token's cost-of-corruption check was set (`Some`) or removed (`None`).
+#[contractevent(topics = ["guard", "cocset"])]
+pub struct CocSet {
+    #[topic]
+    pub token: Address,
+    pub config: Option<CocConfig>,
+}
+
+/// v2.2: the cost-of-corruption check passed for a weekend step (published with
+/// every snapshot of a token that has a check; a failed check stores nothing and
+/// fails the call with `Unaffordable`).
+#[contractevent(topics = ["guard", "coc"])]
+pub struct CocChecked {
+    #[topic]
+    pub token: Address,
+    pub market_id: u32,
+    pub step_bps: u32,
+    /// Capital to move the forecast by one step (Weekend Bell `mark_cost`).
+    pub cost: i128,
+    /// What one step could extract, times the safety factor.
+    pub required: i128,
+    /// The most borrowing the forecast can back now.
+    pub capacity: i128,
 }

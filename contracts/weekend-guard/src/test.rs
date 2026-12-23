@@ -14,8 +14,8 @@ mod verifier {
 }
 
 use crate::{
-    default_config, rules::DAY, Asset, AssetConfig, BandPolicy, Closure, Config, Error, Mode,
-    PriceData, Verdict, WeekendGuard, WeekendGuardClient,
+    default_config, rules, rules::DAY, Asset, AssetConfig, BandPolicy, Closure, CocConfig, Config,
+    Error, Mode, PriceData, Verdict, WeekendGuard, WeekendGuardClient,
 };
 
 // ----- a mock weekend-mark oracle (stands in for Weekend Bell's mark history) -----
@@ -1362,6 +1362,11 @@ struct Live {
 /// Guard v2.1 reading a real Weekend Bell v3: a live TSLA market (b = 300 tokens,
 /// the v3 edges) created Friday 21:00:40 from a $400 reference, `tsla` mapped to it.
 fn live_bell() -> Live {
+    live_bell_b(300)
+}
+
+/// [`live_bell`] with a market depth of `b_tokens` (whole tokens).
+fn live_bell_b(b_tokens: i128) -> Live {
     let t = setup();
     let env = &t.env;
     env.mock_all_auths_allowing_non_root_auth();
@@ -1398,7 +1403,7 @@ fn live_bell() -> Live {
         &(ref_ts * 1_000_000),
         &(open * 1_000_000),
         &(open - 3_600),
-        &(300 * 10_000_000),
+        &(b_tokens * 10_000_000),
         &100,
         &soroban_sdk::vec![env, -600, -400, -250, -150, -50, 0, 50, 150, 250, 400, 600],
         &soroban_sdk::vec![env, 150, 300, 600, 900, 1_300, 1_750, 1_750, 1_300, 900, 600, 300, 150],
@@ -1602,4 +1607,385 @@ fn upgrade_from_v2_keeps_every_stored_price_and_setting() {
     // An hour later Hold still serves the last good snapshot.
     env.ledger().set_timestamp(SATURDAY_NOON + 300 + 3_601);
     assert_eq!(new.quote(&st).0, Verdict::Held);
+}
+
+// ----- v2.2: the cost-of-corruption check -----
+
+const USD: i128 = 10_000_000;
+
+fn coc(env: &Env, secured_usd: i128, ltv_bps: u32, safety_bps: u32) -> CocConfig {
+    CocConfig {
+        symbol: Symbol::new(env, "TSLA"),
+        secured: secured_usd * USD,
+        ltv_bps,
+        safety_bps,
+    }
+}
+
+/// The first moment `refresh_mark` can average a full period on [`live_bell`].
+const FIRST_STEP: u64 = FRI_CLOSE + 40 + 300;
+
+#[test]
+fn coc_is_off_by_default_so_v2_1_behaviour_is_unchanged() {
+    let l = live_bell();
+    let t = &l.t;
+    assert_eq!(t.guard.coc_config(&t.tsla), None);
+    assert_eq!(t.guard.coc_quote(&t.tsla), None);
+    assert_eq!(t.guard.capacity(&t.st()), None);
+    t.at(FIRST_STEP);
+    assert_eq!(t.guard.refresh_mark(&t.tsla).price, REF);
+    assert_eq!(
+        t.quote(),
+        (
+            Verdict::Weekend,
+            Some(PriceData {
+                price: REF,
+                timestamp: FIRST_STEP
+            })
+        )
+    );
+}
+
+#[test]
+fn coc_refuses_a_step_that_costs_less_to_fake_than_it_could_extract() {
+    let l = live_bell(); // b = 300 tokens, the live weekend-2 depth
+    let t = &l.t;
+    t.guard.set_mode(&Mode::Hold);
+    // A lender that accepts $100k of this stock at 50% LTV: one 3% step could move
+    // $1,500 of borrowing.
+    t.guard
+        .set_coc(&t.tsla, &Some(coc(&t.env, 100_000, 5_000, 10_000)));
+    t.at(FIRST_STEP);
+    let q = t.guard.coc_quote(&t.tsla).unwrap();
+    std::println!("b = 300: {q:?}");
+    assert_eq!((q.market_id, q.step_bps), (l.market, 300));
+    // Moving the forecast 3% takes about $170 of capital at b = 300
+    // (b ln(700 / 400) ~= $168 plus the 1% fee), less than the $1,500 at stake.
+    assert!((165 * USD..175 * USD).contains(&q.cost), "cost {}", q.cost);
+    assert_eq!(q.required, 1_500 * USD);
+    assert!(!q.ok);
+    assert_eq!(q.capacity, rules::coc_capacity(q.cost, 300, 10_000));
+    assert_eq!(t.guard.capacity(&t.st()), Some(q.capacity));
+    // The step is refused and nothing is stored, even though the forecast has not
+    // moved at all: this forecast cannot vouch for a $50k loan book.
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::Unaffordable))
+    );
+    assert_eq!(t.guard.mark_snapshot(&t.tsla), None);
+    // Hold serves Friday's close with its own timestamp; Blend's 24 h rule decides.
+    assert_eq!(
+        t.quote(),
+        (
+            Verdict::Held,
+            Some(PriceData {
+                price: REF,
+                timestamp: FRI_CLOSE - 1
+            })
+        )
+    );
+}
+
+#[test]
+fn coc_accepts_up_to_capacity_and_refuses_one_unit_past_it() {
+    let l = live_bell();
+    let t = &l.t;
+    t.at(FIRST_STEP);
+    t.guard
+        .set_coc(&t.tsla, &Some(coc(&t.env, 1, 10_000, 10_000)));
+    let cap = t.guard.capacity(&t.st()).unwrap();
+    // Borrowing one base unit past capacity (secured = cap + 1 at 100% LTV) fails...
+    let over = CocConfig {
+        secured: cap + 1,
+        ..coc(&t.env, 1, 10_000, 10_000)
+    };
+    t.guard.set_coc(&t.tsla, &Some(over));
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::Unaffordable))
+    );
+    // ...and exactly capacity passes; the CocChecked event carries the numbers.
+    let at = CocConfig {
+        secured: cap,
+        ..coc(&t.env, 1, 10_000, 10_000)
+    };
+    t.guard.set_coc(&t.tsla, &Some(at));
+    assert_eq!(t.guard.refresh_mark(&t.tsla).price, REF);
+    assert_eq!(t.guard.mark_snapshot(&t.tsla).unwrap().price, REF);
+    let q = t.guard.coc_quote(&t.tsla).unwrap();
+    assert!(q.ok && q.required <= q.cost && q.capacity == cap);
+    // Safety factor 2x halves capacity.
+    t.guard
+        .set_coc(&t.tsla, &Some(coc(&t.env, 1, 10_000, 20_000)));
+    assert_eq!(t.guard.capacity(&t.st()).unwrap(), q.cost * 10_000 / 600);
+}
+
+#[test]
+fn coc_with_a_held_push_still_caps_and_checks_each_step() {
+    let l = live_bell_b(3_000);
+    let t = &l.t;
+    let env = &t.env;
+    // $20k secured at 50%: one 3% step moves $300; at b = 3,000 a step costs ~$1.7k.
+    t.guard
+        .set_coc(&t.tsla, &Some(coc(env, 20_000, 5_000, 10_000)));
+    t.at(FIRST_STEP);
+    assert_eq!(t.guard.refresh_mark(&t.tsla).price, REF);
+    // A push held in the open for the whole period: the step is capped at 3% and
+    // passes the check, because moving this deep market a step costs more than $300.
+    let push = l.bell.mark_cost(&l.market, &600);
+    l.bell.buy(
+        &l.trader,
+        &l.market,
+        &top_bucket(env, push.shares),
+        &i128::MAX,
+    );
+    t.at(FIRST_STEP + 300);
+    let q = t.guard.coc_quote(&t.tsla).unwrap();
+    assert!(q.ok, "{q:?}");
+    assert_eq!(t.guard.refresh_mark(&t.tsla).price, pct(300));
+}
+
+#[test]
+fn capacity_grows_with_market_depth() {
+    let mut caps = std::vec::Vec::new();
+    for b in [300, 1_000, 3_000, 10_000] {
+        let l = live_bell_b(b);
+        let t = &l.t;
+        t.guard
+            .set_coc(&t.tsla, &Some(coc(&t.env, 1, 10_000, 10_000)));
+        let cap = t.guard.capacity(&t.st()).unwrap();
+        std::println!("b = {b}: capacity ${}", cap / USD);
+        caps.push((b, cap));
+    }
+    for w in caps.windows(2) {
+        let ((b0, c0), (b1, c1)) = (w[0], w[1]);
+        assert!(c1 > c0);
+        // LMSR cost is linear in b, so capacity is too (to within rounding).
+        let ratio = c1 * 1_000 * b0 / (c0 * b1);
+        assert!((995..=1_005).contains(&ratio), "{b0} -> {b1}: {ratio}");
+    }
+}
+
+#[test]
+fn coc_needs_the_symbols_open_live_market() {
+    let l = live_bell();
+    let t = &l.t;
+    let env = &t.env;
+    t.at(FIRST_STEP);
+    // No market for the symbol at all.
+    let qqq = CocConfig {
+        symbol: Symbol::new(env, "QQQ"),
+        ..coc(env, 1, 10_000, 10_000)
+    };
+    t.guard.set_coc(&t.tsla, &Some(qqq));
+    assert_eq!(t.guard.coc_quote(&t.tsla), None);
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::NoMarketCost))
+    );
+    // Newer markets that never feed the mark (a replay, a b below 10 tokens) are
+    // skipped: the live market is still found.
+    t.guard.set_coc(&t.tsla, &Some(coc(env, 1, 10_000, 10_000)));
+    let admin = l.bell.admin();
+    let sym = Symbol::new(env, "TSLA");
+    let ref_ts = FRI_CLOSE - 1;
+    let open = FRIDAY + 3 * DAY + 14 * HOUR + 30 * 60;
+    let edges = soroban_sdk::vec![env, -600, -400, -250, -150, -50, 0, 50, 150, 250, 400, 600];
+    let prior =
+        soroban_sdk::vec![env, 150, 300, 600, 900, 1_300, 1_750, 1_750, 1_300, 900, 600, 300, 150];
+    for (b, replay) in [(5 * USD, false), (300 * USD, true)] {
+        let id = l.bell.create_market(
+            &admin,
+            &sym,
+            &TSLA_FEED,
+            &tsla_update(env, ref_ts, REF_MANTISSA),
+            &(ref_ts * 1_000_000),
+            &(open * 1_000_000),
+            &(open - 3_600),
+            &b,
+            &100,
+            &edges,
+            &prior,
+            &replay,
+            &None,
+        );
+        assert!(id > l.market);
+    }
+    assert_eq!(t.guard.coc_quote(&t.tsla).unwrap().market_id, l.market);
+}
+
+#[test]
+fn coc_near_the_ceiling_uses_the_other_direction() {
+    let l = live_bell();
+    let t = &l.t;
+    let env = &t.env;
+    // Push the forecast to about +6.5%: one more 3% up is past the top bucket's
+    // midpoint (+7%), so `mark_cost(+300)` is Unreachable.
+    l.bell.buy(
+        &l.trader,
+        &l.market,
+        &top_bucket(env, 2_000 * USD),
+        &i128::MAX,
+    );
+    assert!(l.bell.try_mark_cost(&l.market, &300).is_err());
+    let down = l.bell.mark_cost(&l.market, &-300).cost;
+    t.guard.set_coc(&t.tsla, &Some(coc(env, 1, 10_000, 10_000)));
+    let q = t.guard.coc_quote(&t.tsla).unwrap();
+    assert_eq!(q.cost, down);
+}
+
+#[test]
+fn set_coc_validation_and_auth() {
+    let t = setup();
+    let env = &t.env;
+    let good = coc(env, 50_000, 5_000, 10_000);
+    t.guard.set_coc(&t.tsla, &Some(good.clone()));
+    // Only the admin may set it.
+    let (who, _) = env.auths().pop().unwrap();
+    assert_eq!(who, t.guard.admin());
+    assert_eq!(t.guard.coc_config(&t.tsla), Some(good.clone()));
+    for bad in [
+        CocConfig {
+            secured: 0,
+            ..good.clone()
+        },
+        CocConfig {
+            secured: rules::MAX_SECURED + 1,
+            ..good.clone()
+        },
+        CocConfig {
+            ltv_bps: 0,
+            ..good.clone()
+        },
+        CocConfig {
+            ltv_bps: 10_001,
+            ..good.clone()
+        },
+        CocConfig {
+            safety_bps: 9_999,
+            ..good.clone()
+        },
+        CocConfig {
+            safety_bps: 1_000_001,
+            ..good.clone()
+        },
+    ] {
+        assert_eq!(
+            t.guard.try_set_coc(&t.tsla, &Some(bad)),
+            Err(Ok(Error::BadConfig))
+        );
+    }
+    assert_eq!(t.guard.coc_config(&t.tsla), Some(good.clone()));
+    // A fixed-price or unknown token cannot have one.
+    let usdc = Address::generate(env);
+    t.guard.set_fixed_price(&usdc, &USD);
+    assert_eq!(
+        t.guard.try_set_coc(&usdc, &Some(good.clone())),
+        Err(Ok(Error::UnknownAsset))
+    );
+    assert_eq!(t.guard.capacity(&Asset::Stellar(usdc)), None);
+    // None removes it; so does remove_asset.
+    t.guard.set_coc(&t.tsla, &None);
+    assert_eq!(t.guard.coc_config(&t.tsla), None);
+    t.guard.set_coc(&t.qqq, &Some(good));
+    t.guard.remove_asset(&t.qqq);
+    t.guard.set_asset(
+        &t.qqq,
+        &AssetConfig {
+            feed_id: QQQ_FEED,
+            mark_asset: Asset::Stellar(t.qqq.clone()),
+        },
+    );
+    assert_eq!(t.guard.coc_config(&t.qqq), None);
+}
+
+#[test]
+fn coc_budget() {
+    let l = live_bell();
+    let t = &l.t;
+    t.guard
+        .set_coc(&t.tsla, &Some(coc(&t.env, 1_000, 5_000, 10_000)));
+    t.at(FIRST_STEP);
+    t.env.cost_estimate().budget().reset_default();
+    t.guard.refresh_mark(&t.tsla);
+    let snap = t.env.cost_estimate().budget().cpu_instruction_cost();
+    t.env.cost_estimate().budget().reset_default();
+    t.guard.capacity(&t.st());
+    let cap = t.env.cost_estimate().budget().cpu_instruction_cost();
+    std::println!(
+        "cpu insns with the real Weekend Bell (Wasm): refresh_mark + CoC {snap}, capacity {cap}"
+    );
+    assert!(snap < 40_000_000, "{snap}");
+    assert!(cap < 40_000_000, "{cap}");
+}
+
+// ----- upgrade from the live v2.1 bytecode to v2.2 -----
+
+mod guard_v2_1 {
+    // The committed v2.1 build, the code of the live Guard v2 instance CCIMYFD6…JXQV5.
+    soroban_sdk::contractimport!(file = "dist/wb_weekend_guard_v2_1.wasm");
+}
+
+/// The committed v2.2 build (cost-of-corruption check; demo instances only).
+const V2_2_WASM: &[u8] = include_bytes!("../dist/wb_weekend_guard_v2_2.wasm");
+
+#[test]
+fn upgrade_from_v2_1_keeps_everything_and_the_check_stays_off() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(FRI_CLOSE);
+    let key = BytesN::from_array(&env, &signing::public_key(&TEST_SECRET));
+    let verifier = env.register(verifier::WASM, (key,));
+    let mark_id = env.register(MockMark, ());
+    let mark = MockMarkClient::new(&env, &mark_id);
+    let admin = Address::generate(&env);
+    let id = env.register(
+        guard_v2_1::WASM,
+        (admin.clone(), verifier, mark_id, None::<guard_v2_1::Config>),
+    );
+    let old = guard_v2_1::Client::new(&env, &id);
+    let tsla = Address::generate(&env);
+    old.set_asset(
+        &tsla,
+        &guard_v2_1::AssetConfig {
+            feed_id: TSLA_FEED,
+            mark_asset: guard_v2_1::Asset::Other(Symbol::new(&env, "TSLA")),
+        },
+    );
+    old.set_mode(&guard_v2_1::Mode::Hold);
+    old.set_mark_twap(&600);
+    old.refresh(&tsla_update(&env, FRI_CLOSE - 1, REF_MANTISSA));
+    env.ledger().set_timestamp(SATURDAY_NOON);
+    mark.set(&other(&env, "TSLA"), &pct(100), &(SATURDAY_NOON - 900));
+    assert_eq!(old.refresh_mark(&tsla).price, pct(100));
+
+    let hash = env.deployer().upload_contract_wasm(V2_2_WASM);
+    old.upgrade(&hash);
+    let new = WeekendGuardClient::new(&env, &id);
+    assert_eq!(new.admin(), admin);
+    assert_eq!(new.mode(), Mode::Hold);
+    assert_eq!(new.mark_twap(), 600);
+    assert_eq!(new.mark_snapshot(&tsla).unwrap().price, pct(100));
+    assert_eq!(new.coc_config(&tsla), None);
+    assert_eq!(new.capacity(&Asset::Stellar(tsla.clone())), None);
+    // Without a check, v2.1 rules: the next step is taken as before.
+    env.ledger().set_timestamp(SATURDAY_NOON + 300);
+    assert_eq!(new.refresh_mark(&tsla).price, pct(100));
+    // With a check against an oracle that is not Weekend Bell (no markets), the
+    // guard cannot price the step and stores nothing.
+    new.set_coc(
+        &tsla,
+        &Some(CocConfig {
+            symbol: Symbol::new(&env, "TSLA"),
+            secured: USD,
+            ltv_bps: 5_000,
+            safety_bps: 10_000,
+        }),
+    );
+    env.ledger().set_timestamp(SATURDAY_NOON + 600);
+    assert_eq!(new.try_refresh_mark(&tsla), Err(Ok(Error::NoMarketCost)));
+    assert_eq!(
+        new.mark_snapshot(&tsla).unwrap().timestamp,
+        SATURDAY_NOON + 300
+    );
 }

@@ -59,6 +59,24 @@
 //!
 //! Storage is unchanged except one new optional instance key (`mark_twap`), so an
 //! upgrade from v2 keeps every stored price, snapshot and setting.
+//!
+//! ## v2.2: a cost-of-corruption check (off by default)
+//!
+//! [`WeekendGuard::set_coc`] gives a token a [`CocConfig`]: the Weekend Bell symbol,
+//! the collateral value the lender accepts (`secured`), its LTV and a safety factor.
+//! Then every weekend step asks Weekend Bell's `mark_cost` what capital the cheapest
+//! single trade needs to move the forecast by one full step (`max_move_bps`, the
+//! cheaper of up and down), and stores the step only if that is at least `secured ×
+//! ltv × step × safety`, what one step could extract from the lender. Otherwise
+//! `refresh_mark` fails with [`Error::Unaffordable`] and stores nothing, so the guard
+//! keeps its last good price (served as `Held`, with its true timestamp, in `Hold`
+//! mode). [`WeekendGuard::capacity`] is the same number turned round: the most
+//! borrowing the forecast can back right now, in the quote unit.
+//!
+//! `mark_cost` is capital, not a loss: since v2.1 a push has to be held in the open
+//! for the whole averaging period to move the guard, exposed to anyone who trades
+//! against it (see `coc.rs`). A token without a check behaves exactly as in v2.1, and
+//! the only new storage is one optional persistent key per token.
 
 #![no_std]
 
@@ -67,6 +85,7 @@ extern crate std;
 
 use soroban_sdk::{contract, contractimpl, vec, Address, Bytes, BytesN, Env, IntoVal, Symbol, Vec};
 
+mod coc;
 mod errors;
 mod events;
 pub mod payload;
@@ -77,10 +96,11 @@ mod types;
 #[cfg(test)]
 mod test;
 
+pub use coc::{BELL_MIN_B, MARKET_SCAN};
 pub use errors::Error;
 pub use types::{
-    Asset, AssetConfig, BandPolicy, Closure, Config, Mode, Observation, PriceData, Snapshot,
-    Verdict,
+    Asset, AssetConfig, BandPolicy, Closure, CocConfig, CocQuote, Config, Mode, Observation,
+    PriceData, Snapshot, Verdict,
 };
 
 /// A Pyth message may be at most this far ahead of the ledger clock (seconds).
@@ -259,6 +279,26 @@ impl WeekendGuard {
         Ok(())
     }
 
+    /// v2.2, admin only: sets (`Some`) or removes (`None`) the cost-of-corruption
+    /// check of `token`, a token registered with `set_asset`. With a check, a weekend
+    /// step is stored only while moving the forecast by one step costs at least what
+    /// that step could extract (`coc_quote`). `BadConfig` for `secured` outside 1 to
+    /// `MAX_SECURED`, `ltv_bps` outside 1 to 10,000 or `safety_bps` outside 10,000 to
+    /// 1,000,000.
+    pub fn set_coc(env: Env, token: Address, config: Option<CocConfig>) -> Result<(), Error> {
+        storage::admin(&env).require_auth();
+        if storage::asset(&env, &token).is_none() {
+            return Err(Error::UnknownAsset);
+        }
+        if config.as_ref().is_some_and(|c| !coc::valid(c)) {
+            return Err(Error::BadConfig);
+        }
+        storage::set_coc(&env, &token, &config);
+        storage::bump_instance(&env);
+        events::CocSet { token, config }.publish(&env);
+        Ok(())
+    }
+
     /// Admin only: upgrades the contract code.
     pub fn upgrade(env: Env, wasm_hash: BytesN<32>) {
         storage::admin(&env).require_auth();
@@ -370,6 +410,19 @@ impl WeekendGuard {
             return Err(Error::MarkBeforeWindow);
         }
         let (price, capped) = rules::clamp_bps(raw.price, prev, cfg.max_move_bps);
+        // v2.2: with a cost-of-corruption check, the step must cost more to fake than
+        // it could extract.
+        let coc = match storage::coc(&env, &token) {
+            Some(c) => {
+                let q = coc::quote(&env, &storage::mark_oracle(&env), &c, cfg.max_move_bps)
+                    .ok_or(Error::NoMarketCost)?;
+                if !q.ok {
+                    return Err(Error::Unaffordable);
+                }
+                Some(q)
+            }
+            None => None,
+        };
         let snap = Snapshot {
             price,
             raw: raw.price,
@@ -400,6 +453,17 @@ impl WeekendGuard {
             window,
         }
         .publish(&env);
+        if let Some(q) = coc {
+            events::CocChecked {
+                token: token.clone(),
+                market_id: q.market_id,
+                step_bps: q.step_bps,
+                cost: q.cost,
+                required: q.required,
+                capacity: q.capacity,
+            }
+            .publish(&env);
+        }
         events::MarkStored {
             token,
             raw: raw.price,
@@ -558,6 +622,36 @@ impl WeekendGuard {
     /// Seconds `refresh_mark` averages the weekend mark over.
     pub fn mark_twap(env: Env) -> u64 {
         storage::mark_twap(&env)
+    }
+
+    /// v2.2: the token's cost-of-corruption check, if set.
+    pub fn coc_config(env: Env, token: Address) -> Option<CocConfig> {
+        storage::coc(&env, &token)
+    }
+
+    /// v2.2: the cost-of-corruption check as it stands now: the forecast's market,
+    /// the capital to move it one step, what one step could extract and whether
+    /// `refresh_mark` would accept a step. `None` without a check, without an open
+    /// live market for the symbol, or if `mark_cost` fails both ways.
+    pub fn coc_quote(env: Env, token: Address) -> Option<CocQuote> {
+        let c = storage::coc(&env, &token)?;
+        coc::quote(
+            &env,
+            &storage::mark_oracle(&env),
+            &c,
+            storage::config(&env).max_move_bps,
+        )
+    }
+
+    /// v2.2: the most borrowing the weekend forecast for `asset` can safely back right
+    /// now, in the quote unit (7 decimals): capital to move it one step, divided by
+    /// the step and the safety factor. It does not depend on `secured` or `ltv_bps`;
+    /// a step is accepted while `secured × ltv ≤ capacity`. `None` for an asset
+    /// without a cost-of-corruption check or without an open live market. On weekdays
+    /// the served price is Pyth's and is not limited by it.
+    pub fn capacity(env: Env, asset: Asset) -> Option<i128> {
+        let token = registered(&env, &asset)?;
+        Self::coc_quote(env, token).map(|q| q.capacity)
     }
 }
 

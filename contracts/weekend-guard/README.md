@@ -77,6 +77,43 @@ Read paths never fail. Write errors are listed in `src/errors.rs`.
 - v1: weekday market holidays are not modelled, so on a weekday holiday `lastprice` returns `None`. v2 adds admin-set closures.
 - The mark's scale is assumed to be 7 decimals (Weekend Bell's).
 
+## v2.2: a cost-of-corruption check and `capacity` (demo instances only)
+
+`dist/wb_weekend_guard_v2_2.wasm` (0.2.2). The live instances (v1, Guard v2.1 `CCIMYFD6…JXQV5`) do **not** run it. It is the same code as v2.1 plus one optional per-token setting, so a token without it behaves exactly as in v2.1.
+
+**The rule.** The classic oracle-security condition is that corrupting a price must cost more than the corruption can earn. Weekend Bell can price the first half on chain: `mark_cost(market, bps)` is the capital the cheapest single trade needs to move the forecast that far. With `set_coc(token, Some({symbol, secured, ltv_bps, safety_bps}))`, every weekend step in `refresh_mark` checks
+
+  `mark_cost(one full step) ≥ secured × ltv × step × safety`
+
+- **one full step** is `max_move_bps` (3%), up or down, whichever is cheaper (if one direction is `Unreachable`, near the outer bucket, the other is used);
+- **secured × ltv × step** is what one step could move in borrowing against the lender, for example a Blend reserve's supply cap × price × (`c_factor` × `l_factor`) × 3%;
+- the market is found on chain: the newest of Weekend Bell's last 16 markets for `symbol` that is not a replay and has `b ≥ 10` (the markets that write the mark). It must be open.
+
+If the check fails, `refresh_mark` fails with **`#15 Unaffordable`** and stores nothing: the guard keeps its last good price (in `Hold` mode served as `Held`, with its true timestamp). The check applies even to a step that does not move: a forecast this cheap to move cannot vouch for that much lending. Without an open live market, or if `mark_cost` fails both ways, it fails with **`#16 NoMarketCost`**.
+
+**`capacity(asset)`** turns the rule round: `mark_cost(step) / (step × safety)`, the most borrowing (`secured × ltv`) the forecast can back right now, in the quote unit (USD, 7 decimals). A step passes while `secured × ltv ≤ capacity`; one base unit more fails (property-tested). `coc_quote(token)` returns all the numbers (market, step, cost, required, capacity, ok) and each accepted step publishes a `CocChecked` event with them.
+
+At the v3 ranges with a centred prior, LMSR cost is linear in `b`, so capacity is too (unit test `capacity_grows_with_market_depth`):
+
+| Depth `b` | Capital to move the forecast one 3% step | `capacity` at 1× |
+|---|---|---|
+| 300 USDC (weekend 2) | ≈ $170 | ≈ $5,650 |
+| 1,000 | ≈ $565 | ≈ $18,800 |
+| 3,000 | ≈ $1,700 | ≈ $56,500 |
+| 10,000 | ≈ $5,650 | ≈ $188,000 |
+
+So thin depth is not hidden: at b = 300 this guard tells a lender, on chain, that the forecast can back about $5.6k of borrowing. A $1M book would need b ≈ $53k at 1×.
+
+**What `mark_cost` is, and is not.** It is **capital, not a loss.** LMSR is path-independent: a trade sold straight back loses only the fees. Since v2.1 that round trip does not move the guard (a trade in the same transaction has no weight in the 5-minute average), so to move the guard by a full step a push has to be **held in the open for the whole averaging period**, where anyone can trade against it. `mark_cost` is then the capital an attacker must put at risk for one step. Whether it is lost depends on someone correcting the push; `safety_bps` (1× to 100×) is the margin for that. Other limits:
+- The check is made at one full step. LMSR cost is convex, so for a deviation of one step or more cost per bps only rises; a deviation smaller than a step can extract at most one step's worth.
+- `extractable = secured × ltv × step` is a simple model of an over-borrow; a downward push extracts through liquidation bonuses instead, which this does not model separately.
+- The quote unit is the Bell's collateral token (test USDC), taken as $1.
+- Cost: `refresh_mark` with the check is about 38M CPU instructions in the unit test (two `mark_cost` calls and the market scan in the Bell's Wasm), against the 100M network limit. `lastprice`, which Blend calls, is unchanged.
+
+Tests (in `src/test.rs` and `src/rules.rs`, against the committed Weekend Bell v3 bytecode): off by default; refuses at b = 300 for $100k at 50%; accepts exactly at capacity and refuses one unit past it; a held push at b = 3,000 is capped at 3% and passes; capacity linear in `b`; replay and small-`b` markets skipped; a missing market gives `NoMarketCost`; near the ceiling the other direction is used; `set_coc` validation, auth and removal; budget; upgrade from the committed v2.1 bytecode keeps everything with the check off.
+
+On testnet, `npm run demo:attack:blend` prices two real Blend v2 pools, one from the raw forecast and one from a v2.2 demo guard, and pushes the forecast +20%: see [BLEND.md](BLEND.md#attack-real-blend-two-pools-one-push).
+
 ## v2.1: a time-weighted mark
 
 The live Guard v2 instance `CCIMYFD6…JXQV5` was upgraded in place to v2.1 (`dist/wb_weekend_guard_v2_1.wasm`, 0.2.1) on 23 Dec 2026; its address, and so the Blend pool's oracle, did not change. Transactions: [TESTNET_LOG](../../docs/TESTNET_LOG.md#weekend-guard-v2-and-a-blend-v2-pool-23-dec-2026).
@@ -127,9 +164,9 @@ wbTSLA, wbQQQ and wbVOO are **testnet-only stand-ins** for future tokenized shar
 
 ```bash
 cd contracts
-cargo test --lib -p wb_weekend_guard     # 60 tests: rules, refresh, routing, cap, band, property, budget, v2 (hold, closures, fixed, Blend's load_price rule), v2.1 (twap rules, atomic push on the real bell, upgrade from v2)
+cargo test --lib -p wb_weekend_guard     # 72 tests: rules, refresh, routing, cap, band, property, budget, v2 (hold, closures, fixed, Blend's load_price rule), v2.1 (twap rules, atomic push on the real bell, upgrade from v2), v2.2 (cost-of-corruption check, capacity, upgrade from v2.1)
 # Windows: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test --lib -p wb_weekend_guard
-stellar contract build --optimize --package wb_weekend_guard   # HEAD builds v2.1: compare with dist/wb_weekend_guard_v2_1.wasm.sha256
+stellar contract build --optimize --package wb_weekend_guard   # HEAD builds v2.2: compare with dist/wb_weekend_guard_v2_2.wasm.sha256 (v2.1, the live code, was built from e753a8b)
 # dist/wb_weekend_guard.wasm is v1 (the live instance), built from commit e0435f0 (same code as cc4733c, formatting only)
 stellar contract build --optimize --package wb_weekend_lender
 cargo test --lib -p wb_weekend_lender    # 4 end-to-end tests against dist/wb_weekend_guard.wasm
