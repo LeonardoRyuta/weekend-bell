@@ -8,8 +8,8 @@
 //!   anyone submits a Pyth signed message to [`WeekendGuard::refresh`], which
 //!   verifies it through the Pyth Lazer verifier contract and stores it.
 //! * **Weekend (Friday close to Monday open):** serves a snapshot of the Weekend
-//!   Bell weekend mark (`lastprice` on the Weekend Bell contract), taken by
-//!   [`WeekendGuard::refresh_mark`].
+//!   Bell weekend mark, time-weighted over the last `mark_twap` seconds (v2.1, see
+//!   below), taken by [`WeekendGuard::refresh_mark`].
 //!
 //! Guards, all admin-configurable ([`Config`]):
 //!
@@ -22,7 +22,9 @@
 //! 3. **Per-update move cap:** each weekend snapshot may move at most
 //!    `max_move_bps` from the previous one (the first from the Friday reference),
 //!    and snapshots are at least `min_interval` apart. Pushing the prediction
-//!    market in one transaction moves the guard by at most one capped step.
+//!    market in the same transaction as `refresh_mark` does not move the guard at
+//!    all (v2.1); a push held in the open for part of the averaging period moves
+//!    it by that fraction, at most one capped step per `min_interval`.
 //!
 //! Read paths never fail; [`WeekendGuard::quote`] says why a price was refused.
 //!
@@ -38,6 +40,25 @@
 //!   closes that extend the weekend window, so the forecast covers them.
 //! * Fixed prices ([`WeekendGuard::set_fixed_price`]): a constant price for a test
 //!   stablecoin, so one oracle can price both sides of a pool.
+//!
+//! ## v2.1: a time-weighted weekend mark
+//!
+//! v2 read `lastprice` on the mark oracle at the time of `refresh_mark`. Weekend Bell
+//! is an LMSR market, which is path-independent, so a contract could buy, call
+//! `refresh_mark` and sell in one transaction, paying only fees, and the guard stored
+//! the pushed (capped) mark. v2.1 reads the oracle's history (`prices`) and stores the
+//! **time-weighted average over the last `mark_twap` seconds** (default 300). A trade
+//! in the same transaction is stamped with the current ledger time, is in force for
+//! zero seconds and has no weight; a push moves the average only by the fraction of
+//! the period it was held, in the open, where anyone can trade against it.
+//!
+//! The point in force at the start of the period must belong to this weekend window
+//! (it may predate the window start by at most `mark_max_age`), so the guard never
+//! snapshots an earlier window's mark, e.g. last Monday's settled open before this
+//! weekend's market is created ([`Error::MarkBeforeWindow`]).
+//!
+//! Storage is unchanged except one new optional instance key (`mark_twap`), so an
+//! upgrade from v2 keeps every stored price, snapshot and setting.
 
 #![no_std]
 
@@ -64,6 +85,11 @@ pub use types::{
 
 /// A Pyth message may be at most this far ahead of the ledger clock (seconds).
 pub const MAX_CLOCK_SKEW: u64 = 60;
+/// Default `mark_twap`: the weekend mark is averaged over the last 5 minutes.
+pub const DEFAULT_MARK_TWAP: u64 = 300;
+/// Mark-oracle history points the guard reads per `refresh_mark` (Weekend Bell
+/// keeps 32).
+pub const MARK_POINTS: u32 = 32;
 /// Exponents outside this range are rejected.
 pub const EXPONENT_RANGE: core::ops::RangeInclusive<i32> = -18..=0;
 
@@ -155,18 +181,34 @@ impl WeekendGuard {
         storage::admin(&env).require_auth();
         new_admin.require_auth();
         storage::set_admin(&env, &new_admin);
+        events::AdminSet { admin: new_admin }.publish(&env);
     }
 
     /// Admin only: points at another Pyth verifier.
     pub fn set_verifier(env: Env, verifier: Address) {
         storage::admin(&env).require_auth();
         storage::set_verifier(&env, &verifier);
+        events::VerifierSet { verifier }.publish(&env);
     }
 
     /// Admin only: points at another weekend-mark oracle.
     pub fn set_mark_oracle(env: Env, mark_oracle: Address) {
         storage::admin(&env).require_auth();
         storage::set_mark_oracle(&env, &mark_oracle);
+        events::MarkOracleSet { mark_oracle }.publish(&env);
+    }
+
+    /// Admin only: the period, in seconds, `refresh_mark` averages the weekend mark
+    /// over (60 to 3,600; the default, also after an upgrade from v2, is 300).
+    pub fn set_mark_twap(env: Env, secs: u64) -> Result<(), Error> {
+        storage::admin(&env).require_auth();
+        if !rules::MARK_TWAP_RANGE.contains(&secs) {
+            return Err(Error::BadConfig);
+        }
+        storage::set_mark_twap(&env, secs);
+        storage::bump_instance(&env);
+        events::MarkTwapSet { secs }.publish(&env);
+        Ok(())
     }
 
     /// Admin only: chooses what `lastprice` does when no source passes the guards
@@ -221,7 +263,8 @@ impl WeekendGuard {
     pub fn upgrade(env: Env, wasm_hash: BytesN<32>) {
         storage::admin(&env).require_auth();
         env.deployer()
-            .update_current_contract(soroban_sdk::ContractExecutable::Wasm(wasm_hash));
+            .update_current_contract(soroban_sdk::ContractExecutable::Wasm(wasm_hash.clone()));
+        events::Upgraded { wasm_hash }.publish(&env);
     }
 
     // ----- permissionless writes (pull model) -----
@@ -293,10 +336,17 @@ impl WeekendGuard {
         Ok(stored)
     }
 
-    /// Takes a weekend-mark snapshot for `token`: reads `lastprice(mark_asset)` from
-    /// the weekend-mark oracle, caps the move, stores it. Only inside the weekend
-    /// window (or a market closure), with a fresh Friday reference, at most every
-    /// `min_interval`.
+    /// Takes a weekend-mark snapshot for `token`: reads the weekend-mark oracle's
+    /// history (`prices(mark_asset, 32)`), averages the mark over the last
+    /// `mark_twap` seconds (a trade in the same transaction has no weight), caps the
+    /// move, stores it. Only inside the weekend window (or a market closure), with a
+    /// fresh Friday reference, at most every `min_interval`.
+    ///
+    /// Fails with `MarkUnavailable` when the history does not cover the whole
+    /// period (no market yet, one created less than `mark_twap` ago with no older
+    /// point, or more than 31 trades within the period), and with
+    /// `MarkBeforeWindow` when the point in force at the period start belongs to an
+    /// earlier window.
     pub fn refresh_mark(env: Env, token: Address) -> Result<PriceData, Error> {
         let ac = storage::asset(&env, &token).ok_or(Error::UnknownAsset)?;
         let cfg = storage::config(&env);
@@ -314,13 +364,17 @@ impl WeekendGuard {
             _ => reference.price,
         };
 
-        let raw = read_mark(&env, &ac.mark_asset).ok_or(Error::MarkUnavailable)?;
+        let period = storage::mark_twap(&env);
+        let raw = read_mark(&env, &ac.mark_asset, now, period).ok_or(Error::MarkUnavailable)?;
+        if !rules::mark_in_window(raw.anchor_ts, window, cfg.mark_max_age) {
+            return Err(Error::MarkBeforeWindow);
+        }
         let (price, capped) = rules::clamp_bps(raw.price, prev, cfg.max_move_bps);
         let snap = Snapshot {
             price,
             raw: raw.price,
             timestamp: now,
-            source_ts: raw.timestamp,
+            source_ts: raw.anchor_ts,
             window,
         };
         storage::set_mark(&env, &token, &snap);
@@ -336,6 +390,16 @@ impl WeekendGuard {
             );
         }
         storage::bump_instance(&env);
+        events::MarkAveraged {
+            token: token.clone(),
+            twap: raw.price,
+            spot: raw.spot,
+            period,
+            anchor_ts: raw.anchor_ts,
+            points: raw.points,
+            window,
+        }
+        .publish(&env);
         events::MarkStored {
             token,
             raw: raw.price,
@@ -490,6 +554,11 @@ impl WeekendGuard {
     pub fn mark_oracle(env: Env) -> Address {
         storage::mark_oracle(&env)
     }
+
+    /// Seconds `refresh_mark` averages the weekend mark over.
+    pub fn mark_twap(env: Env) -> u64 {
+        storage::mark_twap(&env)
+    }
 }
 
 // ----- helpers -----
@@ -563,14 +632,18 @@ fn check_feed(
     })
 }
 
-/// Reads the weekend-mark oracle; `None` on any failure or a non-positive price.
-fn read_mark(env: &Env, asset: &Asset) -> Option<PriceData> {
-    match env.try_invoke_contract::<Option<PriceData>, soroban_sdk::Error>(
+/// Reads the weekend-mark oracle's newest `MARK_POINTS` history points (SEP-40
+/// `prices`, newest first) and averages them over `[now - period, now]`; `None` on
+/// any failure, a non-positive point or a history that does not cover the period.
+fn read_mark(env: &Env, asset: &Asset, now: u64, period: u64) -> Option<rules::Twap> {
+    match env.try_invoke_contract::<Option<Vec<PriceData>>, soroban_sdk::Error>(
         &storage::mark_oracle(env),
-        &Symbol::new(env, "lastprice"),
-        vec![env, asset.into_val(env)],
+        &Symbol::new(env, "prices"),
+        vec![env, asset.into_val(env), MARK_POINTS.into_val(env)],
     ) {
-        Ok(Ok(Some(p))) if p.price > 0 => Some(p),
+        Ok(Ok(Some(points))) => {
+            rules::twap(now, period, points.iter().map(|p| (p.price, p.timestamp)))
+        }
         _ => None,
     }
 }

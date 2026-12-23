@@ -30,8 +30,14 @@ pub enum Error {
     NoReference = 10,
     /// `refresh_mark` sooner than `min_interval` after the previous snapshot.
     TooSoon = 11,
-    /// The weekend-mark oracle returned nothing (no live market, or the call failed).
+    /// The weekend-mark oracle returned nothing usable: no live market, the call
+    /// failed, a non-positive price, or its history does not reach back over the
+    /// whole averaging period (`mark_twap`).
     MarkUnavailable = 12,
     /// Invalid configuration.
     BadConfig = 13,
+    /// `refresh_mark`: the weekend mark in force at the start of the averaging
+    /// period is older than this weekend window (it is an earlier window's mark,
+    /// e.g. last Monday's settled open before this weekend's market exists).
+    MarkBeforeWindow = 14,
 }

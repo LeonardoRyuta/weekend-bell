@@ -29,6 +29,8 @@ enum DataKey {
     Mode,
     Closures,
     Fixed(Address),
+    // v2.1 (absent on an instance upgraded from v2; `mark_twap` defaults to 300 s)
+    MarkTwap,
 }
 
 pub fn bump_instance(env: &Env) {
@@ -184,6 +186,18 @@ pub fn fixed(env: &Env, token: &Address) -> Option<i128> {
 }
 pub fn set_fixed(env: &Env, token: &Address, price: i128) {
     pset(env, &DataKey::Fixed(token.clone()), &price);
+}
+
+/// Seconds the weekend mark is time-averaged over (`DEFAULT_MARK_TWAP` when unset,
+/// e.g. right after an upgrade from v2).
+pub fn mark_twap(env: &Env) -> u64 {
+    env.storage()
+        .instance()
+        .get(&DataKey::MarkTwap)
+        .unwrap_or(crate::DEFAULT_MARK_TWAP)
+}
+pub fn set_mark_twap(env: &Env, secs: u64) {
+    env.storage().instance().set(&DataKey::MarkTwap, &secs);
 }
 
 pub fn init(env: &Env, admin: &Address, verifier: &Address, mark_oracle: &Address, c: &Config) {

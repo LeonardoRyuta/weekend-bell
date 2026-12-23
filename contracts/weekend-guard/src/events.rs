@@ -1,6 +1,6 @@
 //! Contract events. Topics are `("guard", <name>, token)`.
 
-use soroban_sdk::{contractevent, Address, Vec};
+use soroban_sdk::{contractevent, Address, BytesN, Vec};
 
 use crate::{AssetConfig, Closure, Config, Mode};
 
@@ -74,4 +74,54 @@ pub struct FixedSet {
     pub token: Address,
     /// 7 decimals.
     pub price: i128,
+}
+
+/// How `refresh_mark` read the weekend mark (published just before `MarkStored`).
+#[contractevent(topics = ["guard", "markavg"])]
+pub struct MarkAveraged {
+    #[topic]
+    pub token: Address,
+    /// Time-weighted average over the period: the value the move cap is applied to.
+    pub twap: i128,
+    /// The oracle's newest point (its `lastprice`), including any trade in this
+    /// transaction. A large `spot - twap` gap is a push the average ignored.
+    pub spot: i128,
+    /// Averaging period, seconds.
+    pub period: u64,
+    /// Timestamp of the point in force at the start of the period.
+    pub anchor_ts: u64,
+    /// History points used.
+    pub points: u32,
+    /// The weekend window the snapshot belongs to.
+    pub window: u64,
+}
+
+/// The averaging period changed.
+#[contractevent(topics = ["guard", "marktwap"])]
+pub struct MarkTwapSet {
+    pub secs: u64,
+}
+
+/// The admin role moved.
+#[contractevent(topics = ["guard", "admin"])]
+pub struct AdminSet {
+    pub admin: Address,
+}
+
+/// The Pyth verifier changed.
+#[contractevent(topics = ["guard", "verifier"])]
+pub struct VerifierSet {
+    pub verifier: Address,
+}
+
+/// The weekend-mark oracle changed.
+#[contractevent(topics = ["guard", "oracle"])]
+pub struct MarkOracleSet {
+    pub mark_oracle: Address,
+}
+
+/// The contract code was upgraded.
+#[contractevent(topics = ["guard", "upgrade"])]
+pub struct Upgraded {
+    pub wasm_hash: BytesN<32>,
 }

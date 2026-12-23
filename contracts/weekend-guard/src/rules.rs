@@ -120,6 +120,75 @@ pub fn age(now: u64, ts: u64) -> u64 {
     now.saturating_sub(ts)
 }
 
+/// Shortest and longest `mark_twap` the admin may set, in seconds.
+pub const MARK_TWAP_RANGE: core::ops::RangeInclusive<u64> = 60..=3_600;
+
+/// A time-weighted average of an event-driven mark.
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub struct Twap {
+    /// Time-weighted average over `[now - period, now]` (7 decimals).
+    pub price: i128,
+    /// Timestamp of the point in force at the start of the period (the oldest one
+    /// the average uses).
+    pub anchor_ts: u64,
+    /// The newest point (what `lastprice` on the mark oracle returns right now).
+    pub spot: i128,
+    /// How many points the average uses.
+    pub points: u32,
+}
+
+/// Time-weighted average of the mark over `[now - period, now]`.
+///
+/// `points` are `(price, timestamp)`, **newest first** (SEP-40 `prices`). Each point
+/// is in force from its timestamp until the next point's. A point stamped `now`, which
+/// is any trade in the current transaction, is in force for zero seconds and has no
+/// weight: buy, average and sell in one transaction leaves the average where it was.
+/// A push moves the average by the fraction of `period` it was held.
+///
+/// Timestamps are clamped so they never increase going back in time (and never pass
+/// `now`), so an out-of-order point cannot get extra weight.
+///
+/// `None` when `period` is 0, the history does not reach back to `now - period` (no
+/// point in force at the start), or a point it would use is not positive.
+pub fn twap<I: IntoIterator<Item = (i128, u64)>>(now: u64, period: u64, points: I) -> Option<Twap> {
+    if period == 0 || now < period {
+        return None;
+    }
+    let start = now - period;
+    let mut end = now;
+    let mut acc: i128 = 0;
+    let mut spot = None;
+    for (i, (price, ts)) in points.into_iter().enumerate() {
+        if price <= 0 {
+            return None;
+        }
+        spot.get_or_insert(price);
+        let t = ts.min(end);
+        if t > start {
+            acc += price * (end - t) as i128;
+            end = t;
+            continue;
+        }
+        acc += price * (end - start) as i128;
+        return Some(Twap {
+            price: acc / period as i128,
+            anchor_ts: ts,
+            spot: spot.unwrap_or(price),
+            points: i as u32 + 1,
+        });
+    }
+    None
+}
+
+/// The weekend-mark freshness rule: the point in force at the start of the
+/// averaging period must belong to this weekend window. It may predate the window
+/// start by at most `grace` seconds (`Config::mark_max_age`); anything older is an
+/// earlier window's mark (last Monday's settled open, before this weekend's market
+/// exists) and is refused.
+pub fn mark_in_window(anchor_ts: u64, window: u64, grace: u64) -> bool {
+    anchor_ts.saturating_add(grace) >= window
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,5 +371,105 @@ mod tests {
             }
             t += 900;
         }
+    }
+
+    // ----- twap -----
+
+    #[test]
+    fn twap_weights_points_by_the_time_they_were_in_force() {
+        let now = 10_000;
+        // One point from long ago: the average is that point.
+        let one = twap(now, 300, [(100, 1)]).unwrap();
+        assert_eq!(
+            (one.price, one.anchor_ts, one.spot, one.points),
+            (100, 1, 100, 1)
+        );
+        // 200 for the last 100 s, 100 before: (200*100 + 100*200) / 300.
+        let two = twap(now, 300, [(200, now - 100), (100, 5)]).unwrap();
+        assert_eq!(
+            (two.price, two.anchor_ts, two.spot, two.points),
+            (133, 5, 200, 2)
+        );
+        // A point exactly at the period start anchors it.
+        assert_eq!(twap(now, 300, [(150, now - 300)]).unwrap().price, 150);
+    }
+
+    #[test]
+    fn twap_gives_a_point_stamped_now_no_weight() {
+        let now = 10_000;
+        // An atomic push: buy (stamped now), read, sell (stamped now).
+        let t = twap(now, 300, [(130, now), (999, now), (100, 1)]).unwrap();
+        assert_eq!(t.price, 100);
+        assert_eq!(t.spot, 130);
+        assert_eq!(t.points, 3);
+        // Held for 30 s of 300: a +30% push moves the average +3%.
+        assert_eq!(
+            twap(now, 300, [(130, now - 30), (100, 1)]).unwrap().price,
+            103
+        );
+    }
+
+    #[test]
+    fn twap_refuses_a_history_that_does_not_cover_the_period() {
+        let now = 10_000;
+        assert_eq!(twap(now, 300, core::iter::empty()), None);
+        // Every point is newer than the period start (a flood of trades, or a
+        // market created less than `period` ago with no older point).
+        assert_eq!(twap(now, 300, [(100, now - 10), (100, now - 299)]), None);
+        assert_eq!(twap(now, 0, [(100, 1)]), None);
+        assert_eq!(twap(100, 300, [(100, 1)]), None);
+        // A non-positive point the average would use.
+        assert_eq!(twap(now, 300, [(100, now - 10), (0, 1)]), None);
+        assert_eq!(twap(now, 300, [(-5, 1)]), None);
+    }
+
+    #[test]
+    fn twap_clamps_out_of_order_and_future_timestamps() {
+        let now = 10_000;
+        // A future point counts as stamped now (no weight).
+        assert_eq!(
+            twap(now, 300, [(500, now + 50), (100, 1)]).unwrap().price,
+            100
+        );
+        // An older point listed as newer cannot take more time than its successor
+        // left: 200 in force for 100 s, then 300 (stamped later than 200's start, so
+        // clamped to it) for 0 s, then 100.
+        let t = twap(now, 300, [(200, now - 100), (300, now - 50), (100, 1)]).unwrap();
+        assert_eq!(t.price, (200 * 100 + 100 * 200) / 300);
+    }
+
+    #[test]
+    fn twap_never_leaves_the_range_of_its_points() {
+        let now = 1_000_000;
+        let mut seed = 7u64;
+        for _ in 0..500 {
+            let mut pts = [(0i128, 0u64); 6];
+            let mut ts = now;
+            for p in pts.iter_mut() {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                ts -= (seed >> 40) % 200;
+                *p = (1 + ((seed >> 20) % 10_000) as i128, ts);
+            }
+            if let Some(t) = twap(now, 300, pts) {
+                let used = &pts[..t.points as usize];
+                let lo = used.iter().map(|p| p.0).min().unwrap();
+                let hi = used.iter().map(|p| p.0).max().unwrap();
+                assert!(lo <= t.price && t.price <= hi);
+                assert!(t.anchor_ts <= now - 300);
+            } else {
+                assert!(pts.iter().all(|p| p.1 > now - 300));
+            }
+        }
+    }
+
+    #[test]
+    fn mark_window_rule() {
+        let window = FRIDAY + FRI;
+        assert!(mark_in_window(window, window, 3_600));
+        assert!(mark_in_window(window - 3_600, window, 3_600));
+        assert!(!mark_in_window(window - 3_601, window, 3_600));
+        // Last Monday's settled open, four days before the window.
+        assert!(!mark_in_window(window - 4 * DAY, window, 3_600));
+        assert!(mark_in_window(u64::MAX, 0, u64::MAX));
     }
 }

@@ -18,31 +18,40 @@ use crate::{
     PriceData, Verdict, WeekendGuard, WeekendGuardClient,
 };
 
-// ----- a mock weekend-mark oracle (stands in for Weekend Bell's `lastprice`) -----
+// ----- a mock weekend-mark oracle (stands in for Weekend Bell's mark history) -----
 
 #[contracttype]
 enum MockKey {
-    Price(Asset),
+    History(Asset),
     Broken,
 }
 
+/// Keeps an append-only mark history per asset, like Weekend Bell v3, and serves
+/// SEP-40 `prices` (newest first) and `lastprice`.
 #[contract]
 pub struct MockMark;
 
 #[contractimpl]
 impl MockMark {
+    /// Appends a point.
     pub fn set(env: Env, asset: Asset, price: i128, timestamp: u64) {
-        env.storage()
-            .instance()
-            .set(&MockKey::Price(asset), &PriceData { price, timestamp });
-    }
-    pub fn clear(env: Env, asset: Asset) {
-        env.storage().instance().remove(&MockKey::Price(asset));
+        let mut h = Self::history(env.clone(), asset.clone());
+        h.push_back(PriceData { price, timestamp });
+        while h.len() > 32 {
+            h.pop_front();
+        }
+        env.storage().instance().set(&MockKey::History(asset), &h);
     }
     pub fn set_broken(env: Env, broken: bool) {
         env.storage().instance().set(&MockKey::Broken, &broken);
     }
-    pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
+    pub fn history(env: Env, asset: Asset) -> soroban_sdk::Vec<PriceData> {
+        env.storage()
+            .instance()
+            .get(&MockKey::History(asset))
+            .unwrap_or(soroban_sdk::Vec::new(&env))
+    }
+    pub fn prices(env: Env, asset: Asset, records: u32) -> Option<soroban_sdk::Vec<PriceData>> {
         if env
             .storage()
             .instance()
@@ -51,7 +60,20 @@ impl MockMark {
         {
             panic!("mark oracle down");
         }
-        env.storage().instance().get(&MockKey::Price(asset))
+        let h = Self::history(env.clone(), asset);
+        if h.is_empty() || records == 0 {
+            return None;
+        }
+        let mut out = soroban_sdk::Vec::new(&env);
+        let mut i = h.len();
+        while i > 0 && out.len() < records {
+            i -= 1;
+            out.push_back(h.get_unchecked(i));
+        }
+        Some(out)
+    }
+    pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
+        Self::history(env, asset).last()
     }
 }
 
@@ -153,8 +175,14 @@ impl T {
         self.guard
             .refresh(&tsla_update(&self.env, FRI_CLOSE - 1, REF_MANTISSA));
     }
+    /// The TSLA mark moves to `price` one averaging period ago (so `refresh_mark`
+    /// now averages exactly `price`).
     fn set_mark(&self, price: i128) {
-        let ts = self.env.ledger().timestamp();
+        let ts = self.env.ledger().timestamp() - crate::DEFAULT_MARK_TWAP;
+        self.mark.set(&other(&self.env, "TSLA"), &price, &ts);
+    }
+    /// The TSLA mark moves to `price` at ledger time `ts`.
+    fn mark_at(&self, price: i128, ts: u64) {
         self.mark.set(&other(&self.env, "TSLA"), &price, &ts);
     }
     fn quote(&self) -> (Verdict, Option<PriceData>) {
@@ -434,7 +462,7 @@ fn v3_style_stellar_mark_asset() {
     ));
     t.at(SATURDAY_NOON);
     let q = Asset::Stellar(t.qqq.clone());
-    t.mark.set(&q, &5_050_000_000, &SATURDAY_NOON);
+    t.mark.set(&q, &5_050_000_000, &(SATURDAY_NOON - 300));
     assert_eq!(t.guard.refresh_mark(&t.qqq).price, 5_050_000_000);
     assert_eq!(t.guard.quote(&q).0, Verdict::Weekend);
 }
@@ -1117,4 +1145,461 @@ fn hold_budget() {
     let held = t.env.cost_estimate().budget().cpu_instruction_cost();
     std::println!("cpu insns: lastprice(held, 1 closure) {held}");
     assert!(held < 1_000_000);
+}
+
+// ----- v2.1: a time-weighted mark, the window rule -----
+
+#[test]
+fn a_push_in_the_same_transaction_has_no_weight() {
+    let t = setup();
+    t.friday_ref();
+    t.at(SATURDAY_NOON);
+    t.set_mark(pct(100)); // +1% since noon - 300
+                          // A push stamped now (a trade in the refresh_mark transaction).
+    t.mark_at(pct(2_000), SATURDAY_NOON);
+    let got = t.guard.refresh_mark(&t.tsla);
+    assert_eq!(got.price, pct(100));
+    let snap = t.guard.mark_snapshot(&t.tsla).unwrap();
+    assert_eq!((snap.raw, snap.source_ts), (pct(100), SATURDAY_NOON - 300));
+    // The oracle's spot is the push; the guard ignored it.
+    assert_eq!(
+        t.mark.lastprice(&other(&t.env, "TSLA")).unwrap().price,
+        pct(2_000)
+    );
+}
+
+#[test]
+fn a_held_push_moves_the_average_by_the_fraction_of_the_period_it_was_held() {
+    let t = setup();
+    t.friday_ref();
+    t.at(SATURDAY_NOON);
+    t.set_mark(REF);
+    // +2% held for the last 60 s of 300: +0.4%.
+    t.mark_at(pct(200), SATURDAY_NOON - 60);
+    assert_eq!(t.guard.refresh_mark(&t.tsla).price, pct(40));
+    // Held through the whole next period: +2% (inside the 3% cap).
+    t.at(SATURDAY_NOON + 300);
+    assert_eq!(t.guard.refresh_mark(&t.tsla).price, pct(200));
+}
+
+#[test]
+fn the_history_must_cover_the_whole_period() {
+    let t = setup();
+    t.friday_ref();
+    t.at(SATURDAY_NOON);
+    // A market created 100 s ago is the only point: not enough history yet.
+    t.mark_at(REF, SATURDAY_NOON - 100);
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::MarkUnavailable))
+    );
+    t.at(SATURDAY_NOON + 200);
+    assert_eq!(t.guard.refresh_mark(&t.tsla).price, REF);
+    // A flood of 32 trades inside one period evicts the older points: refused
+    // (the guard keeps its last snapshot; it never averages a partial period).
+    t.at(SATURDAY_NOON + 600);
+    for i in 0..32u64 {
+        t.mark_at(pct(150), SATURDAY_NOON + 400 + i);
+    }
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::MarkUnavailable))
+    );
+    assert_eq!(t.quote().0, Verdict::Weekend);
+}
+
+#[test]
+fn an_earlier_windows_mark_is_never_snapshotted() {
+    let t = setup();
+    // Last Monday's settled open is the newest point (Mon 14 Dec 14:30 UTC).
+    let last_monday_open = FRIDAY - 4 * DAY + 14 * HOUR + 1_800;
+    t.mark_at(pct(-250), last_monday_open);
+    t.friday_ref();
+    // Friday 21:00:30: the window is open, this weekend's market not created yet.
+    t.at(FRI_CLOSE + 30);
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::MarkBeforeWindow))
+    );
+    // The market is created at 21:00:40; once it has been in force for a whole
+    // period, its mark is taken.
+    t.mark_at(pct(50), FRI_CLOSE + 40);
+    t.at(FRI_CLOSE + 40 + 299);
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::MarkBeforeWindow))
+    );
+    // Nothing was stored: the Friday price has aged out and no snapshot exists.
+    assert_eq!(t.quote(), (Verdict::StaleMark, None));
+    t.at(FRI_CLOSE + 40 + 300);
+    let got = t.guard.refresh_mark(&t.tsla);
+    assert_eq!(got.price, pct(50));
+    assert_eq!(
+        t.guard.mark_snapshot(&t.tsla).unwrap().source_ts,
+        FRI_CLOSE + 40
+    );
+}
+
+#[test]
+fn christmas_early_close_refuses_last_mondays_open() {
+    // Thu 24 Dec 2026 18:00 UTC early close joined to the weekend window.
+    let t = hold();
+    let thu = FRIDAY + 6 * DAY;
+    let close = thu + 18 * HOUR;
+    t.guard.set_closures(&soroban_sdk::vec![
+        &t.env,
+        Closure {
+            start: close,
+            end: thu + DAY + 20 * HOUR
+        }
+    ]);
+    // Last settled open: Mon 21 Dec 14:30 UTC.
+    t.mark_at(pct(-300), FRIDAY + 3 * DAY + 14 * HOUR + 1_800);
+    t.at(close - 1);
+    t.guard
+        .refresh(&tsla_update(&t.env, close - 2, REF_MANTISSA));
+    for dt in [40, 400, 3_600, 6 * HOUR] {
+        t.at(close + dt);
+        assert_eq!(
+            t.guard.try_refresh_mark(&t.tsla),
+            Err(Ok(Error::MarkBeforeWindow))
+        );
+    }
+    // Hold serves the Thursday close, never last Monday's open.
+    assert_eq!(t.quote().0, Verdict::Held);
+    assert_eq!(t.guard.lastprice(&t.st()).unwrap().price, REF);
+}
+
+#[test]
+fn mark_twap_is_admin_set_and_validated() {
+    let t = setup();
+    assert_eq!(t.guard.mark_twap(), crate::DEFAULT_MARK_TWAP);
+    for bad in [0u64, 59, 3_601, u64::MAX] {
+        assert_eq!(t.guard.try_set_mark_twap(&bad), Err(Ok(Error::BadConfig)));
+    }
+    t.guard.set_mark_twap(&60);
+    assert_eq!(t.guard.mark_twap(), 60);
+    t.friday_ref();
+    t.at(SATURDAY_NOON);
+    t.mark_at(pct(100), SATURDAY_NOON - 60);
+    assert_eq!(t.guard.refresh_mark(&t.tsla).price, pct(100));
+    t.guard.set_mark_twap(&3_600);
+    assert_eq!(t.guard.mark_twap(), 3_600);
+    // Only the admin.
+    let env = Env::default();
+    let a = Address::generate(&env);
+    let g = WeekendGuardClient::new(
+        &env,
+        &env.register(
+            WeekendGuard,
+            (a.clone(), a.clone(), a.clone(), None::<Config>),
+        ),
+    );
+    assert!(g.try_set_mark_twap(&600).is_err());
+}
+
+#[test]
+fn admin_changes_emit_events() {
+    use soroban_sdk::testutils::Events as _;
+    let t = setup();
+    let x = Address::generate(&t.env);
+    t.guard.set_mark_twap(&600);
+    assert_eq!(t.env.events().all().events().len(), 1);
+    t.guard.set_verifier(&x);
+    assert_eq!(t.env.events().all().events().len(), 1);
+    t.guard.set_mark_oracle(&x);
+    assert_eq!(t.env.events().all().events().len(), 1);
+    t.guard.set_admin(&x);
+    assert_eq!(t.env.events().all().events().len(), 1);
+    assert_eq!(t.guard.admin(), x);
+}
+
+// ----- v2.1 against the deployed Weekend Bell v3 bytecode -----
+
+#[allow(clippy::too_many_arguments)]
+mod bell {
+    // The committed Weekend Bell v3 build; its sha256 matches the live contract
+    // CBY7KWF4…SZ6D (fetched back from testnet).
+    soroban_sdk::contractimport!(file = "../weekend-bell/dist/weekend_bell.wasm");
+}
+
+/// What an attacker contract does in one transaction: buy, `refresh_mark`, sell.
+#[contract]
+pub struct Attacker;
+
+#[contractimpl]
+impl Attacker {
+    /// Returns (the bell's spot mark after the buy, the guard's snapshot).
+    pub fn push(
+        env: Env,
+        bell: Address,
+        guard: Address,
+        user: Address,
+        market_id: u32,
+        token: Address,
+        shares: soroban_sdk::Vec<i128>,
+    ) -> (i128, PriceData) {
+        let b = bell::Client::new(&env, &bell);
+        b.buy(&user, &market_id, &shares, &i128::MAX);
+        let spot = b
+            .lastprice(&bell::Asset::Stellar(token.clone()))
+            .unwrap()
+            .price;
+        let snap = WeekendGuardClient::new(&env, &guard).refresh_mark(&token);
+        b.sell(&user, &market_id, &shares, &0);
+        (spot, snap)
+    }
+}
+
+struct Live {
+    t: T,
+    bell: bell::Client<'static>,
+    market: u32,
+    trader: Address,
+    token: Address,
+}
+
+/// Guard v2.1 reading a real Weekend Bell v3: a live TSLA market (b = 300 tokens,
+/// the v3 edges) created Friday 21:00:40 from a $400 reference, `tsla` mapped to it.
+fn live_bell() -> Live {
+    let t = setup();
+    let env = &t.env;
+    env.mock_all_auths_allowing_non_root_auth();
+    let admin = Address::generate(env);
+    let sac = env.register_stellar_asset_contract_v2(admin.clone());
+    let key = BytesN::from_array(env, &signing::public_key(&TEST_SECRET));
+    let pyth = env.register(verifier::WASM, (key,));
+    let bell_id = env.register(bell::WASM, (admin.clone(), sac.address(), pyth));
+    let bell = bell::Client::new(env, &bell_id);
+    let mint = soroban_sdk::token::StellarAssetClient::new(env, &sac.address());
+    let trader = Address::generate(env);
+    mint.mint(&admin, &(1_000_000 * 10_000_000));
+    mint.mint(&trader, &(1_000_000 * 10_000_000));
+    let sym = Symbol::new(env, "TSLA");
+    bell.set_feed(&sym, &TSLA_FEED);
+    bell.map_asset(&t.tsla, &sym);
+    t.guard.set_mark_oracle(&bell_id);
+    t.guard.set_asset(
+        &t.tsla,
+        &AssetConfig {
+            feed_id: TSLA_FEED,
+            mark_asset: Asset::Stellar(t.tsla.clone()),
+        },
+    );
+    t.friday_ref(); // guard reference: Fri 20:59:59, $400
+    t.at(FRI_CLOSE + 40);
+    let ref_ts = FRI_CLOSE - 1;
+    let open = FRIDAY + 3 * DAY + 14 * HOUR + 30 * 60;
+    let market = bell.create_market(
+        &admin,
+        &sym,
+        &TSLA_FEED,
+        &tsla_update(env, ref_ts, REF_MANTISSA),
+        &(ref_ts * 1_000_000),
+        &(open * 1_000_000),
+        &(open - 3_600),
+        &(300 * 10_000_000),
+        &100,
+        &soroban_sdk::vec![env, -600, -400, -250, -150, -50, 0, 50, 150, 250, 400, 600],
+        &soroban_sdk::vec![env, 150, 300, 600, 900, 1_300, 1_750, 1_750, 1_300, 900, 600, 300, 150],
+        &false,
+        &None,
+    );
+    Live {
+        t,
+        bell,
+        market,
+        trader,
+        token: sac.address(),
+    }
+}
+
+fn top_bucket(env: &Env, amount: i128) -> soroban_sdk::Vec<i128> {
+    let mut v = soroban_sdk::Vec::new(env);
+    for i in 0..12 {
+        v.push_back(if i == 11 { amount } else { 0 });
+    }
+    v
+}
+
+#[test]
+fn atomic_buy_refresh_sell_on_the_real_bell_is_ignored() {
+    let l = live_bell();
+    let t = &l.t;
+    let env = &t.env;
+    let mark_of = || {
+        l.bell
+            .lastprice(&bell::Asset::Stellar(t.tsla.clone()))
+            .unwrap()
+            .price
+    };
+    let honest = mark_of();
+    // First snapshot, once the market's creation point has been in force for 300 s.
+    t.at(FRI_CLOSE + 40 + 300);
+    let first = t.guard.refresh_mark(&t.tsla);
+    assert_eq!(first.price, honest);
+
+    // Five minutes later: buy 400 shares of the top bucket, refresh_mark, sell, all
+    // in one invocation of the attacker contract.
+    t.at(FRI_CLOSE + 40 + 600);
+    let attacker = env.register(Attacker, ());
+    let before = t.token_balance(&l, &l.trader);
+    let (spot, snap) = AttackerClient::new(env, &attacker).push(
+        &l.bell.address,
+        &t.guard.address,
+        &l.trader,
+        &l.market,
+        &t.tsla,
+        &top_bucket(env, 2_000 * 10_000_000),
+    );
+    let paid = before - t.token_balance(&l, &l.trader);
+    // The spot mark moved more than the guard's 3% step...
+    assert!(
+        spot * 10_000 > honest * 10_300,
+        "spot {spot} honest {honest}"
+    );
+    // ...but the guard stored the honest mark, and the trader paid only fees.
+    assert_eq!(snap.price, honest);
+    let stored = t.guard.mark_snapshot(&t.tsla).unwrap();
+    assert_eq!((stored.raw, stored.price), (honest, honest));
+    assert_eq!(t.quote().1.unwrap().price, honest);
+    assert_eq!(mark_of(), honest);
+    assert!(paid > 0 && paid < 25 * 10_000_000, "paid {paid}");
+    std::println!(
+        "atomic push: spot {spot} vs honest {honest} ({:+} bps), guard stored {}, trader paid {paid} (fees)",
+        (spot - honest) * 10_000 / honest,
+        snap.price
+    );
+}
+
+#[test]
+fn a_push_held_in_the_open_on_the_real_bell_counts_by_the_time_it_was_held() {
+    let l = live_bell();
+    let t = &l.t;
+    let env = &t.env;
+    let honest = l
+        .bell
+        .lastprice(&bell::Asset::Stellar(t.tsla.clone()))
+        .unwrap()
+        .price;
+    // The trader buys at 21:10:40 and holds it; the guard refreshes 100 s later.
+    t.at(FRI_CLOSE + 40 + 600);
+    l.bell.buy(
+        &l.trader,
+        &l.market,
+        &top_bucket(env, 100 * 10_000_000),
+        &i128::MAX,
+    );
+    let pushed = l
+        .bell
+        .lastprice(&bell::Asset::Stellar(t.tsla.clone()))
+        .unwrap()
+        .price;
+    assert!(pushed > honest);
+    t.at(FRI_CLOSE + 40 + 700);
+    let got = t.guard.refresh_mark(&t.tsla);
+    assert_eq!(got.price, (pushed * 100 + honest * 200) / 300);
+}
+
+impl T {
+    fn token_balance(&self, l: &Live, who: &Address) -> i128 {
+        soroban_sdk::token::TokenClient::new(&self.env, &l.token).balance(who)
+    }
+}
+
+// ----- upgrade from the live v2 bytecode -----
+
+mod guard_v2 {
+    // The committed v2 build, the code of the live Guard v2 instance CCIMYFD6…JXQV5
+    // before its upgrade.
+    soroban_sdk::contractimport!(file = "dist/wb_weekend_guard_v2.wasm");
+}
+
+/// The committed v2.1 build (what `upgrade` installs on the live instance).
+const V2_1_WASM: &[u8] = include_bytes!("../dist/wb_weekend_guard_v2_1.wasm");
+
+#[test]
+fn upgrade_from_v2_keeps_every_stored_price_and_setting() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(FRI_CLOSE);
+    let key = BytesN::from_array(&env, &signing::public_key(&TEST_SECRET));
+    let verifier = env.register(verifier::WASM, (key,));
+    let mark_id = env.register(MockMark, ());
+    let mark = MockMarkClient::new(&env, &mark_id);
+    let admin = Address::generate(&env);
+    let id = env.register(
+        guard_v2::WASM,
+        (
+            admin.clone(),
+            verifier.clone(),
+            mark_id.clone(),
+            None::<guard_v2::Config>,
+        ),
+    );
+    let old = guard_v2::Client::new(&env, &id);
+    let tsla = Address::generate(&env);
+    let usdc = Address::generate(&env);
+    old.set_asset(
+        &tsla,
+        &guard_v2::AssetConfig {
+            feed_id: TSLA_FEED,
+            mark_asset: guard_v2::Asset::Other(Symbol::new(&env, "TSLA")),
+        },
+    );
+    old.set_fixed_price(&usdc, &10_000_000);
+    old.set_mode(&guard_v2::Mode::Hold);
+    old.set_closures(&soroban_sdk::vec![
+        &env,
+        guard_v2::Closure {
+            start: FRIDAY + 6 * DAY + 18 * HOUR,
+            end: FRIDAY + 7 * DAY + 20 * HOUR
+        }
+    ]);
+    old.refresh(&tsla_update(&env, FRI_CLOSE - 1, REF_MANTISSA));
+    env.ledger().set_timestamp(SATURDAY_NOON);
+    mark.set(&other(&env, "TSLA"), &pct(100), &(SATURDAY_NOON - 600));
+    assert_eq!(old.refresh_mark(&tsla).price, pct(100));
+    let before = (
+        old.lastprice(&guard_v2::Asset::Stellar(tsla.clone())),
+        old.prices(&guard_v2::Asset::Stellar(tsla.clone()), &32),
+    );
+
+    let hash = env.deployer().upload_contract_wasm(V2_1_WASM);
+    old.upgrade(&hash);
+    let new = WeekendGuardClient::new(&env, &id);
+    // Same settings, same stored prices, the new key at its default.
+    assert_eq!(new.admin(), admin);
+    assert_eq!(new.verifier(), verifier);
+    assert_eq!(new.mark_oracle(), mark_id);
+    assert_eq!(new.config(), default_config());
+    assert_eq!(new.mode(), Mode::Hold);
+    assert_eq!(new.closures().len(), 1);
+    assert_eq!(new.mark_twap(), crate::DEFAULT_MARK_TWAP);
+    assert_eq!(new.fixed_price(&usdc), Some(10_000_000));
+    assert_eq!(new.pyth_price(&tsla).unwrap().price, REF);
+    assert_eq!(new.mark_snapshot(&tsla).unwrap().price, pct(100));
+    let st = Asset::Stellar(tsla.clone());
+    assert_eq!(
+        new.quote(&st),
+        (
+            Verdict::Weekend,
+            before.0.map(|p| PriceData {
+                price: p.price,
+                timestamp: p.timestamp
+            })
+        )
+    );
+    assert_eq!(new.prices(&st, &32).unwrap().len(), before.1.unwrap().len());
+    assert_eq!(
+        new.lastprice(&Asset::Stellar(usdc)).unwrap().price,
+        10_000_000
+    );
+    // The new refresh_mark rules apply at once: a push stamped now is ignored.
+    env.ledger().set_timestamp(SATURDAY_NOON + 300);
+    mark.set(&other(&env, "TSLA"), &pct(900), &(SATURDAY_NOON + 300));
+    assert_eq!(new.refresh_mark(&tsla).price, pct(100));
+    // An hour later Hold still serves the last good snapshot.
+    env.ledger().set_timestamp(SATURDAY_NOON + 300 + 3_601);
+    assert_eq!(new.quote(&st).0, Verdict::Held);
 }
