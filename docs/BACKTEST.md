@@ -77,6 +77,8 @@ What this says:
 
 ## Lender replay (23 Dec 2026)
 
+> **Read this first.** The replay tests **Weekend Guard's rules on a perp stand-in**, not a real Weekend Bell market. We have no forecast history for these weekends, so the guard's input is the Hyperliquid perp until Sunday 18:00 ET, then frozen. It shows what the guard's caps do to a weekend price. It does not show that the market's forecast is better than the perp (it is not: see the average misses below). What the market adds is a price that lives on Stellar in SEP-40 form, a range, the capital it takes to move it, and a Monday grade.
+
 **Question.** A lender holds tokenized stocks as collateral over the weekend. Which weekend price should it use, and what does each choice cost? `backtest/replay.py` replays the same 318 stock-weekends.
 
 **The lender**
@@ -102,8 +104,8 @@ What this says:
 |---|---|---|---|---|---|
 | Frozen Friday close | 0 | 0 | **191** | $0 | **$8,580** |
 | Raw perp | **187** | 170 | 21 | **$420** | $943 |
-| Weekend Guard (forecast stops Sunday 18:00 ET) | 132 | 77 | 114 | $297 | $5,121 |
-| Weekend Guard, forecast trading until the open | 187 | 170 | 21 | $420 | $943 |
+| Weekend Guard rules on a perp stand-in (stops Sunday 18:00 ET) | 132 | 77 | 114 | $297 | $5,121 |
+| Same rules, stand-in trading until the open | 187 | 170 | 21 | $420 | $943 |
 | Monday open (truth) | 0 | 191 | 0 | $0 | $0 |
 
 - **No policy produced bad debt.** No real weekend moved far enough to push an 84.5% borrower under water.
@@ -142,7 +144,8 @@ What this says:
 - **Where the guard does not help:** a push held for an hour within the band passes through the guard. At −3.5% for an hour it does as much damage as on the raw perp. The guard bounds how fast and how far the price moves, not a sustained push inside the band, so a sustained push costs the attacker a trade every 5 minutes.
 - A push beyond the band stops at about −9% (three steps), and then the guard refuses. While it refuses, liquidations are paused too. On a real crash of more than 10%, `Refuse` would also delay correct liquidations; that never happened in this sample.
 - A borrower can never take out more than 82.5% of Friday's value (75% × 110%), whatever the size of the push. That covered the real Monday open on all 318 weekends.
-- With the default 11 ranges, the forecast itself cannot move more than ±7% (the outer ranges' midpoints). So on Weekend Bell the "+100%" rows apply only to a raw perp or another thin price.
+- With the live ranges, the forecast itself cannot move more than about ±7% from Friday's close (the outer ranges' midpoints). So on a live Weekend Bell market the ±10% band never binds, and the "+20%" and larger rows apply only to a raw perp or another price with no ceiling. The attack demo below uses wider outer ranges (edges at ±20%) on purpose, so the band can be shown.
+- A **flash push** in the replay lasts one read. On chain the cheapest flash push is buy, `refresh_mark`, sell in one transaction, which costs only the fees (about $3.34 per 3% step at b = 300). <!-- TODO-GUARDFIX: if the upgrade lands, add "Guard v2 now reads the forecast as it stood 5 minutes earlier, so a one-transaction push never reaches it." -->
 
 **The same attack on testnet:** `npm run demo:attack` deploys a fresh forecast market, Weekend Guard and two lenders (one reading the raw forecast, one reading the guard), pushes the forecast +20% and prints every transaction. The guard's capped steps and band refusal show only between Friday 00:00 and Monday 23:59 UTC, the widest weekend window the guard allows. On other days the guard refuses the weekend price outright. `npm run demo:attack -- --closure` shows the steps on any day: it deploys Weekend Guard v2 with the live weekend window plus a 2-hour market closure set to now, the same `set_closures` call the live v2 guard uses for Christmas and New Year, and 60 s between updates (`--interval`; the live guard uses 300 s). The contract is the committed v2 build, with no test-only override. A run on Wed 23 Dec matched the replay's rule: [$103.00](https://stellar.expert/explorer/testnet/tx/403deab829e28aa0fad873f50b927b3a29105f697e8566f3915e1705b4adc47d), $106.09, $109.27, then [refused at $112.55](https://stellar.expert/explorer/testnet/tx/79acec84302b9a37620abb675b3f42de3d639a614775c8ba00cf716785665b8c). The guarded lender lent 772.50, 23.18 and 23.87 USDC, [819.55 in all](https://stellar.expert/explorer/testnet/tx/44751351544cd6c5c561eac206bfda37e278ce66b75cc270d835937f2ebc6eb3), against the raw lender's 900. A second run at the live 300 s spacing gave the same steps ([log](TESTNET_LOG.md)).
 
@@ -157,6 +160,8 @@ What this says:
 
 ## What a lender gains (23 Dec 2026)
 
+> Same caveat: the "Weekend Guard" row is the guard's rules applied to a perp stand-in, not a real Weekend Bell market.
+
 **Question.** A Stellar pool taking JQQQ- or SPXUX-style collateral can do one of five things at weekends today. What does each cost, per $1M lent per stock-weekend? Same 318 stock-weekends and same lender as above, but with 700 borrowers 0.05% apart, so a haircut can be tuned smoothly. `python replay.py` prints this table and writes it to `replay.json` (`lender_gains`).
 
 | Weekend strategy | Loan limit open | Bad debt | At-risk debt left unflagged at the open | Wrongful liquidations (borrower cost) | Largest $0-loss loan limit if pushed +50% |
@@ -165,7 +170,7 @@ What this says:
 | 2. Pause borrowing and liquidations | **0%** | $0 | $10,615 | $0 | no borrowing |
 | 3. Frozen close with a 0.95% haircut | 74.3% | $0 | $5,202 | $872 | 90.3% (frozen) |
 | 4. Raw 24/7 perp | 75% | $0 | **$997** | $582 | **59.6%** (0% for a big enough push) |
-| 5. Weekend Guard | 75% | $0 | $5,350 | $445 | 82.1% (any push) |
+| 5. Weekend Guard rules (on a perp stand-in) | 75% | $0 | $5,350 | $445 | 82.1% (any push) |
 
 - **Bad debt was $0 for all five.** No real weekend fell far enough (worst open −9.7%, TSLA 4 Dec). The guard saves no dollars of bad debt on this sample. "At-risk debt" is debt over the 85% threshold at Monday's open; it is what becomes bad debt on a bigger gap.
 - The haircut values collateral at 99.05% of Friday's close all weekend: the smallest haircut that flags as much at-risk debt as the guard.

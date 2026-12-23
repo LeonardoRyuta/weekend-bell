@@ -105,7 +105,7 @@ The deployed guard's rules (`default_config()`, also the testnet config; read it
 | `band_bps`, `policy` | 1,000, `Refuse` | a snapshot more than ±10% from Friday's reference is refused (`Clamp` would cut it to the band edge instead) |
 | `min_publishers` | 3 | for Pyth prices |
 
-Both writes are permissionless: `refresh(update: Bytes) -> Result<u32, Error>` stores a verified Pyth price, and `refresh_mark(token: Address) -> Result<PriceData, Error>` snapshots Weekend Bell's `lastprice` (inside the window only). The live keeper calls `refresh_mark` about every 45 minutes per token through the weekend.
+Both writes are permissionless: `refresh(update: Bytes) -> Result<u32, Error>` stores a verified Pyth price, and `refresh_mark(token: Address) -> Result<PriceData, Error>` snapshots Weekend Bell's forecast (inside the window only). <!-- TODO-GUARDFIX: today it reads `lastprice`; if the upgrade lands, say "the forecast as it stood 5 minutes earlier". --> The live keeper calls `refresh_mark` about every 45 minutes per token through the weekend.
 
 `quote(asset: Asset) -> (Verdict, Option<PriceData>)` is `lastprice` plus the reason:
 
@@ -138,7 +138,13 @@ pub struct MarkCost {
 
 `target_bps` is relative to the current forecast (`100` = +1%, `-100` = −1%). Buying only the outer range is the cheapest way to shift the market maker's mean, so `cost` is a lower bound on what any single trade needs to move the forecast that far. It scales linearly with the market's liquidity `b`. Errors: `BadParams` (#13) for 0 or `|target_bps| > 10000`, `Unreachable` (#22) if the move goes past the outer range's midpoint or needs more than the share cap.
 
-`cost` is capital spent, not an attacker's final loss: a pusher who sells back later recovers part of it, less the fee both ways and whatever other traders take by trading against the push. A lender's real protection is the guard's 3% step cap and ±10% band; `mark_cost` tells you how much the market charges before the guard is even involved.
+**`cost` is capital, not a loss.** It is what one trade must put in to move the forecast. Sold back at once, the pusher gets almost all of it back and loses only the 1% fee each way. So:
+- A **flash push** (buy, `refresh_mark`, sell, in one transaction) costs about 2% of `cost`: about $3.34 for a 3% move at b = 300.
+- A push that must **stay** on the market costs more, because anyone can trade against it. After trading closes (Sunday 18:00 ET) it must be held to Monday's settle: about $1,261 expected loss for a −6.9% push at b = 300 (if the opening odds are right).
+
+A lender's protection is the guard: at most one 3% step per 5 minutes, never past ±10% of Friday's close. `mark_cost` shows how much capital a push ties up; it is a transparency number, not a deterrent on its own. <!-- TODO-GUARDFIX: if the upgrade lands, add "Guard v2 reads the forecast as it stood 5 minutes earlier, so a flash push never reaches it." -->
+
+**Ceiling.** The live markets' outer ranges have midpoints at ±7%, so their forecast cannot move further than about ±7% from Friday's close (`Unreachable` beyond that). The guard's ±10% band therefore never binds on live markets.
 
 Other read-only helpers on Weekend Bell: `get_market(market_id) -> Market`, `market_count() -> u32`, `implied_open(market_id) -> i128` (the forecast, 7 decimals), `odds(market_id) -> Vec<i128>` (each range's probability, scaled by 1e7), `feed_of(symbol) -> Option<u32>`.
 

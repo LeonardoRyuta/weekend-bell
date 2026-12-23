@@ -12,9 +12,9 @@
 
 ## The problem, in three lines
 
-1. **The weekend price is thin, and one trade moves it.** US stocks have traded at weekends since 11 Dec, but only on Bruce ATS. Its first weekend was 179 trades in 28 stocks, about $129k ([Finance Magnates](https://financemagnates.com/forex/brokers/us-stocks-trade-through-a-weekend-for-the-first-time-without-robinhood)). One weekend sell order pushed a Nasdaq-100 perp down about 3.5% ([The Defiant](https://thedefiant.io/news/defi/tradexyz-faces-backlash-after-whale-triggers-weekend-liquidations)).
-2. **Stellar lenders have no weekend stock price in the format they read.** Blend pools read SEP-40 `lastprice`. Chainlink's Stellar proxy is not SEP-40, Pyth is pull-only, and Reflector and RedStone carry no stocks ([Stellar oracle list](https://developers.stellar.org/docs/data/oracles/oracle-providers)).
-3. **Nobody grades a weekend price against Monday's open.** Chainlink 24/7 and Pyth Indices publish a number, with no range, no cost to move it and no score at the reopen ([Chainlink](https://chain.link/blog/introducing-chainlink-24-7), [Pyth](https://www.pyth.network/blog/24-7-finance-needs-24-7-price-infrastructure-introducing-pyth-indices)).
+1. **A weekend stock price exists, but no contract can use it.** Weekend volume on Bruce ATS reportedly went to $470M in one week (company-reported by Apex's CEO, [Finance Magnates](https://www.financemagnates.com/forex/trading-on-christmas-night-apex-ceo-says-bruce-weekend-volume-hit-470m/)). That price lives off-chain: no Soroban contract can read it, nobody publishes what it costs to move, and nobody grades it against Monday's open. The weekend prices that are on chain (perps, AMM pools) can be pushed: one sell order moved a Nasdaq-100 perp down about 3.5% ([The Defiant](https://thedefiant.io/news/defi/tradexyz-faces-backlash-after-whale-triggers-weekend-liquidations)).
+2. **Stellar lenders have no weekend stock price in the format they read** (as of 23 Dec 2026). Blend pools read SEP-40 `lastprice`. Chainlink's Stellar proxy is not SEP-40, Pyth is pull-only, and Reflector and RedStone carry no stocks ([Stellar oracle list](https://developers.stellar.org/docs/data/oracles/oracle-providers)).
+3. **Nobody grades a weekend price against Monday's open.** Chainlink 24/7 and Pyth Indices publish a price, and Pyth adds a confidence range, but neither publishes an on-chain cost to move it or a public score at the reopen ([Chainlink](https://chain.link/blog/introducing-chainlink-24-7), [Pyth](https://www.pyth.network/blog/24-7-finance-needs-24-7-price-infrastructure-introducing-pyth-indices)).
 
 ## The fix, in one picture
 
@@ -26,7 +26,7 @@ flowchart LR
   P["Pyth Pro signed open<br/>Mon 09:30:00.000 ET"] -->|"settle + grade"| WB
 ```
 
-- **A market makes the price.** Bets on Monday's open, in 11–12 ranges, give a forecast, a likely range and an on-chain cost to move it (`mark_cost`).
+- **A market makes the price.** Trades on Monday's open, in 11–12 ranges, give a forecast, a likely range and the capital one trade needs to move it (`mark_cost`). Live forecasts cannot leave about ±7% of Friday's close.
 - **A guard serves it to lenders** ([Weekend Guard](contracts/weekend-guard/README.md)): at most 3% per 5-minute step, never beyond ±10% of Friday's close.
 - **Monday grades it.** Only Pyth's signed 09:30:00.000 price, checked by Pyth's verifier on chain, can settle.
 
@@ -56,7 +56,7 @@ A closure run on 23 Dec: the guard served [$103.00](https://stellar.expert/explo
 - **Weekend traders,** whose trades would make the forecast. Today there are none: weekend 2's trades come from our house bots. No leverage: nobody loses more than they paid.
 - **Any Soroban contract** that needs a weekend stock price: one `lastprice` call ([INTEGRATE.md](docs/INTEGRATE.md)).
 
-No lender uses it yet. Our QQQ and VOO are **stand-ins for JQQQ- and SPXUX-style collateral** (those funds price at NAV, at Monday's close, so a Monday-close market is on the roadmap).
+No lender uses it yet. Our QQQ and VOO are **stand-ins for JQQQ- and SPXUX-style collateral** (those funds price at NAV once a day, at Monday's close, not the open, so they would need a Monday-close market, on the roadmap).
 
 **What a lender gains** (318 past stock-weekends, per $1M lent per weekend, [BACKTEST.md](docs/BACKTEST.md#what-a-lender-gains-23-dec-2026)). No option had bad debt on these weekends, so the gain is in borrowers and loan limits, not dollars saved:
 
@@ -65,7 +65,7 @@ No lender uses it yet. Our QQQ and VOO are **stand-ins for JQQQ- and SPXUX-style
 | Pause | 0% | $10,615 | $0 | – |
 | Frozen close + 0.95% haircut | 74.3% | $5,202 | $872 | 90.3% |
 | Raw 24/7 perp | 75% | $997 | $582 | 59.6% |
-| Weekend Guard | 75% | $5,350 | **$445** | **82.1%** |
+| Weekend Guard rules, on a perp stand-in | 75% | $5,350 | **$445** | **82.1%** |
 
 At the same risk flagged, half the wrongful liquidations of a haircut; at the same $0 loss to a push, 26% more lending than a raw perp. The perp flags more risk, and a plain frozen close can't be pushed at all.
 
@@ -89,7 +89,7 @@ Nothing earns money yet. The plan:
 
 - **Reading the feed is free.**
 - **Traders pay a 1% fee** to the funder. In our 318-weekend [backtest](docs/BACKTEST.md), the funder averaged **+$127 per market** (b = $1,000) against a trader using the Sunday perp signal.
-- **Lenders sponsor depth,** so their price is expensive to fake. The worst case is fixed up front, like an oracle fee:
+- **Lenders sponsor depth,** so a push ties up more capital and is harder to hold. The worst case is fixed up front, like an oracle fee:
 
   | Depth `b` | Cost to move the forecast +1% | Worst-case funder loss per weekend |
   |---|---|---|
@@ -123,14 +123,14 @@ and the paragraph above with:
 
 A 75% / 85% lender, $1M lent per stock-weekend, 29 real weekends from May to Dec 2026, replayed with a push on Sunday afternoon ([BACKTEST.md](docs/BACKTEST.md#lender-replay-23-dec-2026), interactive in the app's [Lender lab](https://leonardoryuta.github.io/weekend-bell/#/lab)):
 
-| Someone fakes the weekend price | Lender reads the raw 24/7 price | Lender reads Weekend Guard |
+| Someone fakes the weekend price | Lender reads the raw 24/7 price | Lender reads Weekend Guard's rules on a perp stand-in |
 |---|---|---|
 | −10% for one read | 4,899 healthy borrowers liquidated | 1,167 |
 | −50% for one read | 22,069 | 1,167 |
 | +50%, then borrow and walk away | $123,543 lost per $1M | $0 (largest borrow $825k) |
 | No attack at all | 187 wrong liquidations, 21 missed | 132 wrong, **114 missed** |
 
-The guard bounds how fast and how far the price moves; it does not see news after the market's Sunday close, so with no attack it misses more. A push held for an hour inside the ±10% band passes through it.
+These replays apply the guard's rules to a Hyperliquid perp standing in for the forecast; they are not a real Weekend Bell market. The guard bounds how fast and how far the price moves; it does not see news after the market's Sunday close, so with no attack it misses more. A push held for an hour inside the ±10% band passes through it, and on live markets the whole reachable range (about ±7%) is inside the band.
 
 ## The skeptic's table
 
@@ -138,7 +138,7 @@ The guard bounds how fast and how far the price moves; it does not see news afte
 |---|---|
 | "It's just a prediction market." | Its output is a price other contracts read: [guard pointed at v3](https://stellar.expert/explorer/testnet/tx/5de98e1041371b4bc5772069127aa5acd552cec60fab805810cba0c9f0ba6500), [`lastprice` read](https://stellar.expert/explorer/testnet/tx/bf30f2a2612c4203368f286033506f2525cdcbaa622d7265b0a6e2fe8b5a43b5), [lender borrow](https://stellar.expert/explorer/testnet/tx/dda81b52e4faac5f3e32e2fc6025840b7968ec33fd0450a56267a6bac3d5c1ca) (weekday, Pyth path). The first weekend snapshot is scheduled for weekend 2. <!-- TODO-MON: refresh_mark tx --> |
 | "It's another oracle guard." | Guards pick among existing oracles. No Stellar oracle has a weekend stock price, so a guard there can only freeze. Weekend Bell *makes* the missing price. |
-| "A whale can push it." | `mark_cost` prices the push in advance (step 3), and the guard caps what a lender sees. A test pushes the forecast 100× and the attacker gets no more than the band. Over 318 past stock-weekends a one-read −10% push wrongly liquidates 4,899 borrowers on a raw price, 1,167 through the guard ([above](#what-a-lender-would-have-seen-318-past-stock-weekends)). On testnet, `npm run demo:attack` shows it end to end ([above](#for-judges-3-minutes)): in a closure run the guarded lender [lent 819.55 USDC](https://stellar.expert/explorer/testnet/tx/44751351544cd6c5c561eac206bfda37e278ce66b75cc270d835937f2ebc6eb3) on $1,000 of collateral, the raw lender 900. A live capped push is scheduled for weekend 2. <!-- TODO-MON: capped push tx. --> |
+| "A whale can push it." | Yes, and cheaply if it buys and sells back in one transaction: `mark_cost` is the capital a push needs, not a loss, and a flash push costs only the fees (about $3 per 3% at b = 300). <!-- TODO-GUARDFIX --> What bounds a lender is the guard: one 3% step per 5 minutes, never past ±10% of Friday's close, and live forecasts can't leave about ±7%. A test pushes the forecast 100× and the attacker gets no more than the band. Over 318 past stock-weekends a one-read −10% push wrongly liquidates 4,899 borrowers on a raw price, 1,167 through the guard ([above](#what-a-lender-would-have-seen-318-past-stock-weekends)). On testnet, `npm run demo:attack` shows it end to end ([above](#for-judges-3-minutes)): in a closure run the guarded lender [lent 819.55 USDC](https://stellar.expert/explorer/testnet/tx/44751351544cd6c5c561eac206bfda37e278ce66b75cc270d835937f2ebc6eb3) on $1,000 of collateral, the raw lender 900. A live capped push is scheduled for weekend 2. <!-- TODO-MON: capped push tx. --> |
 | "The admin picks the result." | Only Pyth's signed 09:30:00.000 message settles ([v3 settle](https://stellar.expert/explorer/testnet/tx/5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60)); if it carries Friday's price, only 09:35:00.000 does ([`settle_late`](https://stellar.expert/explorer/testnet/tx/927d82f6f7b56381273c11433b7fa1113a5a69b587494bbc63584386bdd9ba37)). The admin can swap the verifier, the main trust point: [SECURITY.md](docs/SECURITY.md). In practice, our test key signs, so we are the oracle. |
 | "Your house bots just copy a perp." | Largely. The market adds a range and a price to move it. In our [backtest](docs/BACKTEST.md) (318 weekends) the Sunday perp missed the open by 1.13% on average against 1.44% for Friday's close: a better centre, not thinner tails. |
 | "Will Blend read it?" | Blend calls `lastprice(Asset::Stellar(token))`, which the guard answers. But Blend reverts on a missing price or one over 24 h old ([pool.rs](https://github.com/blend-capital/blend-contracts-v2/blob/main/pool/src/pool/pool.rs)), and the first guard has none on weeknights. Guard v2 serves the last price with its true timestamp, and a [Blend testnet pool](https://stellar.expert/explorer/testnet/contract/CDSZ2MMAW4TR2XCOGRCZ4D3XQ7Q74UPOV3VOSIX4CY3NHYJOI2T43HTZ) on it [lent on a weeknight](https://stellar.expert/explorer/testnet/tx/f7b26490ede55cc303dcbc31355e399f00fd5e49117ffa704279c5bf0de9739e), refusing $1 over its limit ([above](#on-a-real-blend-pool)). Blend fixes a pool's oracle at creation, so this is for **new** pools. |
