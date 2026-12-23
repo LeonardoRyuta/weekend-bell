@@ -1,0 +1,60 @@
+# Security and trust
+
+Weekend Bell runs on Stellar **testnet** with test money only. None of it has had a third-party audit. This page says who holds which key, what each key can do, and what nobody can change.
+
+## Reporting a problem
+
+Open a GitHub issue. If you would rather not post details in public, open an issue asking for a private contact and leave the details out. There is no bug bounty, because nothing here holds real value.
+
+## Keys
+
+| Key | Holder | Used for |
+|---|---|---|
+| `wb-admin` (`GBM42LKQ…XFBU`) | GitHub Actions secret `WB_SECRET_ADMIN` | Admin of `weekend_bell` v3 and v2; issuer of the test USDC |
+| `wb-funder` (`GBUCEY7D…OXJD`) | `WB_SECRET_FUNDER` | Funds each live market's depth and withdraws what is left |
+| `wb-guard` (`GCEQT5TS…F5Z`) | `WB_SECRET_GUARD` | Admin of Weekend Guard; refreshes its prices |
+| `wb-sbx-admin` (`GCWD4BON…2NQ`) | `WB_SECRET_SBX_ADMIN` | Admin and funder of the practice contract |
+| Practice price signer | `WB_SANDBOX_SIGNER_KEY` | Signs practice prices; the mock verifier trusts only this key |
+| `wb-alice`, `wb-bob`, `wb-carol` | `WB_SECRET_ALICE`, `_BOB`, `_CAROL` | The labelled weekend bots |
+| Pyth Pro API key | `PYTH_API_KEY` | Fetches signed Pyth messages. It cannot sign anything; Pyth signs |
+
+All of these are **testnet keys**, stored only as GitHub Actions secrets. None is in the repo, and CI never prints them. The full public addresses are in `deployments/*.json` and `contracts/weekend-guard/deployment.testnet.json`.
+
+## Admin powers
+
+| Contract | Admin function | What it can do | Event | Limits |
+|---|---|---|---|---|
+| `weekend_bell` v3 (live) | `set_verifier` | Swaps the signature verifier for **every market, open ones included**. A permissive verifier would let the admin settle at any price. **This is the main trust point.** | `VerifierSet` (old, new) | Meant for a Pyth verifier upgrade. Roadmap: copy the verifier into each market at creation, or add a 72 h timelock |
+| | `set_feed` | Registers which Pyth feed id a symbol uses | `FeedSet` | Applies to new markets only; each market stores its feed id when it is created |
+| | `map_asset` | Maps a token address to a symbol for SEP-40 reads by token. Remapping overwrites, so it could point a lender's token at another symbol's price | `AssetMapped` | The symbol must have a registered feed |
+| | `create_market` | Opens markets (the funder signs too) | `Created` | The reference price must be a verified Pyth message at the exact timestamp; times and depth are range-checked |
+| | (none) | **Cannot** move traders' money. Payouts go only to traders (`claim`, `refund`) and to the funder (`withdraw_funder`, only what is not owed to traders) | | |
+| | (none) | **Cannot** upgrade the code. `weekend_bell` has no upgrade function | | Immutable by design |
+| Practice contract | same as v3 | Same code as v3, but its verifier is our mock verifier, which trusts our test signer. **In practice, we are the oracle.** | | Labelled as practice everywhere |
+| Weekend Guard | `upgrade` | Replaces the guard's code | **none** | Upgradeable because it is a demo integration |
+| | `set_verifier`, `set_mark_oracle` | Points the guard at another Pyth verifier or another forecast source | **none** | Roadmap: emit events, add a timelock |
+| | `set_config`, `set_asset`, `remove_asset` | Changes the step cap, band and windows, and which tokens it prices | `ConfigSet`, `AssetSet`, `AssetRemoved` | `set_config` validates the values |
+| | `set_admin` | Hands over the admin role | none | The new admin must sign too |
+| Demo lender | (none) | No admin. The oracle, tokens and LTV are fixed when it is deployed (LTV capped at 90%) | | Immutable |
+| Test-USDC faucet | `set_amount`, `withdraw` | Changes the drip size; takes the faucet's own test USDC | `AmountSet`, `Withdrawn` | Holds only worthless test USDC |
+| Mock verifier | (none) | Trusts one signer key, fixed when it is deployed | | Used by practice and the synthetic demo only |
+
+**Anyone can call:** `settle`, `settle_late` (each accepts only the one valid signed message), `void_market` (72 h after a missed settle, with refunds at frozen odds), `withdraw_funder` (funds go only to the funder), and the guard's `refresh` and `refresh_mark`.
+
+**Test assets:** our accounts issue the test USDC and the test stocks (wbTSLA, wbQQQ, wbVOO), so they can mint more. They are worth nothing.
+
+## What has been checked
+
+- An internal review of `weekend_bell` with fixes and regression tests: [REVIEW_CONTRACT.md](REVIEW_CONTRACT.md). It is not a third-party audit.
+- The on-chain code matches the prebuilt Wasm in each `dist/` (sha256); CI and the demo check those hashes.
+- The OpenZeppelin smart-account contracts, smart-account-kit and the Channels fee service are used as published on testnet, and we have not audited them. The Quick trades session key caps the amount at 100 test dollars, but not the recipient.
+
+## Known limits
+
+- One admin key per contract, with no timelock and no multisig.
+- `price(asset, ts)` keeps only the last 32 forecast points, so many tiny trades can push older points out. `lastprice` is unaffected, and the guard reads only `lastprice` ([INTEGRATE.md](INTEGRATE.md)).
+- Today's guard returns no price on weeknights and holidays. That is safe for the demo lender, which pauses, but a Blend pool would revert. Guard v2 fixes this; see the README.
+
+## Before any mainnet use
+
+A timelock or 2-of-N admin on `set_verifier` and the guard's `upgrade`, events on every guard setter, an independent audit, a paid Pyth Pro plan, and a legal review.
