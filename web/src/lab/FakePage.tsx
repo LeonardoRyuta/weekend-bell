@@ -140,7 +140,7 @@ export function FakePage() {
                   <>
                     <span className="lab-big num">{usd(toUsdc(c.v.cost), 0)}</span>
                     <span className="muted small">
-                      to move the forecast {pushText(push)}, from {usd(before)} to {usd(Number(c.v.markAfter) / 1e7)}: the capital to hold the move, from the contract&rsquo;s <code>mark_cost</code>. It grows with the market&rsquo;s depth. Bought and sold in one transaction, it costs only fees.
+                      to move the forecast {pushText(push)}, from {usd(before)} to {usd(Number(c.v.markAfter) / 1e7)}: the capital to hold the move, from the contract&rsquo;s <code>mark_cost</code>. It grows with the market&rsquo;s depth. Bought and sold in one transaction it costs only fees, and moves lenders by nothing: the guard reads the forecast&rsquo;s 5-minute average.
                     </span>
                   </>
                 ) : (
@@ -182,7 +182,7 @@ export function FakePage() {
             {path.length > 2 && <FakeStairs key={path.map((x) => x.price.toFixed(2)).join('/')} path={path} target={target} ref={ref} bandBps={GUARD_DEFAULTS.bandBps} />}
 
             <p className="muted small fake-note">
-              <Icon name="info" size={14} /> A push held over time is a trade: if Monday opens where it really was, the pushed ranges pay nothing, and anyone can trade the forecast back. A push bought and sold in one transaction costs only fees; the guard&rsquo;s step cap and band still limit what lenders see.
+              <Icon name="info" size={14} /> A push held over time is a trade: if Monday opens where it really was, the pushed ranges pay nothing, and anyone can trade the forecast back. A push bought and sold in one transaction costs only fees and leaves the guard&rsquo;s 5-minute average where it was.
             </p>
             <PythCredit what="Friday close" real />
           </>
@@ -190,7 +190,7 @@ export function FakePage() {
       </section>
 
       <p className="lab-foot muted small">
-        Guard rules from its default config: {GUARD_DEFAULTS.maxMoveBps / 100}% per {GUARD_DEFAULTS.minIntervalMin} min, refuse beyond {GUARD_DEFAULTS.bandBps / 100}% of Friday&rsquo;s close.{' '}
+        Guard rules from its live config: reads the forecast&rsquo;s 5-minute average, moves at most {GUARD_DEFAULTS.maxMoveBps / 100}% per {GUARD_DEFAULTS.minIntervalMin} min, refuses beyond {GUARD_DEFAULTS.bandBps / 100}% of Friday&rsquo;s close.{' '}
         {live && (
           <a href={contractUrl(live.contractId)} target="_blank" rel="noreferrer">
             Weekend Bell contract
