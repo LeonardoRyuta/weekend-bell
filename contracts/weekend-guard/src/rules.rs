@@ -93,7 +93,10 @@ mod tests {
         assert_eq!(weekend_start(start - 1, FRI, MON), None);
         assert_eq!(weekend_start(start, FRI, MON), Some(start));
         assert_eq!(weekend_start(FRIDAY + DAY + 5, FRI, MON), Some(start)); // Saturday
-        assert_eq!(weekend_start(FRIDAY + 2 * DAY + 80_000, FRI, MON), Some(start)); // Sunday
+        assert_eq!(
+            weekend_start(FRIDAY + 2 * DAY + 80_000, FRI, MON),
+            Some(start)
+        ); // Sunday
         let monday = FRIDAY + 3 * DAY;
         assert_eq!(weekend_start(monday, FRI, MON), Some(start));
         assert_eq!(weekend_start(monday + MON - 1, FRI, MON), Some(start));
@@ -115,7 +118,9 @@ mod tests {
         while t < base + 56 * DAY {
             let weekday = (t / DAY + 3) % 7;
             let tod = t % DAY;
-            let inside = (weekday == 4 && tod >= FRI) || weekday == 5 || weekday == 6
+            let inside = (weekday == 4 && tod >= FRI)
+                || weekday == 5
+                || weekday == 6
                 || (weekday == 0 && tod < MON);
             let got = weekend_start(t, FRI, MON);
             assert_eq!(got.is_some(), inside, "t={t}");

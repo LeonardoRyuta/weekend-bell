@@ -14,8 +14,8 @@ mod verifier {
 }
 
 use crate::{
-    default_config, rules::DAY, Asset, AssetConfig, BandPolicy, Config, Error, PriceData,
-    Verdict, WeekendGuard, WeekendGuardClient,
+    default_config, rules::DAY, Asset, AssetConfig, BandPolicy, Config, Error, PriceData, Verdict,
+    WeekendGuard, WeekendGuardClient,
 };
 
 // ----- a mock weekend-mark oracle (stands in for Weekend Bell's `lastprice`) -----
@@ -43,7 +43,12 @@ impl MockMark {
         env.storage().instance().set(&MockKey::Broken, &broken);
     }
     pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
-        if env.storage().instance().get(&MockKey::Broken).unwrap_or(false) {
+        if env
+            .storage()
+            .instance()
+            .get(&MockKey::Broken)
+            .unwrap_or(false)
+        {
             panic!("mark oracle down");
         }
         env.storage().instance().get(&MockKey::Price(asset))
@@ -91,13 +96,25 @@ fn setup_with(config: Option<Config>) -> T {
     let qqq = Address::generate(&env);
     guard.set_asset(
         &tsla,
-        &AssetConfig { feed_id: TSLA_FEED, mark_asset: other(&env, "TSLA") },
+        &AssetConfig {
+            feed_id: TSLA_FEED,
+            mark_asset: other(&env, "TSLA"),
+        },
     );
     guard.set_asset(
         &qqq,
-        &AssetConfig { feed_id: QQQ_FEED, mark_asset: Asset::Stellar(qqq.clone()) },
+        &AssetConfig {
+            feed_id: QQQ_FEED,
+            mark_asset: Asset::Stellar(qqq.clone()),
+        },
     );
-    T { env, guard, mark, tsla, qqq }
+    T {
+        env,
+        guard,
+        mark,
+        tsla,
+        qqq,
+    }
 }
 
 fn setup() -> T {
@@ -105,7 +122,13 @@ fn setup() -> T {
 }
 
 fn feed(feed_id: u32, price: i64, session: u16, publishers: u16) -> Feed {
-    Feed { feed_id, price: Some(price), exponent: -5, publishers, session }
+    Feed {
+        feed_id,
+        price: Some(price),
+        exponent: -5,
+        publishers,
+        session,
+    }
 }
 
 fn signed(env: &Env, ts: u64, feeds: &[Feed]) -> Bytes {
@@ -127,7 +150,8 @@ impl T {
     /// Friday close reference stored at $400, then ledger at `now`.
     fn friday_ref(&self) {
         self.at(FRI_CLOSE);
-        self.guard.refresh(&tsla_update(&self.env, FRI_CLOSE - 1, REF_MANTISSA));
+        self.guard
+            .refresh(&tsla_update(&self.env, FRI_CLOSE - 1, REF_MANTISSA));
     }
     fn set_mark(&self, price: i128) {
         let ts = self.env.ledger().timestamp();
@@ -168,8 +192,14 @@ fn sep40_surface() {
 fn regular_price_is_served_while_fresh() {
     let t = setup();
     let now = FRIDAY + 15 * HOUR;
-    assert_eq!(t.guard.refresh(&tsla_update(&t.env, now - 2, 41_234_567)), 1);
-    let want = PriceData { price: 4_123_456_700, timestamp: now - 2 };
+    assert_eq!(
+        t.guard.refresh(&tsla_update(&t.env, now - 2, 41_234_567)),
+        1
+    );
+    let want = PriceData {
+        price: 4_123_456_700,
+        timestamp: now - 2,
+    };
     assert_eq!(t.quote(), (Verdict::Regular, Some(want.clone())));
     assert_eq!(t.guard.lastprice(&t.st()), Some(want.clone()));
     // Exactly max_age old: still served. One second more: refused (Friday 15:05 is
@@ -184,12 +214,19 @@ fn regular_price_is_served_while_fresh() {
 fn weekday_overnight_is_refused() {
     let t = setup();
     t.at(FRIDAY - 2 * DAY + 20 * HOUR); // Wednesday close
-    t.guard.refresh(&tsla_update(&t.env, FRIDAY - 2 * DAY + 20 * HOUR - 1, REF_MANTISSA));
+    t.guard.refresh(&tsla_update(
+        &t.env,
+        FRIDAY - 2 * DAY + 20 * HOUR - 1,
+        REF_MANTISSA,
+    ));
     t.at(FRIDAY - DAY + 2 * HOUR); // Thursday 02:00 UTC
     assert_eq!(t.quote(), (Verdict::StalePrice, None));
     // Even with a weekend mark available, a weekday never uses it.
     t.set_mark(REF);
-    assert_eq!(t.guard.try_refresh_mark(&t.tsla), Err(Ok(Error::NotWeekend)));
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::NotWeekend))
+    );
 }
 
 #[test]
@@ -200,14 +237,32 @@ fn refresh_rules() {
     let r = |b: Bytes| t.guard.try_refresh(&b);
     // Wrong session (pre-market, post-market, overnight, closed).
     for s in 1..=4 {
-        assert_eq!(r(signed(e, now, &[feed(TSLA_FEED, 1, s, 10)])), Err(Ok(Error::WrongSession)));
+        assert_eq!(
+            r(signed(e, now, &[feed(TSLA_FEED, 1, s, 10)])),
+            Err(Ok(Error::WrongSession))
+        );
     }
-    assert_eq!(r(signed(e, now, &[feed(TSLA_FEED, 1, 0, 2)])), Err(Ok(Error::TooFewPublishers)));
-    assert_eq!(r(signed(e, now, &[feed(TSLA_FEED, -5, 0, 10)])), Err(Ok(Error::NoPrice)));
-    let absent = Feed { price: None, ..feed(TSLA_FEED, 1, 0, 10) };
+    assert_eq!(
+        r(signed(e, now, &[feed(TSLA_FEED, 1, 0, 2)])),
+        Err(Ok(Error::TooFewPublishers))
+    );
+    assert_eq!(
+        r(signed(e, now, &[feed(TSLA_FEED, -5, 0, 10)])),
+        Err(Ok(Error::NoPrice))
+    );
+    let absent = Feed {
+        price: None,
+        ..feed(TSLA_FEED, 1, 0, 10)
+    };
     assert_eq!(r(signed(e, now, &[absent])), Err(Ok(Error::NoPrice)));
-    assert_eq!(r(signed(e, now, &[feed(9999, 1, 0, 10)])), Err(Ok(Error::WrongFeed)));
-    assert_eq!(r(tsla_update(e, now + 61, 1)), Err(Ok(Error::FutureTimestamp)));
+    assert_eq!(
+        r(signed(e, now, &[feed(9999, 1, 0, 10)])),
+        Err(Ok(Error::WrongFeed))
+    );
+    assert_eq!(
+        r(tsla_update(e, now + 61, 1)),
+        Err(Ok(Error::FutureTimestamp))
+    );
     assert_eq!(r(tsla_update(e, now + 60, 1)), Ok(Ok(1)));
     assert_eq!(r(tsla_update(e, now + 60, 2)), Err(Ok(Error::NotNewer)));
     assert_eq!(r(tsla_update(e, now - 10, 2)), Err(Ok(Error::NotNewer)));
@@ -215,7 +270,10 @@ fn refresh_rules() {
     let payload = signing::encode_payload(now * 1_000_000, 3, &[feed(TSLA_FEED, 1, 0, 10)]);
     let forged = signing::sign_envelope(&[7u8; 32], &payload);
     assert_eq!(r(Bytes::from_slice(e, &forged)), Err(Ok(Error::BadPayload)));
-    assert_eq!(r(Bytes::from_slice(e, &[1, 2, 3])), Err(Ok(Error::BadPayload)));
+    assert_eq!(
+        r(Bytes::from_slice(e, &[1, 2, 3])),
+        Err(Ok(Error::BadPayload))
+    );
 }
 
 #[test]
@@ -225,19 +283,28 @@ fn one_message_updates_several_assets() {
     let msg = signed(
         &t.env,
         now,
-        &[feed(QQQ_FEED, 50_000_000, 0, 10), feed(TSLA_FEED, REF_MANTISSA, 0, 10)],
+        &[
+            feed(QQQ_FEED, 50_000_000, 0, 10),
+            feed(TSLA_FEED, REF_MANTISSA, 0, 10),
+        ],
     );
     assert_eq!(t.guard.refresh(&msg), 2);
     assert_eq!(t.guard.lastprice(&t.st()).unwrap().price, REF);
     assert_eq!(
-        t.guard.lastprice(&Asset::Stellar(t.qqq.clone())).unwrap().price,
+        t.guard
+            .lastprice(&Asset::Stellar(t.qqq.clone()))
+            .unwrap()
+            .price,
         5_000_000_000
     );
     // One good feed is enough; the bad one is skipped.
     let mixed = signed(
         &t.env,
         now + 1,
-        &[feed(QQQ_FEED, 50_000_000, 1, 10), feed(TSLA_FEED, REF_MANTISSA, 0, 10)],
+        &[
+            feed(QQQ_FEED, 50_000_000, 1, 10),
+            feed(TSLA_FEED, REF_MANTISSA, 0, 10),
+        ],
     );
     assert_eq!(t.guard.refresh(&mixed), 1);
 }
@@ -278,14 +345,18 @@ fn monday_open_switches_back_to_pyth() {
     let monday_open = FRIDAY + 3 * DAY + 14 * HOUR + 30 * 60;
     t.at(monday_open - 5);
     assert_eq!(t.guard.weekend_window(), Some(FRIDAY + 20 * HOUR));
-    t.guard.refresh(&tsla_update(&t.env, monday_open - 6, 41_000_000));
+    t.guard
+        .refresh(&tsla_update(&t.env, monday_open - 6, 41_000_000));
     assert_eq!(t.quote().0, Verdict::Regular);
     assert_eq!(t.guard.lastprice(&t.st()).unwrap().price, 4_100_000_000);
 }
 
 #[test]
 fn weekend_needs_a_fresh_reference() {
-    let t = setup_with(Some(Config { ref_max_age: DAY, ..default_config() }));
+    let t = setup_with(Some(Config {
+        ref_max_age: DAY,
+        ..default_config()
+    }));
     t.friday_ref();
     t.at(SATURDAY_NOON);
     t.set_mark(REF);
@@ -294,7 +365,10 @@ fn weekend_needs_a_fresh_reference() {
     // Sunday: the Friday reference is more than one day old.
     t.at(SATURDAY_NOON + DAY);
     assert_eq!(t.quote(), (Verdict::NoReference, None));
-    assert_eq!(t.guard.try_refresh_mark(&t.tsla), Err(Ok(Error::NoReference)));
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::NoReference))
+    );
     // No reference at all.
     let fresh = setup();
     fresh.at(SATURDAY_NOON);
@@ -303,7 +377,10 @@ fn weekend_needs_a_fresh_reference() {
 
 #[test]
 fn last_weekends_snapshot_is_never_served() {
-    let t = setup_with(Some(Config { mark_max_age: 30 * DAY, ..default_config() }));
+    let t = setup_with(Some(Config {
+        mark_max_age: 30 * DAY,
+        ..default_config()
+    }));
     t.friday_ref();
     t.at(SATURDAY_NOON);
     t.set_mark(REF);
@@ -311,7 +388,8 @@ fn last_weekends_snapshot_is_never_served() {
     // Next Friday: new close reference, new window; old snapshot does not count.
     let next = FRI_CLOSE + 7 * DAY;
     t.at(next);
-    t.guard.refresh(&tsla_update(&t.env, next - 1, REF_MANTISSA));
+    t.guard
+        .refresh(&tsla_update(&t.env, next - 1, REF_MANTISSA));
     t.at(next + 2 * HOUR);
     assert_eq!(t.quote(), (Verdict::StaleMark, None));
 }
@@ -321,14 +399,26 @@ fn mark_unavailable() {
     let t = setup();
     t.friday_ref();
     t.at(SATURDAY_NOON);
-    assert_eq!(t.guard.try_refresh_mark(&t.tsla), Err(Ok(Error::MarkUnavailable)));
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::MarkUnavailable))
+    );
     t.set_mark(0);
-    assert_eq!(t.guard.try_refresh_mark(&t.tsla), Err(Ok(Error::MarkUnavailable)));
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::MarkUnavailable))
+    );
     t.set_mark(REF);
     t.mark.set_broken(&true);
-    assert_eq!(t.guard.try_refresh_mark(&t.tsla), Err(Ok(Error::MarkUnavailable)));
+    assert_eq!(
+        t.guard.try_refresh_mark(&t.tsla),
+        Err(Ok(Error::MarkUnavailable))
+    );
     let stranger = Address::generate(&t.env);
-    assert_eq!(t.guard.try_refresh_mark(&stranger), Err(Ok(Error::UnknownAsset)));
+    assert_eq!(
+        t.guard.try_refresh_mark(&stranger),
+        Err(Ok(Error::UnknownAsset))
+    );
 }
 
 #[test]
@@ -337,7 +427,11 @@ fn v3_style_stellar_mark_asset() {
     // Bell v3 with map_asset); TSLA for Asset::Other(symbol) (v2).
     let t = setup();
     t.at(FRI_CLOSE);
-    t.guard.refresh(&signed(&t.env, FRI_CLOSE - 1, &[feed(QQQ_FEED, 50_000_000, 0, 10)]));
+    t.guard.refresh(&signed(
+        &t.env,
+        FRI_CLOSE - 1,
+        &[feed(QQQ_FEED, 50_000_000, 0, 10)],
+    ));
     t.at(SATURDAY_NOON);
     let q = Asset::Stellar(t.qqq.clone());
     t.mark.set(&q, &5_050_000_000, &SATURDAY_NOON);
@@ -395,7 +489,12 @@ fn band_refuse_policy() {
 
 #[test]
 fn band_clamp_policy() {
-    let cfg = Config { policy: BandPolicy::Clamp, band_bps: 500, max_move_bps: 5_000, ..default_config() };
+    let cfg = Config {
+        policy: BandPolicy::Clamp,
+        band_bps: 500,
+        max_move_bps: 5_000,
+        ..default_config()
+    };
     let t = setup_with(Some(cfg));
     t.friday_ref();
     t.at(SATURDAY_NOON);
@@ -405,7 +504,10 @@ fn band_clamp_policy() {
         t.quote(),
         (
             Verdict::WeekendClamped,
-            Some(PriceData { price: pct(-500), timestamp: SATURDAY_NOON })
+            Some(PriceData {
+                price: pct(-500),
+                timestamp: SATURDAY_NOON
+            })
         )
     );
     t.at(SATURDAY_NOON + 300);
@@ -428,7 +530,10 @@ fn property_manipulation_is_bounded() {
         seed % n
     };
     for policy in [BandPolicy::Refuse, BandPolicy::Clamp] {
-        let cfg = Config { policy, ..default_config() };
+        let cfg = Config {
+            policy,
+            ..default_config()
+        };
         let t = setup_with(Some(cfg.clone()));
         t.friday_ref();
         let mut now = FRI_CLOSE + 600;
@@ -461,7 +566,11 @@ fn property_manipulation_is_bounded() {
                 );
             } else {
                 assert!(matches!(v, Verdict::Diverged | Verdict::StaleMark));
-                assert_eq!(policy, BandPolicy::Refuse, "Clamp never refuses a fresh mark");
+                assert_eq!(
+                    policy,
+                    BandPolicy::Refuse,
+                    "Clamp never refuses a fresh mark"
+                );
             }
             if now > FRI_CLOSE + 2 * DAY {
                 break;
@@ -478,21 +587,31 @@ fn history() {
     let base = FRIDAY + 15 * HOUR;
     for i in 0..40u64 {
         t.at(base + i * 10);
-        t.guard.refresh(&tsla_update(&t.env, base + i * 10, REF_MANTISSA + i as i64));
+        t.guard
+            .refresh(&tsla_update(&t.env, base + i * 10, REF_MANTISSA + i as i64));
     }
     let p = t.guard.prices(&t.st(), &3).unwrap();
     assert_eq!(p.len(), 3);
     assert_eq!(p.get(0).unwrap().timestamp, base + 390);
     assert_eq!(p.get(2).unwrap().timestamp, base + 370);
     assert_eq!(t.guard.prices(&t.st(), &100).unwrap().len(), 32);
-    assert_eq!(t.guard.price(&t.st(), &(base + 375)).unwrap().timestamp, base + 370);
-    assert_eq!(t.guard.price(&t.st(), &(base + 390)).unwrap().timestamp, base + 390);
+    assert_eq!(
+        t.guard.price(&t.st(), &(base + 375)).unwrap().timestamp,
+        base + 370
+    );
+    assert_eq!(
+        t.guard.price(&t.st(), &(base + 390)).unwrap().timestamp,
+        base + 390
+    );
     assert_eq!(t.guard.price(&t.st(), &(base + 10)), None); // rolled out
 }
 
 #[test]
 fn refused_weekend_marks_are_not_recorded() {
-    let cfg = Config { max_move_bps: 5_000, ..default_config() };
+    let cfg = Config {
+        max_move_bps: 5_000,
+        ..default_config()
+    };
     let t = setup_with(Some(cfg));
     t.friday_ref();
     t.at(SATURDAY_NOON);
@@ -509,16 +628,28 @@ fn refused_weekend_marks_are_not_recorded() {
 #[test]
 fn admin_config_validation_and_auth() {
     let t = setup();
-    let bad = Config { band_bps: 0, ..default_config() };
+    let bad = Config {
+        band_bps: 0,
+        ..default_config()
+    };
     assert_eq!(t.guard.try_set_config(&bad), Err(Ok(Error::BadConfig)));
-    let bad = Config { fri_close: DAY, ..default_config() };
+    let bad = Config {
+        fri_close: DAY,
+        ..default_config()
+    };
     assert_eq!(t.guard.try_set_config(&bad), Err(Ok(Error::BadConfig)));
-    let good = Config { band_bps: 700, ..default_config() };
+    let good = Config {
+        band_bps: 700,
+        ..default_config()
+    };
     t.guard.set_config(&good);
     assert_eq!(t.guard.config(), good);
     t.guard.remove_asset(&t.qqq);
     assert_eq!(t.guard.assets().len(), 1);
-    assert_eq!(t.guard.try_remove_asset(&t.qqq), Err(Ok(Error::UnknownAsset)));
+    assert_eq!(
+        t.guard.try_remove_asset(&t.qqq),
+        Err(Ok(Error::UnknownAsset))
+    );
 
     // Without auth, admin calls fail.
     let env = Env::default();
@@ -531,7 +662,13 @@ fn admin_config_validation_and_auth() {
     assert!(g.try_set_config(&default_config()).is_err());
     let tok = Address::generate(&env);
     assert!(g
-        .try_set_asset(&tok, &AssetConfig { feed_id: 1, mark_asset: Asset::Stellar(tok.clone()) })
+        .try_set_asset(
+            &tok,
+            &AssetConfig {
+                feed_id: 1,
+                mark_asset: Asset::Stellar(tok.clone())
+            }
+        )
         .is_err());
 }
 
@@ -539,7 +676,10 @@ fn admin_config_validation_and_auth() {
 fn constructor_rejects_bad_config() {
     let env = Env::default();
     let a = Address::generate(&env);
-    let bad = Config { max_move_bps: 0, ..default_config() };
+    let bad = Config {
+        max_move_bps: 0,
+        ..default_config()
+    };
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         env.register(WeekendGuard, (a.clone(), a.clone(), a.clone(), Some(bad)));
     }));

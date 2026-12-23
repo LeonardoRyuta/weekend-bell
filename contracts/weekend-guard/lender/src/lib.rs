@@ -86,7 +86,13 @@ pub struct WeekendLender;
 
 #[contractimpl]
 impl WeekendLender {
-    pub fn __constructor(env: Env, oracle: Address, collateral: Address, debt: Address, ltv_bps: u32) {
+    pub fn __constructor(
+        env: Env,
+        oracle: Address,
+        collateral: Address,
+        debt: Address,
+        ltv_bps: u32,
+    ) {
         let s = env.storage().instance();
         s.set(&DataKey::Oracle, &oracle);
         s.set(&DataKey::Collateral, &collateral);
@@ -101,8 +107,11 @@ impl WeekendLender {
         if amount <= 0 {
             return Err(Error::BadAmount);
         }
-        token::TokenClient::new(&env, &get(&env, DataKey::Collateral))
-            .transfer(&user, env.current_contract_address(), &amount);
+        token::TokenClient::new(&env, &get(&env, DataKey::Collateral)).transfer(
+            &user,
+            env.current_contract_address(),
+            &amount,
+        );
         let mut p = Self::position(env.clone(), user.clone());
         p.collateral += amount;
         set_pos(&env, &user, &p);
@@ -123,9 +132,18 @@ impl WeekendLender {
             return Err(Error::ExceedsLtv);
         }
         set_pos(&env, &user, &p);
-        token::TokenClient::new(&env, &get(&env, DataKey::Debt))
-            .transfer(&env.current_contract_address(), &user, &amount);
-        Borrowed { user, amount, price: price.price, debt: p.debt }.publish(&env);
+        token::TokenClient::new(&env, &get(&env, DataKey::Debt)).transfer(
+            &env.current_contract_address(),
+            &user,
+            &amount,
+        );
+        Borrowed {
+            user,
+            amount,
+            price: price.price,
+            debt: p.debt,
+        }
+        .publish(&env);
         Ok(p)
     }
 
@@ -139,8 +157,11 @@ impl WeekendLender {
         if amount > p.debt {
             return Err(Error::TooMuch);
         }
-        token::TokenClient::new(&env, &get(&env, DataKey::Debt))
-            .transfer(&user, env.current_contract_address(), &amount);
+        token::TokenClient::new(&env, &get(&env, DataKey::Debt)).transfer(
+            &user,
+            env.current_contract_address(),
+            &amount,
+        );
         p.debt -= amount;
         set_pos(&env, &user, &p);
         Ok(p)
@@ -165,8 +186,11 @@ impl WeekendLender {
             }
         }
         set_pos(&env, &user, &p);
-        token::TokenClient::new(&env, &get(&env, DataKey::Collateral))
-            .transfer(&env.current_contract_address(), &user, &amount);
+        token::TokenClient::new(&env, &get(&env, DataKey::Collateral)).transfer(
+            &env.current_contract_address(),
+            &user,
+            &amount,
+        );
         Ok(p)
     }
 
@@ -205,8 +229,12 @@ fn get<T: soroban_sdk::TryFromVal<Env, soroban_sdk::Val>>(env: &Env, k: DataKey)
 fn set_pos(env: &Env, user: &Address, p: &Position) {
     let k = DataKey::Pos(user.clone());
     env.storage().persistent().set(&k, p);
-    env.storage().persistent().extend_ttl(&k, 17_280 * 14, 17_280 * 60);
-    env.storage().instance().extend_ttl(17_280 * 14, 17_280 * 60);
+    env.storage()
+        .persistent()
+        .extend_ttl(&k, 17_280 * 14, 17_280 * 60);
+    env.storage()
+        .instance()
+        .extend_ttl(17_280 * 14, 17_280 * 60);
 }
 
 fn limit(env: &Env, collateral: i128, price: i128) -> i128 {

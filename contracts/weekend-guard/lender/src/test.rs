@@ -33,7 +33,13 @@ pub struct MockMark;
 impl MockMark {
     pub fn set(env: Env, price: i128) {
         let ts = env.ledger().timestamp();
-        env.storage().instance().set(&K::P, &PriceData { price, timestamp: ts });
+        env.storage().instance().set(
+            &K::P,
+            &PriceData {
+                price,
+                timestamp: ts,
+            },
+        );
     }
     pub fn lastprice(env: Env, _asset: guard::Asset) -> Option<PriceData> {
         env.storage().instance().get(&K::P)
@@ -65,11 +71,18 @@ fn setup() -> T {
     let pk = wb_pyth_sign::public_key(&wb_pyth_sign::TEST_SECRET);
     let v = env.register(verifier::WASM, (BytesN::from_array(&env, &pk),));
     let mark_id = env.register(MockMark, ());
-    let g = env.register(guard::WASM, (admin.clone(), v, mark_id.clone(), None::<guard::Config>));
+    let g = env.register(
+        guard::WASM,
+        (admin.clone(), v, mark_id.clone(), None::<guard::Config>),
+    );
     let guard = guard::Client::new(&env, &g);
 
-    let stock = env.register_stellar_asset_contract_v2(admin.clone()).address();
-    let usdc = env.register_stellar_asset_contract_v2(admin.clone()).address();
+    let stock = env
+        .register_stellar_asset_contract_v2(admin.clone())
+        .address();
+    let usdc = env
+        .register_stellar_asset_contract_v2(admin.clone())
+        .address();
     guard.set_asset(
         &stock,
         &guard::AssetConfig {
@@ -91,7 +104,6 @@ fn setup() -> T {
         env,
     }
 }
-
 
 /// A synthetic signed TSLA message: regular session, 10 publishers, exponent -5,
 /// signed with the public test key of `wb_pyth_sign`.
@@ -123,10 +135,16 @@ fn borrow_up_to_ltv_on_a_weekday() {
     assert_eq!(t.lender.available(&t.user), Some(2_000 * ONE));
     t.lender.borrow(&t.user, &(1_500 * ONE));
     assert_eq!(t.usdc.balance(&t.user), 1_500 * ONE);
-    assert_eq!(t.lender.try_borrow(&t.user, &(501 * ONE)), Err(Ok(Error::ExceedsLtv)));
+    assert_eq!(
+        t.lender.try_borrow(&t.user, &(501 * ONE)),
+        Err(Ok(Error::ExceedsLtv))
+    );
     t.lender.borrow(&t.user, &(500 * ONE));
     // Withdrawing any collateral now breaks the LTV.
-    assert_eq!(t.lender.try_withdraw(&t.user, &ONE), Err(Ok(Error::ExceedsLtv)));
+    assert_eq!(
+        t.lender.try_withdraw(&t.user, &ONE),
+        Err(Ok(Error::ExceedsLtv))
+    );
     t.lender.repay(&t.user, &(1_000 * ONE));
     t.lender.withdraw(&t.user, &(5 * ONE));
     assert_eq!(t.lender.position(&t.user).collateral, 5 * ONE);
@@ -142,8 +160,14 @@ fn stale_price_blocks_borrowing_but_not_repaying() {
     // Saturday, no weekend snapshot: the guard refuses, so does the lender.
     t.at(FRIDAY + DAY + 12 * HOUR);
     assert_eq!(t.lender.price(), None);
-    assert_eq!(t.lender.try_borrow(&t.user, &ONE), Err(Ok(Error::PriceUnavailable)));
-    assert_eq!(t.lender.try_withdraw(&t.user, &ONE), Err(Ok(Error::PriceUnavailable)));
+    assert_eq!(
+        t.lender.try_borrow(&t.user, &ONE),
+        Err(Ok(Error::PriceUnavailable))
+    );
+    assert_eq!(
+        t.lender.try_withdraw(&t.user, &ONE),
+        Err(Ok(Error::PriceUnavailable))
+    );
     t.lender.repay(&t.user, &(100 * ONE));
     t.lender.withdraw(&t.user, &ONE); // no debt: no price needed
 }
@@ -179,7 +203,10 @@ fn weekend_mark_keeps_the_pool_open_and_bounds_an_attack() {
     assert!(best <= 200 * ONE, "attacker could borrow {best}");
     // And once the capped mark leaves the band the guard refuses outright.
     assert_eq!(t.lender.price(), None);
-    assert_eq!(t.lender.try_borrow(&t.user, &ONE), Err(Ok(Error::PriceUnavailable)));
+    assert_eq!(
+        t.lender.try_borrow(&t.user, &ONE),
+        Err(Ok(Error::PriceUnavailable))
+    );
 }
 
 #[test]
@@ -188,6 +215,9 @@ fn bad_amounts() {
     assert_eq!(t.lender.try_deposit(&t.user, &0), Err(Ok(Error::BadAmount)));
     assert_eq!(t.lender.try_borrow(&t.user, &-1), Err(Ok(Error::BadAmount)));
     assert_eq!(t.lender.try_repay(&t.user, &ONE), Err(Ok(Error::TooMuch)));
-    assert_eq!(t.lender.try_withdraw(&t.user, &ONE), Err(Ok(Error::TooMuch)));
+    assert_eq!(
+        t.lender.try_withdraw(&t.user, &ONE),
+        Err(Ok(Error::TooMuch))
+    );
     assert_eq!(t.lender.ltv_bps(), 5_000);
 }

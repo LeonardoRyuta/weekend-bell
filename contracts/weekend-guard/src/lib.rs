@@ -189,13 +189,22 @@ impl WeekendGuard {
             let Some(feed) = u.feed else {
                 continue;
             };
-            match check_feed(&cfg, now, u.timestamp_us, &feed, storage::pyth(&env, &token)) {
+            match check_feed(
+                &cfg,
+                now,
+                u.timestamp_us,
+                &feed,
+                storage::pyth(&env, &token),
+            ) {
                 Ok(obs) => {
                     storage::set_pyth(&env, &token, &obs);
                     storage::push_history(
                         &env,
                         &token,
-                        PriceData { price: obs.price, timestamp: obs.timestamp },
+                        PriceData {
+                            price: obs.price,
+                            timestamp: obs.timestamp,
+                        },
                     );
                     events::PythStored {
                         token: token.clone(),
@@ -252,7 +261,14 @@ impl WeekendGuard {
         storage::set_mark(&env, &token, &snap);
         let diverged = rules::diverges(price, reference.price, cfg.band_bps);
         if let Some(served) = banded(&cfg, price, reference.price).1 {
-            storage::push_history(&env, &token, PriceData { price: served, timestamp: now });
+            storage::push_history(
+                &env,
+                &token,
+                PriceData {
+                    price: served,
+                    timestamp: now,
+                },
+            );
         }
         storage::bump_instance(&env);
         events::MarkStored {
@@ -264,7 +280,10 @@ impl WeekendGuard {
             diverged,
         }
         .publish(&env);
-        Ok(PriceData { price, timestamp: now })
+        Ok(PriceData {
+            price,
+            timestamp: now,
+        })
     }
 
     /// Extends the TTL of the contract and of every registered asset's entries.
@@ -446,7 +465,12 @@ fn check_feed(
     if price <= 0 {
         return Err(Error::NoPrice);
     }
-    Ok(Observation { price, timestamp, ts_us, publishers })
+    Ok(Observation {
+        price,
+        timestamp,
+        ts_us,
+        publishers,
+    })
 }
 
 /// Reads the weekend-mark oracle; `None` on any failure or a non-positive price.
@@ -502,7 +526,10 @@ fn evaluate(env: &Env, asset: &Asset) -> (Verdict, Option<PriceData>) {
         if rules::age(now, o.timestamp) <= cfg.max_age {
             return (
                 Verdict::Regular,
-                Some(PriceData { price: o.price, timestamp: o.timestamp }),
+                Some(PriceData {
+                    price: o.price,
+                    timestamp: o.timestamp,
+                }),
             );
         }
     }
@@ -512,8 +539,7 @@ fn evaluate(env: &Env, asset: &Asset) -> (Verdict, Option<PriceData>) {
     };
     // 3. Weekend: needs a fresh Friday reference and a fresh snapshot of this
     //    weekend's mark, within the band.
-    let Some(reference) = pyth.filter(|o| rules::age(now, o.timestamp) <= cfg.ref_max_age)
-    else {
+    let Some(reference) = pyth.filter(|o| rules::age(now, o.timestamp) <= cfg.ref_max_age) else {
         return (Verdict::NoReference, None);
     };
     let Some(snap) = storage::mark(env, &token)
@@ -524,6 +550,9 @@ fn evaluate(env: &Env, asset: &Asset) -> (Verdict, Option<PriceData>) {
     let (verdict, price) = banded(&cfg, snap.price, reference.price);
     (
         verdict,
-        price.map(|price| PriceData { price, timestamp: snap.timestamp }),
+        price.map(|price| PriceData {
+            price,
+            timestamp: snap.timestamp,
+        }),
     )
 }
