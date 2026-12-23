@@ -76,3 +76,23 @@ GUARD_DEPLOYMENT=../deployment.v2.testnet.json SOURCE=<identity> node guard-keep
 ```
 
 Without refreshes the pool keeps working until the newest held price is 24 hours old. After that Blend refuses to price wbTSLA until the next refresh, which is Blend's own rule doing its job.
+
+## Attack real Blend: two pools, one push
+
+`npm run demo:attack:blend` (about 7 minutes, no wallet or key; [tools/attack-blend.ts](../../tools/attack-blend.ts)) deploys **two** fresh Blend v2 pools the same way as `scripts/blend-pool.sh` (Blend's own Wasm, our test BLND, comet and backstop), with the same reserves and the same collateral. Only the oracle differs:
+
+- pool **"raw"** reads the raw forecast: Weekend Bell's `lastprice` through a thin SEP-40 adapter ([`contracts/demo-raw-oracle`](../demo-raw-oracle/src/lib.rs), which adds a $1 test USDC), the "price from a thin market" design the YieldBlox pool was drained through;
+- pool **"guarded"** reads a demo Weekend Guard **v2.2** with the [cost-of-corruption check](README.md#v22-a-cost-of-corruption-check-and-capacity-demo-instances-only) on: $100k secured (the wbSYN supply cap × $100), LTV 85.5% (0.90 × 0.95).
+
+The attacker posts 100 wbSYN ($10,000) in each and pushes the forecast +20% (b = 300 USDC). Run of 23 Dec 2026 ([TESTNET_LOG](../../docs/TESTNET_LOG.md#attack-real-blend-two-blend-v2-pools-one-push-23-dec-2026)):
+
+| | Pool "raw" | Pool "guarded" |
+|---|---|---|
+| Price Blend reads after the push | $120.00 | $100.00 (`Held`: the guard refused the step, `#15 Unaffordable`) |
+| Borrow 10,259 USDC | **lent** ([tx](https://stellar.expert/explorer/testnet/tx/54498a034a6bf4a1b75f5b5daedcdc8745c21d52f8a9ebe58882ec9fcb2cf8a4)) | **refused by Blend: `Error(Contract, #1205)` InvalidHf** |
+| Borrow at the honest limit (8,549) | not needed | lent ([tx](https://stellar.expert/explorer/testnet/tx/399cf9d632bb448ae36fd7d0beb8f84af8a0a9b94e1b04fe2327069761053ede)) |
+| After the attacker sells back (net cost 18.27 USDC of fees) | 10,259 USDC of debt on $10,000 of collateral | 8,549 USDC of debt, within the honest limit |
+
+Why the guard refused: moving this forecast by one 3% step needed only 27.85 USDC of capital, while one step could move 2,565 USDC of borrowing against a $100k pool. `capacity(wbSYN)` was 928 USDC. With the check set to a lender within capacity (secured = capacity / LTV), the same `refresh_mark` was accepted, capped at one step ($103.00, [tx](https://stellar.expert/explorer/testnet/tx/a63e9f9ac780dc1a28b1da4b88eb83181c902512253471d18dddac1655892ccf)), and Blend still refused the 10,259 borrow with `#1205`.
+
+Honest limits of this demo: prices are synthetic (MOCK verifier); the ranges are wider than the live ones (±20% outer edges; a live forecast stops at about ±7%); the guard averages over 60 s instead of the live 300 s and steps every 60 s; and the raw pool's over-borrow is shown with a push held for a minute, though it would work in one transaction (buy, borrow, sell), which is how the YieldBlox pool was drained.

@@ -108,7 +108,7 @@ So thin depth is not hidden: at b = 300 this guard tells a lender, on chain, tha
 - The check is made at one full step. LMSR cost is convex, so for a deviation of one step or more cost per bps only rises; a deviation smaller than a step can extract at most one step's worth.
 - `extractable = secured × ltv × step` is a simple model of an over-borrow; a downward push extracts through liquidation bonuses instead, which this does not model separately.
 - The quote unit is the Bell's collateral token (test USDC), taken as $1.
-- Cost: `refresh_mark` with the check is about 38M CPU instructions in the unit test (two `mark_cost` calls and the market scan in the Bell's Wasm), against the 100M network limit. `lastprice`, which Blend calls, is unchanged.
+- Cost: `refresh_mark` with the check is about 38M CPU instructions in the unit test (two `mark_cost` calls and the market scan in the Bell's Wasm), against the 100M network limit (29.3M declared for the accepted `refresh_mark` on testnet). `lastprice`, which Blend calls, is unchanged.
 
 Tests (in `src/test.rs` and `src/rules.rs`, against the committed Weekend Bell v3 bytecode): off by default; refuses at b = 300 for $100k at 50%; accepts exactly at capacity and refuses one unit past it; a held push at b = 3,000 is capped at 3% and passes; capacity linear in `b`; replay and small-`b` markets skipped; a missing market gives `NoMarketCost`; near the ceiling the other direction is used; `set_coc` validation, auth and removal; budget; upgrade from the committed v2.1 bytecode keeps everything with the check off.
 

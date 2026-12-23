@@ -57,6 +57,7 @@ Contracts and keeper: [ARCHITECTURE.md](docs/ARCHITECTURE.md). Integrating the f
 3. Clone and run: `npm ci && npm run demo:attack:closure` (about 7 min, no wallet or key).
 4. The one-transaction push: `npm run demo:attack:atomic` (about 13 min). One attacker transaction buys, calls `refresh_mark` on Guard v2 and v2.1, and sells back: v2 stores +3%, v2.1 stores the honest price.
 5. The report card is a contract: `npm run grade -- --read` prints each weekend's forecast vs Friday's close vs the verified open, from the admin-less [grader](contracts/wb-grader/README.md) (weekend 1: graded, not scored, no trades).
+6. Attack real Blend: `npm run demo:attack:blend` (about 7 min) deploys two Blend v2 pools from Blend's own Wasm, one priced by the raw forecast, one by Weekend Guard v2.2, and pushes the forecast +20%. The raw pool lends 10,259 USDC against $10,000 of collateral; the guarded pool is refused by Blend's own `#1205`, because moving the forecast one step costs less than that step could extract ([capacity](contracts/weekend-guard/README.md#v22-a-cost-of-corruption-check-and-capacity-demo-instances-only), [recorded run](docs/TESTNET_LOG.md#attack-real-blend-two-blend-v2-pools-one-push-23-dec-2026)).
 
 
 <a id="run-it-yourself"></a>

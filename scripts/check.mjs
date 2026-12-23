@@ -19,6 +19,7 @@ const GATES = [
   ['keeper', 'lint', 'npm run lint -w keeper', '.'],
   ['keeper', 'typecheck', 'npm run typecheck -w keeper', '.'],
   ['keeper', 'test', 'npm test -w keeper', '.'],
+  ['keeper', 'tools lint + typecheck', 'npm run lint:tools && npm run typecheck:tools', '.'],
   ['web', 'lint', 'npm run lint', 'web'],
   ['web', 'test', 'npm test', 'web'],
   ['web', 'build (tsc -b, vite)', 'npm run build', 'web'],

@@ -10,6 +10,7 @@ Explorer: `https://stellar.expert/explorer/testnet/tx/<hash>`. All on Stellar **
 | [Weekend Guard and lender](#weekend-guard-and-demo-lender-21-dec-2026) | `CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT`, `CDNZHUSMHCZVSU4WAM33RC7CFUDSNDQW7MAEFGGGQKLYP4A5OCTTMDNS` |
 | [Weekend 2 preparation](#weekend-2-preparation-operations-22-dec-2026) | top-ups, TTLs, fee bumps, holiday check, rehearsal |
 | [Rolling practice sandbox](#rolling-practice-sandbox-synthetic-oracle-21-dec-2026) | `CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q` |
+| [Attack real Blend](#attack-real-blend-two-blend-v2-pools-one-push-23-dec-2026) | demo pools `CDAQYRGR…ZWEU` (raw) and `CCJAYXPQ…YIPK` (guarded), Guard v2.2 `CBEH56TZ…OJMQ` |
 | [On-chain grader](#on-chain-grader-wb_grader-23-dec-2026) | `wb_grader` `CDVUMOJGEJT666MASY47NQ37NG5CKND4RCSCLLBO5WNBWMWDTEXUCRTH` |
 | [Live weekend 1](#live-weekend-1-18-21-dec) and [v2](#contract-v2-17-dec-2026-security-review-fixes) | `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` |
 | [v1 (superseded)](#superseded-contract-v1-17-dec-2026) | `CBC6DCBAFZUTG22AARCABYXBSJ6KBS6RW52J55BHM2DVHLT43BS4XKCF` |
@@ -194,6 +195,37 @@ A fresh test wallet signed in through the web app on the sandbox. The account is
 | settle #2 SYNTH_C (bucket 7) / withdraw / bot claims | `bffcc041308ffbd17cbed4f627a227319f213e01297a6501582b433017a19afa` / `9bf37a37e486ec77beeb339b88170bf12878aa5d5cf1b158cee3289ed8375f5e` / `86330ba0ecd66490663df1a11ab87570cd33f90c879be1928ffb0e9b4883b7f0`, `cf7256d206bcf80e911d8a1a205fb80681dbf16a154a75b42bb23cec515d8c76` |
 | next round: create #3 / #4 / #5 | `8e258011836a9a6d353f845e0fac47780e1d0196fc672af2ac05fb585b2aeb19` / `42fded0be4c9c82aec0de5a94585a0c6c87b7eabfb8319a7e60d8b5263c2b644` / `0c23572eb937e08b7f75007ecf9d6ea3c9f916060412a55f9d4e0ee5b8d7691f` |
 | bot buys on #3 / #4 | `a7a7faad6f89d3fa8c3f152095160ef377973c8d5a47e55a72139f98555224e7` / `56d288dcc6be3ec3338906ec4ed666bdf503603aa3018991075b341ad92509ab` |
+
+## Attack real Blend: two Blend v2 pools, one push (23 Dec 2026)
+`npm run demo:attack:blend` ([tools/attack-blend.ts](../tools/attack-blend.ts)), run Wed 23 Dec 2026 18:07–18:14 UTC. Fresh friendbot accounts, **SYNTHETIC prices** (a local test key, checked by the MOCK verifier), demo instances only: no live contract (v3 bell, Guard v1/v2.1, the Blend pool `CDSZ2MMA…`) was touched. Horizon: 56/56 transactions found and successful.
+
+Two pools deployed from **Blend's own testnet Wasm** (pool `a41fc53d…`, factory `31328050…`, backstop `c1f4502a…`, emitter `438a5528…`), the same reserves (wbSYN collateral at c_factor 0.90, test USDC at l_factor 0.95: LTV 85.5%; wbSYN supply cap 1,000), the same 100 wbSYN of collateral ($10,000 at Friday's $100), and one forecast market (b = 300 USDC, outer ranges at ±20% as in `demo:attack`, so +20% is reachable; live markets stop at about ±7%). The only difference is the oracle.
+
+| Contract | Id |
+|---|---|
+| Blend pool "raw" (oracle: raw forecast) | `CDAQYRGREA4IWNK7A77CC2B7IIMSQXXEH3P3J7OUUZZ2ESGFPR4RZWEU` |
+| Blend pool "guarded" (oracle: Weekend Guard v2.2) | `CCJAYXPQAZZXOBQZOQOM4GYC5FTPQASR6PTXXARJ4RTAYPZHXXWIYIPK` |
+| Weekend Guard v2.2 (demo; code `44cc6799…f9fef7` = `dist/wb_weekend_guard_v2_2.wasm`) | `CBEH56TZQNIRI3NJE2YYO5VWUTT5MEDSTFOHTCXXOOCEZI6UN233OJMQ` |
+| raw forecast oracle (`contracts/demo-raw-oracle`, code `5dcf7529…`) | `CBBROOVVBTHFHXM77SIZHCYSSY3MOASLDPYHLGSTZFIIRVYEKOOUA5UZ` |
+| Weekend Bell v3 (committed build) / MOCK verifier | `CBIZWAMC4D4OR3M2CQ2EFBKY4YOSXYKBTNGCGKPAVYXAGOS6OI2ZVQ2J` / `CAO4BIQYJOTYTQ6SIMJJUA3MNB44LIGD4DBXTZZXUZK6UWMEURY27AIK` |
+| Blend backstop / pool factory / emitter / BLND:USDC comet | `CDX7RCIK…MZN5` / `CB5DE3YW…WV74` / `CCDH3M27…GSRH` / `CDNIO4LJ…CAVF` |
+
+| Step | tx | What it proves |
+|---|---|---|
+| guard `set_coc` ($100k secured = supply cap × $100, LTV 85.5%, 1×) | `27e354621f6acc32b7ee9f504c24efd3aedd953bbc294523106f74aee192b2c5` | the check is configured on chain |
+| backstop deposit + `set_status 0`, pool "raw" / "guarded" | `e620ceed31fe81adaf8fed0dfeaa875a21d061bf32bdfda945ff8dfdcbd28729`, `0fbc759c3cfd0f3a3f6b1258bbce0e81005cedc6b7127405600da5e4216829ee` / `1a4379313653bfc6f22848297dde32a3d39b7c6d3207cd9ae7261ba55f9a7b93`, `37a5eef3128f2cb3979c2e96b56a02e74a2f783af94544cafd11b8ea928d8d8c` | both pools are active Blend pools |
+| attacker posts 100 wbSYN, "raw" / "guarded" | `df926628c18927968b0dd6d2b005f438d5929ec12325d4d00805a0e84b0cd495` / `46a793d26ab5af7ff25615964b285c51bcfc5a58ac16480b01f687e5c7fcc16e` | same collateral in both |
+| `coc_quote` before any push (simulation) | — | one 3% step costs 46.71 USDC of capital; it could move 2,565 USDC of borrowing; `capacity` = 1,556.92 USDC; `refresh_mark` → `Error(Contract, #15)` Unaffordable even unpushed |
+| **attacker buys the top range: forecast $100.00 → $120.00** (922.49 USDC with fee) | `b9660b920118478154c93cfa3fffb0787337feb177b6ef9bb8bb76cc16976c27` | the push |
+| **pool "raw" lends 10,259 USDC** | `54498a034a6bf4a1b75f5b5daedcdc8745c21d52f8a9ebe58882ec9fcb2cf8a4` | Blend lent against the pushed $120: more than the $10,000 of real collateral, and 1,709 USDC over the honest limit (8,550) |
+| push held 63 s (the guard's whole 60 s average); `refresh_mark` (simulation) | — | `Error(Contract, #15)` Unaffordable: a step now costs 27.85 USDC < 2,565; nothing stored; the guard keeps serving `Held $100.00` |
+| pool "guarded", borrow 10,259 USDC (simulation) | — | **`Error(Contract, #1205)` InvalidHf: Blend's own health check refuses** |
+| pool "guarded" lends 8,549 USDC at the real price | `399cf9d632bb448ae36fd7d0beb8f84af8a0a9b94e1b04fe2327069761053ede` | the guarded pool still works at the honest limit |
+| guard `set_coc` secured = capacity / LTV (1,085.62 USDC) | `0780c39516d5b6d33afecae4d922ee6ce7b6b306e4c79d9b2baaa7b6c050d838` | a lender within capacity |
+| guard `refresh_mark` accepted: stored $103.00 (one capped 3% step) | `a63e9f9ac780dc1a28b1da4b88eb83181c902512253471d18dddac1655892ccf` | same forecast, smaller book: the check passes, the 3% cap still bounds it (29.3M CPU instructions declared, of 100M); borrowing 10,259 again → `#1205` (simulation) |
+| attacker sells the push back | `b841a550f95095344dd2236b1761ff71248a0bab72734e8cd936e72859d55ed8` | the forecast is back at $100.00; the push cost 18.27 USDC net (fees); the raw pool still holds 10,259 USDC of debt on $10,000 of collateral |
+
+All other transactions of the run (accounts, tokens, uploads, deploys, reserves) are printed by the script and were checked on Horizon in the same run.
 
 ## On-chain grader `wb_grader` (23 Dec 2026)
 Admin-less, permissionless report card ([contracts/wb-grader](../contracts/wb-grader/README.md)): `grade(bell, market_id)` stores a settled market's closing forecast, Friday close and verified open, and both errors in bps; `record(symbol)` keeps the tally. Bells fixed at deploy: v2 `CB63FPWJ…CAGT` and v3 `CBY7KWF4…SZ6D`. Deployed and graded from fresh friendbot accounts.

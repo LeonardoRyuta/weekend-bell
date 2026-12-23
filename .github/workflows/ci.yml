@@ -83,6 +83,8 @@ jobs:
       - run: npm ci
       - run: npm run lint -w keeper
       - run: npm run typecheck -w keeper
+      - name: tools/ scripts (lint + typecheck)
+        run: npm run lint:tools && npm run typecheck:tools
       - name: test with coverage (same tests as `npm test -w keeper`, under c8)
         working-directory: keeper
         run: |

@@ -14,6 +14,9 @@
     "verify": "npm run --silent verify -w keeper --",
     "test": "npm test -w keeper",
     "check": "node scripts/check.mjs",
-    "grade": "tsx tools/grade.ts"
+    "grade": "tsx tools/grade.ts",
+    "demo:attack:blend": "tsx tools/attack-blend.ts",
+    "lint:tools": "eslint -c keeper/eslint.config.js tools",
+    "typecheck:tools": "tsc -p tools"
   }
 }
