@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // `npm run check`: every gate CI runs, in one command, with a summary table at the end.
 //
-//   npm run check                      keeper, web and contracts
-//   npm run check -- --only keeper,web  a subset (keeper | web | contracts)
+//   npm run check                      keeper, web, contracts and backtest
+//   npm run check -- --only keeper,web  a subset (keeper | web | contracts | backtest)
 //
 // Contracts need a Rust toolchain (`rustup`); on Windows set RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu.
 // The contract group is skipped, not failed, when cargo is not installed. Exits 1 if any gate fails.
@@ -25,15 +25,18 @@ const GATES = [
   ['contracts', 'fmt', 'cargo fmt --all -- --check', 'contracts'],
   ['contracts', 'clippy', 'cargo clippy --workspace --all-targets -- -D warnings', 'contracts'],
   ['contracts', 'test', 'cargo test --lib', 'contracts'],
+  ['backtest', 'replay self-check', 'python backtest/replay.py --check', '.'],
 ];
 
 const run = (cmd, cwd) => spawnSync(cmd, { cwd: join(ROOT, cwd), stdio: 'inherit', shell: true }).status;
 const hasCargo = spawnSync('cargo --version', { shell: true, stdio: 'ignore' }).status === 0;
+const hasPython = spawnSync('python --version', { shell: true, stdio: 'ignore' }).status === 0;
 const results = [];
 
 for (const [group, name, cmd, cwd] of GATES) {
   if (only && !only.has(group)) continue;
   if (group === 'contracts' && !hasCargo) { results.push([group, name, 'skipped (no cargo)', 0]); continue; }
+  if (group === 'backtest' && !hasPython) { results.push([group, name, 'skipped (no python)', 0]); continue; }
   if (group === 'keeper' && !existsSync(join(ROOT, 'node_modules')) && run('npm ci', '.')) process.exit(1);
   if (group === 'web' && !existsSync(join(ROOT, 'web', 'node_modules')) && run('npm ci', 'web')) process.exit(1);
   console.log(`\n=== ${group}: ${name}  (${cmd})`);
