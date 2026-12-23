@@ -1,6 +1,8 @@
 # DoraHacks submission: Stellar Hacks: Full Orbit
 
-Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked TODO: the video link (TODO-VIDEO), the weekend 2 results and proof transactions after the Mon 28 Dec settle (TODO-MON), the attack demo's weekend run (TODO-ATTACK, scheduled Fri 25 Dec) and a square logo for the BUIDL card (TODO-LOGO: `web/public/apple-touch-icon.png` or `web/public/bell.svg` can serve).
+Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked TODO: the video link (TODO-VIDEO), the weekend 2 results and proof transactions after the Mon 28 Dec settle (TODO-MON), the attack demo's weekend run (TODO-ATTACK, scheduled Fri 25 Dec).
+
+**Logo and banner:** [`docs/brand/logo-1024.png`](brand/logo-1024.png) (square, also [512 px](brand/logo-512.png) and [SVG](brand/logo.svg)) for the BUIDL logo; [`docs/brand/banner-1200x630.png`](brand/banner-1200x630.png) for the BUIDL cover and the repo's social preview.
 
 ## Title
 
@@ -107,24 +109,4 @@ Rust and soroban-sdk 30, Stellar CLI 30.0.1, TypeScript and @stellar/stellar-sdk
 
 # Demo video script (2:30)
 
-Record on **Mon 28 Dec after the settle**, from about 15:00 UTC, at 1080p on the live app. Use practice for every trading shot. Show live-weekend numbers only through the For developers page, stellar.expert and the scorecard, with the Pyth credit visible. The pitch deck uses the same three problems in the same order.
-
-**Before recording**
-- A practice Tesla round with at least 10 minutes of trading left.
-- A terminal with a large font and the README's verify command ready.
-- stellar.expert tabs: a weekend 2 settle, the guard's weekend snapshot, the capped push and the borrow on the forecast (all TODO-MON); the v3 `settle_late`; the Blend pool and its weeknight borrow.
-
-| # | Time | Shot | Narration (voice-over) |
-|---|---|---|---|
-| 1 | 0:00–0:20 | Title card, then three short cards: "179 trades", "no SEP-40 stock price", "no grade". | "Stocks trade at weekends now, but thinly: the first weekend was 179 trades, and one sell order pushed a Nasdaq perp three and a half percent. Stellar lenders can't read a weekend stock price at all. And nobody checks a weekend price against Monday's open." |
-| 2 | 0:20–0:50 | Practice hero. Tap **Higher**; the ticket shows "moves the forecast"; **Buy $10**; the confirmation. | "Weekend Bell makes that price with a market. This is practice, on Hyperliquid's real Tesla price. Every range is a fully paid share and the contract is always the other side, so the odds always exist. They make a forecast, and my ten test dollars just moved it, by an amount the contract prices in advance." |
-| 3 | 0:50–1:15 | **For developers**: forecast, range and cost to move 1%; then the terminal running the verify command. | "The forecast is a standard Stellar price feed, SEP-40, the call Blend makes. Next to it is the likely range, and what it costs to move it one percent, straight from the contract." |
-| 4 | 1:15–1:45 | stellar.expert: the guard's weekend snapshot, the capped push, the borrow on the forecast (or the Blend pool). | "Weekend Guard hands it to lenders. This weekend it served our forecast, and when we pushed the market hard, the lender's price moved three percent, no more. Beyond ten percent of Friday's close it refuses." |
-| 5 | 1:45–2:15 | stellar.expert: this morning's settle calling Pyth's verifier; the scorecard with n. | "This morning at nine thirty the markets settled on Pyth's signed opening price, checked on chain. Only one message fits, so nobody picks the result. Then the grade, by a rule we fixed beforehand, with the sample size: [read the weekend 2 numbers honestly]." |
-| 6 | 2:15–2:30 | "Who it's for" and the business model line; end card with the repo and the live link. | "It's for Stellar lenders taking funds like JQQQ and SPXUX, and the tokenized stocks DTCC brings next year. It's all on testnet with test money, and the README says exactly what's real." |
-
-**Checks before upload**
-- Say "testnet" and "test money" at least once, and keep it under 2:45.
-- Show the Pyth credit wherever a Pyth-verified number appears, and no live-weekend prices in a trading shot.
-- Every hash on screen is in `docs/TESTNET_LOG.md`.
-- If weekend 2 did not settle: in shot 4 use the weekday guard transactions and the attack demo (TODO-ATTACK); in shot 5 use the weekend 1 settles and the `settle_late` proof, and say "weekend 2 did not run, because …".
+The shot list and voice-over are in [`docs/VIDEO.md`](VIDEO.md). They follow the pitch deck's three problems, in the same order.
