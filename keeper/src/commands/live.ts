@@ -40,7 +40,7 @@ const VOID_AFTER_S = 72 * 3600;
 export const GUARD_ERRORS: Record<number, string> = {
   1: "UnknownAsset", 2: "BadPayload", 3: "WrongFeed", 4: "WrongSession", 5: "TooFewPublishers", 6: "NoPrice",
   7: "NotNewer", 8: "FutureTimestamp", 9: "NotWeekend", 10: "NoReference", 11: "TooSoon", 12: "MarkUnavailable", 13: "BadConfig",
-  14: "MarkBeforeWindow",
+  14: "MarkBeforeWindow", 15: "Unaffordable", 16: "NoMarketCost",
 };
 const guardErr = (e: unknown) => {
   const m = errMsg(e).match(/#(\d+)/);
