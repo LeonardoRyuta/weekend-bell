@@ -14,7 +14,7 @@ This is research done before the build (17 Dec 2026). It is not a forecast of pr
   - The Friday perp price is the close of the 15:00–16:00 ET hourly candle.
   - The Sunday perp price is the close of the 19:00–20:00 ET candle, so Sunday 20:00 ET.
   - The gap is log(Monday open / Friday close), in %.
-- **Rows:** each market-weekend's gap, Sunday signal and fitted values are in `backtest/rows.json`.
+- **Rows:** each market-weekend's gap, Sunday signal and fitted values are in `backtest/rows.json`; the lender replay's path extremes are in `backtest/paths.json` (derived, no prices).
 
 ## Method
 
@@ -74,6 +74,86 @@ What this says:
 - The table comes from the committed `rows.json`: run `cd backtest && python bt2.py` (prints the 0/1/2% fee rows).
 - The raw third-party price downloads (`y_*.json` from Yahoo, `hl_*.json` from Hyperliquid) are **not committed**. Regenerate them with `python fetch.py`, then run `python bt.py` to rebuild `rows.json`.
 - Hyperliquid's API serves a limited window of hourly candles, so a fresh fetch may no longer reach back to May 2026.
+
+## Lender replay (23 Dec 2026)
+
+**Question.** A lender holds tokenized stocks as collateral over the weekend. Which weekend price should it use, and what does each choice cost? `backtest/replay.py` replays the same 318 stock-weekends.
+
+**The lender**
+- Borrow limit 75% of the collateral value, liquidation at 85%, liquidation bonus 5%. A liquidation repays the whole debt (simplified).
+- 70 borrowers per stock-weekend, with Friday-close LTVs spread evenly from 50% to 84.5%, and $1M lent in total. That is 22,260 borrower-weekends.
+- It liquidates as soon as the price it reads puts a borrower over 85%.
+
+**Four weekend prices**
+1. **Frozen:** Friday's close all weekend.
+2. **Raw perp:** the Hyperliquid perp, read every hour from Friday 16:00 to Monday 09:00 ET.
+3. **Guard:** Weekend Guard with its testnet settings: at most 3% per update, updates at least 5 minutes apart, and a ±10% band around Friday's close with `Refuse`.
+   - **Assumption:** we have no forecast history for these weekends, so the forecast is approximated by the perp until the market stops trading on Sunday at 18:00 ET. It is then frozen until the open.
+   - `guard_to_open` uses the same rules on a forecast that keeps trading until the open. It separates the effect of the guard's rules from the effect of the Sunday close.
+4. **Truth:** the real Monday open (Yahoo). This is the yardstick.
+
+**Definitions**
+- A **wrong liquidation** is a borrower liquidated over the weekend whom the Monday open shows was healthy. Its cost is the 5% bonus, paid by that borrower.
+- A **missed liquidation** is a borrower who was never flagged over the weekend but was over 85% at the open.
+
+**Results on real weekends**
+
+| Weekend price | Wrong liquidations | Caught before the open | Missed | Borrower cost of wrong liquidations, per $1M lent | Debt over the threshold at the open, unflagged, per $1M |
+|---|---|---|---|---|---|
+| Frozen Friday close | 0 | 0 | **191** | $0 | **$8,580** |
+| Raw perp | **187** | 170 | 21 | **$420** | $943 |
+| Weekend Guard (forecast stops Sunday 18:00 ET) | 132 | 77 | 114 | $297 | $5,121 |
+| Weekend Guard, forecast trading until the open | 187 | 170 | 21 | $420 | $943 |
+| Monday open (truth) | 0 | 191 | 0 | $0 | $0 |
+
+- **No policy produced bad debt.** No real weekend moved far enough to push an 84.5% borrower under water.
+- **The frozen close is blind.** All 191 positions that were unhealthy at the open went unflagged all weekend.
+- **The raw perp catches most of them, but over-liquidates.** 187 of its 357 weekend liquidations (52%) hit borrowers whom the open showed were healthy. Its worst weekend cost borrowers $6,429 per $1M.
+- **The guard's rules cost nothing on real weekends.** With a forecast that trades until the open, it matches the raw perp exactly.
+  - The largest one-hour perp move was 17.6%, while the cap allows 43% an hour.
+  - No path left ±10% before Sunday's close.
+- **Where the guard does worse:** the market closes on Sunday at 18:00 ET, so the guard misses news that arrives later. It caught 77 positions before the open, against 170 for the perp. TSLA on 4 Dec is an example: the perp was down 9.5% by Monday morning, while the forecast had closed at +0.7%.
+- **Average miss against the open:** frozen 1.44%, guard (at Sunday 18:00) 1.27%, perp (at Monday 09:00) 0.39%.
+
+**A push on Sunday 14:00 ET, on top of the real path**
+
+The push is applied to the price source, like the XYZ100 perp's −3.5% push. It is synthetic, applied to every one of the 318 weekends. There are two kinds:
+- a **flash** push lasts one read, shorter than the guard's 5-minute update interval;
+- a **sustained** push is held for an hour.
+
+| Push down | Raw perp: wrong liquidations (cost per $1M) | Guard, flash | Guard, sustained 1 h |
+|---|---|---|---|
+| −3.5% | 1,425 ($3,201) | 1,167 ($2,621) | 1,421 ($3,192) |
+| −10% | 4,899 ($11,004) | 1,167 ($2,621) | 4,629 ($10,398) |
+| −20% | 10,322 ($23,185) | 1,167 ($2,621) | 4,271 ($9,593) |
+| −50% | 22,069 ($49,571) | 1,167 ($2,621) | 4,271 ($9,593) |
+
+Then the opposite attack: push the price up, borrow 75% against $1M of collateral, and walk away. The lender's loss is the debt minus the collateral's value at the Monday open.
+
+| Push up | Raw price: average loss per $1M (weekends with a loss) | Guard: largest borrow, loss |
+|---|---|---|
+| +20% | $19 (1 of 318) | $825k, $0 |
+| +50% | $123,543 (317 of 318) | $825k, $0 |
+| +100% | $499,317 (318 of 318) | $825k, $0 |
+| 100× (YieldBlox-style) | $74.2M (318 of 318) | $825k, $0 |
+
+What this says:
+- A one-read push of **any size** moves the guard by one 3% step. At −3.5% the guard has 18% fewer wrong liquidations than the raw perp; at −10%, 4.2× fewer; at −50%, 19× fewer.
+- **Where the guard does not help:** a push held for an hour within the band passes through the guard. At −3.5% for an hour it does as much damage as on the raw perp. The guard bounds how fast and how far the price moves, not a sustained push inside the band, so a sustained push costs the attacker a trade every 5 minutes.
+- A push beyond the band stops at about −9% (three steps), and then the guard refuses. While it refuses, liquidations are paused too. On a real crash of more than 10%, `Refuse` would also delay correct liquidations; that never happened in this sample.
+- A borrower can never take out more than 82.5% of Friday's value (75% × 110%), whatever the size of the push. That covered the real Monday open on all 318 weekends.
+- With the default 11 ranges, the forecast itself cannot move more than ±7% (the outer ranges' midpoints). So on Weekend Bell the "+100%" rows apply only to a raw perp or another thin price.
+
+**The same attack on testnet:** `npm run demo:attack` deploys a fresh forecast market, Weekend Guard and two lenders (one reading the raw forecast, one reading the guard), pushes the forecast +20% and prints every transaction. The guard's capped steps and band refusal show only between Friday 00:00 and Monday 23:59 UTC, the widest weekend window the guard allows. On other days the guard refuses the weekend price outright.
+
+**Reproducing**
+- From committed data: `cd backtest && python replay.py`. It prints the tables and writes `replay.json`, which holds aggregates only.
+- `paths.json` holds the per-weekend path extremes that the replay needs. These are derived values: log-% moves from the Friday perp price, with no prices.
+- Rebuild it from the raw downloads (`python fetch.py`, not committed) with `python replay.py --build`.
+- **Caveats:**
+  - Hourly candles hide moves within the hour.
+  - The guard's forecast is the perp, not a real Weekend Bell market.
+  - The borrower spread and the liquidation rules are a simple model, not Blend's.
 
 ## Fee model (fixed 21 Dec 2026)
 

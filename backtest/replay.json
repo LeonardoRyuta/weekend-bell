@@ -1,0 +1,424 @@
+{
+ "about": "Lender replay over past stock-weekends. Derived aggregates only (no prices). Reproduce: cd backtest && python replay.py",
+ "sample": {
+  "stock_weekends": 318,
+  "borrower_weekends": 22260,
+  "weekends": 29,
+  "first": "2026-05-29",
+  "last": "2026-12-11"
+ },
+ "lender": {
+  "max_ltv": 0.75,
+  "liquidation_threshold": 0.85,
+  "liquidation_bonus": 0.05,
+  "borrowers": "70, Friday LTV 50%..84.5% in 0.5% steps, equal debt",
+  "lent_per_stock_weekend_usd": 1000000
+ },
+ "guard": {
+  "step_pct": 3.0,
+  "min_interval_s": 300,
+  "band_pct": 10.0,
+  "policy": "Refuse",
+  "assumption": "forecast = hourly perp until Sunday 18:00 ET (the market trading close), then frozen; guard_to_open: the same rules if the forecast traded until the open",
+  "max_hourly_perp_move_pct": 17.6
+ },
+ "organic": {
+  "frozen": {
+   "wrong_liquidations": 0,
+   "missed_liquidations": 191,
+   "right_liquidations": 0,
+   "wrong_liq_cost_per_1m": 0.0,
+   "missed_debt_per_1m": 8580.41,
+   "bad_debt_per_1m": 0.0,
+   "worst_weekend_wrong_liq_cost_per_1m": 0.0
+  },
+  "perp": {
+   "wrong_liquidations": 187,
+   "missed_liquidations": 21,
+   "right_liquidations": 170,
+   "wrong_liq_cost_per_1m": 420.04,
+   "missed_debt_per_1m": 943.4,
+   "bad_debt_per_1m": 0.0,
+   "worst_weekend_wrong_liq_cost_per_1m": 6429.0
+  },
+  "guard": {
+   "wrong_liquidations": 132,
+   "missed_liquidations": 114,
+   "right_liquidations": 77,
+   "wrong_liq_cost_per_1m": 296.5,
+   "missed_debt_per_1m": 5121.29,
+   "bad_debt_per_1m": 0.0,
+   "worst_weekend_wrong_liq_cost_per_1m": 6429.0
+  },
+  "guard_to_open": {
+   "wrong_liquidations": 187,
+   "missed_liquidations": 21,
+   "right_liquidations": 170,
+   "wrong_liq_cost_per_1m": 420.04,
+   "missed_debt_per_1m": 943.4,
+   "bad_debt_per_1m": 0.0,
+   "worst_weekend_wrong_liq_cost_per_1m": 6429.0
+  },
+  "truth": {
+   "wrong_liquidations": 0,
+   "missed_liquidations": 0,
+   "right_liquidations": 191,
+   "wrong_liq_cost_per_1m": 0.0,
+   "missed_debt_per_1m": 0.0,
+   "bad_debt_per_1m": 0.0,
+   "worst_weekend_wrong_liq_cost_per_1m": 0.0
+  },
+  "_error_vs_open_pct": {
+   "frozen": {
+    "mean": 1.44,
+    "median": 0.83
+   },
+   "perp": {
+    "mean": 0.39,
+    "median": 0.26
+   },
+   "guard": {
+    "mean": 1.27,
+    "median": 0.76
+   }
+  },
+  "_guard_weekends_with_refusal": 0
+ },
+ "push_down": [
+  {
+   "push_pct": -3.5000000000000004,
+   "mode": "flash",
+   "perp": {
+    "wrong_liquidations": 1425,
+    "of_which_from_push": 1238,
+    "wrong_liq_cost_per_1m": 3200.81
+   },
+   "guard": {
+    "wrong_liquidations": 1167,
+    "of_which_from_push": 1035,
+    "wrong_liq_cost_per_1m": 2621.29
+   }
+  },
+  {
+   "push_pct": -3.5000000000000004,
+   "mode": "sustained",
+   "perp": {
+    "wrong_liquidations": 1425,
+    "of_which_from_push": 1238,
+    "wrong_liq_cost_per_1m": 3200.81
+   },
+   "guard": {
+    "wrong_liquidations": 1421,
+    "of_which_from_push": 1289,
+    "wrong_liq_cost_per_1m": 3191.82
+   }
+  },
+  {
+   "push_pct": -5.0,
+   "mode": "flash",
+   "perp": {
+    "wrong_liquidations": 2215,
+    "of_which_from_push": 2028,
+    "wrong_liq_cost_per_1m": 4975.29
+   },
+   "guard": {
+    "wrong_liquidations": 1167,
+    "of_which_from_push": 1035,
+    "wrong_liq_cost_per_1m": 2621.29
+   }
+  },
+  {
+   "push_pct": -5.0,
+   "mode": "sustained",
+   "perp": {
+    "wrong_liquidations": 2215,
+    "of_which_from_push": 2028,
+    "wrong_liq_cost_per_1m": 4975.29
+   },
+   "guard": {
+    "wrong_liquidations": 2213,
+    "of_which_from_push": 2081,
+    "wrong_liq_cost_per_1m": 4970.8
+   }
+  },
+  {
+   "push_pct": -10.0,
+   "mode": "flash",
+   "perp": {
+    "wrong_liquidations": 4899,
+    "of_which_from_push": 4712,
+    "wrong_liq_cost_per_1m": 11004.04
+   },
+   "guard": {
+    "wrong_liquidations": 1167,
+    "of_which_from_push": 1035,
+    "wrong_liq_cost_per_1m": 2621.29
+   }
+  },
+  {
+   "push_pct": -10.0,
+   "mode": "sustained",
+   "perp": {
+    "wrong_liquidations": 4899,
+    "of_which_from_push": 4712,
+    "wrong_liq_cost_per_1m": 11004.04
+   },
+   "guard": {
+    "wrong_liquidations": 4629,
+    "of_which_from_push": 4497,
+    "wrong_liq_cost_per_1m": 10397.57
+   }
+  },
+  {
+   "push_pct": -20.0,
+   "mode": "flash",
+   "perp": {
+    "wrong_liquidations": 10322,
+    "of_which_from_push": 10135,
+    "wrong_liq_cost_per_1m": 23185.09
+   },
+   "guard": {
+    "wrong_liquidations": 1167,
+    "of_which_from_push": 1035,
+    "wrong_liq_cost_per_1m": 2621.29
+   }
+  },
+  {
+   "push_pct": -20.0,
+   "mode": "sustained",
+   "perp": {
+    "wrong_liquidations": 10322,
+    "of_which_from_push": 10135,
+    "wrong_liq_cost_per_1m": 23185.09
+   },
+   "guard": {
+    "wrong_liquidations": 4271,
+    "of_which_from_push": 4139,
+    "wrong_liq_cost_per_1m": 9593.44
+   }
+  },
+  {
+   "push_pct": -50.0,
+   "mode": "flash",
+   "perp": {
+    "wrong_liquidations": 22069,
+    "of_which_from_push": 21882,
+    "wrong_liq_cost_per_1m": 49570.98
+   },
+   "guard": {
+    "wrong_liquidations": 1167,
+    "of_which_from_push": 1035,
+    "wrong_liq_cost_per_1m": 2621.29
+   }
+  },
+  {
+   "push_pct": -50.0,
+   "mode": "sustained",
+   "perp": {
+    "wrong_liquidations": 22069,
+    "of_which_from_push": 21882,
+    "wrong_liq_cost_per_1m": 49570.98
+   },
+   "guard": {
+    "wrong_liquidations": 4271,
+    "of_which_from_push": 4139,
+    "wrong_liq_cost_per_1m": 9593.44
+   }
+  }
+ ],
+ "push_up": [
+  {
+   "push_pct": 3.5000000000000004,
+   "mode": "flash",
+   "perp": {
+    "max_borrow_per_1m": 816405.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   },
+   "guard": {
+    "max_borrow_per_1m": 812461.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  },
+  {
+   "push_pct": 3.5000000000000004,
+   "mode": "sustained",
+   "perp": {
+    "max_borrow_per_1m": 816405.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   },
+   "guard": {
+    "max_borrow_per_1m": 816405.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  },
+  {
+   "push_pct": 10.0,
+   "mode": "flash",
+   "perp": {
+    "max_borrow_per_1m": 867677.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   },
+   "guard": {
+    "max_borrow_per_1m": 812461.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  },
+  {
+   "push_pct": 10.0,
+   "mode": "sustained",
+   "perp": {
+    "max_borrow_per_1m": 867677.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   },
+   "guard": {
+    "max_borrow_per_1m": 824995.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  },
+  {
+   "push_pct": 20.0,
+   "mode": "flash",
+   "perp": {
+    "max_borrow_per_1m": 946557.0,
+    "mean_loss_per_1m": 19.0,
+    "worst_loss_per_1m": 5966.0,
+    "weekends_with_loss": 1
+   },
+   "guard": {
+    "max_borrow_per_1m": 812461.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  },
+  {
+   "push_pct": 20.0,
+   "mode": "sustained",
+   "perp": {
+    "max_borrow_per_1m": 946557.0,
+    "mean_loss_per_1m": 19.0,
+    "worst_loss_per_1m": 5966.0,
+    "weekends_with_loss": 1
+   },
+   "guard": {
+    "max_borrow_per_1m": 824995.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  },
+  {
+   "push_pct": 50.0,
+   "mode": "flash",
+   "perp": {
+    "max_borrow_per_1m": 1183196.0,
+    "mean_loss_per_1m": 123543.0,
+    "worst_loss_per_1m": 233203.0,
+    "weekends_with_loss": 317
+   },
+   "guard": {
+    "max_borrow_per_1m": 812461.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  },
+  {
+   "push_pct": 50.0,
+   "mode": "sustained",
+   "perp": {
+    "max_borrow_per_1m": 1183196.0,
+    "mean_loss_per_1m": 123543.0,
+    "worst_loss_per_1m": 233203.0,
+    "weekends_with_loss": 317
+   },
+   "guard": {
+    "max_borrow_per_1m": 824995.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  },
+  {
+   "push_pct": 100.0,
+   "mode": "flash",
+   "perp": {
+    "max_borrow_per_1m": 1577594.0,
+    "mean_loss_per_1m": 499317.0,
+    "worst_loss_per_1m": 611932.0,
+    "weekends_with_loss": 318
+   },
+   "guard": {
+    "max_borrow_per_1m": 812461.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  },
+  {
+   "push_pct": 100.0,
+   "mode": "sustained",
+   "perp": {
+    "max_borrow_per_1m": 1577594.0,
+    "mean_loss_per_1m": 499317.0,
+    "worst_loss_per_1m": 611932.0,
+    "weekends_with_loss": 318
+   },
+   "guard": {
+    "max_borrow_per_1m": 824995.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  },
+  {
+   "push_pct": 9900.0,
+   "mode": "flash",
+   "perp": {
+    "max_borrow_per_1m": 78879716.0,
+    "mean_loss_per_1m": 74241894.0,
+    "worst_loss_per_1m": 77659922.0,
+    "weekends_with_loss": 318
+   },
+   "guard": {
+    "max_borrow_per_1m": 812461.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  },
+  {
+   "push_pct": 9900.0,
+   "mode": "sustained",
+   "perp": {
+    "max_borrow_per_1m": 78879716.0,
+    "mean_loss_per_1m": 74241894.0,
+    "worst_loss_per_1m": 77659922.0,
+    "weekends_with_loss": 318
+   },
+   "guard": {
+    "max_borrow_per_1m": 824995.0,
+    "mean_loss_per_1m": 0.0,
+    "worst_loss_per_1m": 0.0,
+    "weekends_with_loss": 0
+   }
+  }
+ ],
+ "sources": "Hyperliquid trade.xyz hourly perp candles (public API), Yahoo Finance daily open/close. Not Pyth data."
+}

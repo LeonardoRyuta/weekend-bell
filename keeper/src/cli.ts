@@ -1,6 +1,7 @@
 // Weekend Bell keeper CLI. Usage: npm run <command> -- [args]   (commands live in src/commands/)
 import { existsSync } from "node:fs";
 import { DEMO_KEYS_FILE, cliAvailable, selectDeployment } from "./config.ts";
+import { cmdAttack } from "./commands/attack.ts";
 import { cmdBots } from "./commands/bots.ts";
 import { cmdDemo } from "./commands/demo.ts";
 import { cmdDeploy, cmdFaucet, cmdSetFeeds, cmdTopup } from "./commands/deploy.ts";
@@ -13,7 +14,7 @@ import { cmdExtendTtl } from "./commands/ttl.ts";
 import { cmdClaim, cmdFetchPyth, cmdOpenWeekend, cmdSettle, cmdWithdraw } from "./commands/weekend.ts";
 
 const COMMANDS: Record<string, (argv: string[]) => Promise<unknown>> = {
-  demo: cmdDemo, deploy: cmdDeploy, "set-feeds": cmdSetFeeds, faucet: cmdFaucet,
+  demo: cmdDemo, "demo:attack": cmdAttack, deploy: cmdDeploy, "set-feeds": cmdSetFeeds, faucet: cmdFaucet,
   "fetch-pyth": cmdFetchPyth, "open-weekend": cmdOpenWeekend, settle: cmdSettle, claim: cmdClaim, withdraw: cmdWithdraw,
   replay: cmdReplay, bots: cmdBots, status: cmdStatus, scoreboard: cmdScoreboard, "extend-ttl": cmdExtendTtl,
   "sandbox:deploy": cmdSandboxDeploy, "sandbox:cycle": cmdSandboxCycle,
