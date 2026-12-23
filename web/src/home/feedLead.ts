@@ -1,7 +1,7 @@
 // When Home leads with the weekend price feed instead of the practice game, and what that lead shows.
 // Pure; tested in feedLead.test.ts.
 
-import { isReplay, refUsd } from '../lib/format';
+import { isReplay, openUsd, refDate, refUsd } from '../lib/format';
 import { weekendWindow } from '../lib/nytime';
 import type { MarketSnapshot } from '../lib/types';
 
@@ -49,4 +49,64 @@ export function leadRows(snaps: readonly MarketSnapshot[], symbols: readonly str
     const f = best.impliedOpen;
     return { symbol, friday: refUsd(best.market), forecast: Number.isFinite(f) && f > 0 ? f : null, marketId: best.market.id };
   });
+}
+
+/** A row of the last settled weekend, shown while no weekend market is open. */
+export interface LastRow {
+  symbol: string;
+  /** Friday's close (Pyth) the market started from, dollars. */
+  friday: number;
+  /** The crowd's forecast when trading closed, dollars (scoreboard, else the market's implied open). */
+  forecast: number | null;
+  /** The Monday open it settled on (Pyth), dollars. */
+  open: number;
+  /** Settle transaction, when the scoreboard has it. */
+  settleTx: string | null;
+  /** The Friday (New York) the market started from. */
+  ref: Date;
+}
+
+export type LeadView = { kind: 'open'; rows: LeadRow[] } | { kind: 'last'; rows: LastRow[] } | { kind: 'none'; rows: LeadRow[] };
+
+/** The bits of a scoreboard entry the lead needs (see scoreboard/schema.ts). */
+export interface LeadScore {
+  contractId?: string;
+  marketId: number;
+  crowdErrorBps: number;
+  settleTx?: string | null;
+}
+
+/** Newest settled, non-replay market per symbol across the lists (current contract first). */
+export function lastRows(lists: readonly { contractId: string; snaps: readonly MarketSnapshot[] }[], symbols: readonly string[], scores: readonly LeadScore[] = []): LastRow[] {
+  const out: LastRow[] = [];
+  for (const symbol of symbols) {
+    let best: { s: MarketSnapshot; contractId: string } | null = null;
+    for (const { contractId, snaps } of lists) {
+      for (const s of snaps) {
+        const m = s.market;
+        if (m.symbol !== symbol || m.status !== 'Settled' || isReplay(m)) continue;
+        if (!best || m.open_ts_us > best.s.market.open_ts_us) best = { s, contractId };
+      }
+    }
+    if (!best) continue;
+    const m = best.s.market;
+    const cid = best.contractId;
+    const score = scores.find((x) => x.marketId === m.id && (!x.contractId || x.contractId === cid)) ?? null;
+    const open = openUsd(m);
+    const implied = best.s.impliedOpen;
+    const forecast = score ? open * (1 + score.crowdErrorBps / 10_000) : Number.isFinite(implied) && implied > 0 ? implied : null;
+    out.push({ symbol, friday: refUsd(m), forecast, open, settleTx: score?.settleTx ?? null, ref: refDate(m) });
+  }
+  return out;
+}
+
+/**
+ * What the lead shows: the open weekend markets when there are any; else the last settled weekend
+ * (so a weekday preview or the days between weekends still show real numbers); else empty rows.
+ */
+export function leadView(current: readonly MarketSnapshot[], previous: readonly { contractId: string; snaps: readonly MarketSnapshot[] }[], currentId: string, symbols: readonly string[], scores: readonly LeadScore[] = []): LeadView {
+  const rows = leadRows(current, symbols);
+  if (rows.some((r) => r.marketId !== null)) return { kind: 'open', rows };
+  const last = lastRows([{ contractId: currentId, snaps: current }, ...previous], symbols, scores);
+  return last.length ? { kind: 'last', rows: last } : { kind: 'none', rows };
 }

@@ -21,7 +21,7 @@ Machine-oriented instructions. Human overview: [README.md](README.md); integrati
 | Every gate at once | `npm run check` (`-- --only keeper,web,contracts` for a subset) | the gates below plus `cargo fmt --check` and clippy `-D warnings`; ends with a table and `all gates passed` (contracts are skipped when cargo is missing) |
 | Keeper tests | `npm test` | `# tests 125`, `# pass 124`, `# skipped 1` (archived-Pyth test skipped on a fresh clone; 125 pass with the local archive), `# fail 0` |
 | Keeper lint/types | `npm run lint -w keeper && npm run typecheck -w keeper` | exit 0, no output from eslint/tsc |
-| Web tests | `cd web && npm ci && npm test` | `Test Files 47 passed`, `Tests 250 passed` (count as of 23 Dec; grows as tests are added) |
+| Web tests | `cd web && npm ci && npm test` | `Test Files 56 passed`, `Tests 359 passed` (count as of 23 Dec; grows as tests are added) |
 | Web build | `cd web && npm run build` | `dist/` written, exit 0 |
 | Web dev | `cd web && npm run dev` | `http://localhost:5173/`; add `?deployment=sandbox` for practice rounds (the hosted build picks practice or live by the clock), `?mock=1` for the offline mock (header button **Sign in** uses a demo wallet that starts with 1,000 test dollars), `?aa=0` to turn smart accounts off |
 | Contract tests | `cd contracts && cargo test --lib` | `weekend_bell` 58, `wb_weekend_guard` 44, lender 4, faucet 5, mock verifier 3 passed (cold build ~5 min) |

@@ -15,7 +15,7 @@ export function marketsFeed(client: WeekendBellClient): Feed<MarketSnapshot[]> {
 export function useMarkets() {
   const { client, version } = useApp();
   const feed = marketsFeed(client);
-  const state = useSyncExternalStore(feed.subscribe, feed.getState);
+  const state = useSyncExternalStore(feed.subscribe, feed.getState, feed.getState);
   // After a write (version bump) every view wants fresh figures: one shared read.
   const first = useRef(true);
   useEffect(() => {

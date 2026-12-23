@@ -15,5 +15,5 @@
     "noEmit": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "scripts/e2e-testnet.ts"]
+  "include": ["src", "testing", "scripts/e2e-testnet.ts"]
 }

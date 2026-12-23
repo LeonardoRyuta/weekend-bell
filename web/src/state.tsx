@@ -52,7 +52,7 @@ export interface QuickTradesView {
   busy: boolean;
 }
 
-interface AppState {
+export interface AppState {
   client: WeekendBellClient;
   mockReason: string | null;
   deployment: DeploymentName;
@@ -103,6 +103,8 @@ interface AppState {
 }
 
 const Ctx = createContext<AppState | null>(null);
+/** The state context itself, for tests that render a view with a given state. */
+export const AppContext = Ctx;
 
 export function useApp(): AppState {
   const v = useContext(Ctx);

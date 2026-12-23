@@ -54,7 +54,8 @@ export function upsertCandle(candles: Candle[], c: Candle): Candle[] {
   return [...candles, c].sort((a, b) => a.t - b.t).slice(-180);
 }
 
-class CoinFeed {
+/** One coin's live price: backfill, socket, polling fallback (exported for tests; views use useHlLive). */
+export class CoinFeed {
   state: HlLive = EMPTY;
   private subs = new Set<() => void>();
   private ws: WebSocket | null = null;
@@ -224,7 +225,7 @@ const empty = () => EMPTY;
 /** The live price for a coin (undefined: idle). */
 export function useHlLive(coin: string | undefined): HlLive {
   const f = coin ? feedFor(coin) : null;
-  return useSyncExternalStore(f ? f.subscribe : noop, f ? f.get : empty);
+  return useSyncExternalStore(f ? f.subscribe : noop, f ? f.get : empty, f ? f.get : empty);
 }
 
 /** Candles from `sinceMs` on, as chart points. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leadRows, leadsWithFeed, weekendFlag } from './feedLead';
+import { lastRows, leadRows, leadsWithFeed, leadView, weekendFlag } from './feedLead';
 import type { Market, MarketSnapshot, Status } from '../lib/types';
 
 const at = (iso: string) => new Date(iso);
@@ -37,11 +37,13 @@ describe('leadsWithFeed', () => {
   });
 });
 
-function snap(id: number, symbol: string, o: { status?: Status; replay?: boolean; open?: number; ref?: number; implied?: number } = {}): MarketSnapshot {
+function snap(id: number, symbol: string, o: { status?: Status; replay?: boolean; open?: number; ref?: number; implied?: number; opened?: number } = {}): MarketSnapshot {
   const market = {
     id,
     symbol,
     ref_price: BigInt(Math.round((o.ref ?? 100) * 1e5)),
+    open_price: BigInt(Math.round((o.opened ?? 102) * 1e5)),
+    ref_ts_us: 1_766_091_600_000_000n,
     exponent: -5,
     open_ts_us: BigInt(o.open ?? 1_000) * 1_000_000n,
     close_ts: 500n,
@@ -70,5 +72,51 @@ describe('leadRows', () => {
   });
   it('drops a forecast that is not a positive number', () => {
     expect(leadRows([snap(1, 'TSLA', { implied: Number.NaN })], ['TSLA'])[0].forecast).toBeNull();
+  });
+});
+
+describe('lastRows', () => {
+  const v2 = 'CPREV';
+  it('takes the newest settled, non-replay market per symbol across contracts', () => {
+    const rows = lastRows(
+      [
+        { contractId: 'CNOW', snaps: [snap(1, 'TSLA', { status: 'Settled', open: 1_000, ref: 390, opened: 395, implied: 391 }), snap(2, 'TSLA', { status: 'Settled', replay: true, open: 9_000 })] },
+        { contractId: v2, snaps: [snap(2, 'TSLA', { status: 'Settled', open: 2_000, ref: 393.28, opened: 401.38, implied: 393.33 }), snap(3, 'QQQ', { status: 'Open' })] },
+      ],
+      ['TSLA', 'QQQ'],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].symbol).toBe('TSLA');
+    expect(rows[0].friday).toBeCloseTo(393.28, 6);
+    expect(rows[0].open).toBeCloseTo(401.38, 6);
+    expect(rows[0].forecast).toBeCloseTo(393.33, 6);
+    expect(rows[0].settleTx).toBeNull();
+    expect(rows[0].ref.toISOString()).toBe('2025-12-18T21:00:00.000Z');
+  });
+  it('prefers the scoreboard forecast and settle tx for the same contract and id', () => {
+    const lists = [{ contractId: v2, snaps: [snap(4, 'VOO', { status: 'Settled', opened: 600, implied: 1 })] }];
+    const [r] = lastRows(lists, ['VOO'], [{ contractId: 'OTHER', marketId: 4, crowdErrorBps: 999 }, { contractId: v2, marketId: 4, crowdErrorBps: -50, settleTx: 'abc' }]);
+    expect(r.forecast).toBeCloseTo(597, 6);
+    expect(r.settleTx).toBe('abc');
+  });
+  it('drops a forecast that is not a positive number', () => {
+    expect(lastRows([{ contractId: v2, snaps: [snap(4, 'VOO', { status: 'Settled', implied: 0 })] }], ['VOO'])[0].forecast).toBeNull();
+  });
+});
+
+describe('leadView', () => {
+  it('shows the open weekend when any symbol has one', () => {
+    const v = leadView([snap(1, 'TSLA'), snap(2, 'QQQ', { status: 'Settled' })], [], 'CNOW', ['TSLA', 'QQQ']);
+    expect(v.kind).toBe('open');
+    expect(v.rows.map((r) => r.symbol)).toEqual(['TSLA', 'QQQ']);
+  });
+  it('falls back to the last settled weekend, the previous contract included', () => {
+    const v = leadView([snap(1, 'TSLA', { status: 'Voided' })], [{ contractId: 'CPREV', snaps: [snap(2, 'TSLA', { status: 'Settled' })] }], 'CNOW', ['TSLA', 'QQQ']);
+    expect(v.kind).toBe('last');
+    expect(v.rows.map((r) => r.symbol)).toEqual(['TSLA']);
+  });
+  it('is empty when nothing ever settled', () => {
+    const v = leadView([], [], 'CNOW', ['TSLA']);
+    expect(v).toEqual({ kind: 'none', rows: [{ symbol: 'TSLA', friday: null, forecast: null, marketId: null }] });
   });
 });

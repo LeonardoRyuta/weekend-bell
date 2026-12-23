@@ -779,30 +779,80 @@ a.lead-tr:hover {
 }
 .lead-guard {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   min-width: 0;
   font-weight: 600;
 }
-.lead-guard .feed-state {
+/* The guard's verdict as a one-word badge; the full sentence is its tooltip. */
+.badge-guard {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 11px;
+  cursor: help;
+}
+.badge-guard.feed-live { background: var(--up-soft); color: var(--up); }
+.badge-guard.feed-weekend { background: var(--brand-soft); color: var(--brand); }
+.badge-guard.feed-held { background: var(--warn-soft); color: var(--warn); }
+.badge-guard.feed-refused { background: var(--down-soft); color: var(--down); }
+.lead-guard-label {
+  display: none;
   font-weight: 400;
 }
+.lead-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 var(--s-2);
+}
+.lead-last .lead-tr {
+  grid-template-columns: minmax(96px, 1.1fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1.2fr);
+}
+.lead-open {
+  font-weight: 600;
+}
+.lead-open a {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.lead-open .up,
+.lead-last .lead-fc .up {
+  color: var(--up);
+}
+.lead-open .down {
+  color: var(--down);
+}
+.lead-fc .small,
+.lead-open .small {
+  white-space: nowrap;
+}
 @media (max-width: 640px) {
-  .lead-tr {
+  .lead-tr,
+  .lead-last .lead-tr {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
   }
-  .lead-guard,
-  .lead-th > :nth-child(4) {
+  .lead-last .lead-tr {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .lead-tr .lead-fc .small,
+  .lead-tr .lead-open .small {
+    display: block;
+  }
+  .lead-guard {
     grid-column: 1 / -1;
   }
-  .lead-th > :nth-child(4) {
+  /* The guard column header goes; each row's guard badge sits on its own line. */
+  .lead-table:not(.lead-last) .lead-th > :nth-child(4),
+  .lead-last .lead-th > :nth-child(5) {
     display: none;
   }
   .lead-guard {
-    flex-direction: row;
-    align-items: center;
-    gap: 8px;
     padding-left: 32px;
+  }
+  .lead-guard-label {
+    display: inline;
   }
 }
 @media (max-width: 959px) {
