@@ -58,6 +58,7 @@ export function LabPage() {
   const u = findPush(REPLAY.push_up, up, upMode);
   const o = REPLAY.organic;
   const lent = REPLAY.lender.lent_per_stock_weekend_usd;
+  const hl = REPLAY.lender_gains.headline;
 
   return (
     <div className="page lab">
@@ -129,6 +130,11 @@ export function LabPage() {
         <p className="muted small">
           With no one faking anything, the guard wrongly liquidates fewer borrowers than the raw 24/7 price ({o.guard.wrong_liquidations} vs {o.perp.wrong_liquidations}) but misses more who really should be (
           {o.guard.missed_liquidations} vs {o.perp.missed_liquidations}). That is the price of moving slowly.
+        </p>
+        <p className="muted small">
+          Against a pool&rsquo;s other options: to flag as much risk on a frozen Friday close, it needs a {hl.haircut_pct_for_equal_risk_flagged}% haircut that costs borrowers {hl.haircut_wrongful_vs_guard_x}× as much in wrong
+          liquidations. To lose nothing to a +50% push, a pool reading the raw price must cut its loan limit from {REPLAY.lender.max_ltv * 100}% to {hl.perp_safe_ltv_at_push_50_pct}%; the guard keeps{' '}
+          {REPLAY.lender.max_ltv * 100}%.
         </p>
         <div className="table-wrap">
           <table className="table lab-table">

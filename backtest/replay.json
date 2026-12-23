@@ -420,5 +420,81 @@
    }
   }
  ],
+ "lender_gains": {
+  "note": "Per $1M lent per stock-weekend, 700 borrowers (Friday LTV 50%..84.95%, 0.05% apart). safe_ltv_pct: largest loan limit with $0 loss on all weekends if the price is pushed up by that much, borrowed against and walked away from, in Friday-close terms (a frozen price cannot be pushed; the guard never serves above its band; the haircut is a frozen price, so frozen applies).",
+  "strategies": {
+   "frozen": {
+    "weekend_loan_limit_pct": 75.0,
+    "safe_ltv_pct": {
+     "+0%": 90.3,
+     "+20%": 90.3,
+     "+50%": 90.3,
+     "+100%": 90.3,
+     "any": 90.3
+    },
+    "unflagged_at_risk_debt_per_1m": 10615.0,
+    "at_risk_caught_pct": 0.0,
+    "wrongful_liq_cost_per_1m": 0.0,
+    "wrongful_liq_share_pct": 0.0,
+    "bad_debt_per_1m": 0.0
+   },
+   "pause": {
+    "weekend_loan_limit_pct": 0.0,
+    "safe_ltv_pct": null,
+    "unflagged_at_risk_debt_per_1m": 10615.0,
+    "at_risk_caught_pct": 0.0,
+    "wrongful_liq_cost_per_1m": 0.0,
+    "wrongful_liq_share_pct": 0.0,
+    "bad_debt_per_1m": 0.0
+   },
+   "haircut": {
+    "weekend_loan_limit_pct": 74.29,
+    "haircut_pct": 0.95,
+    "safe_ltv_pct": null,
+    "unflagged_at_risk_debt_per_1m": 5202.0,
+    "at_risk_caught_pct": 51.0,
+    "wrongful_liq_cost_per_1m": 872.0,
+    "wrongful_liq_share_pct": 76.3,
+    "bad_debt_per_1m": 0.0
+   },
+   "perp": {
+    "weekend_loan_limit_pct": 75.0,
+    "safe_ltv_pct": {
+     "+0%": 89.2,
+     "+20%": 74.5,
+     "+50%": 59.6,
+     "+100%": 44.7,
+     "any": 0.0
+    },
+    "unflagged_at_risk_debt_per_1m": 997.0,
+    "at_risk_caught_pct": 90.6,
+    "wrongful_liq_cost_per_1m": 582.0,
+    "wrongful_liq_share_pct": 54.8,
+    "bad_debt_per_1m": 0.0
+   },
+   "guard": {
+    "weekend_loan_limit_pct": 75.0,
+    "safe_ltv_pct": {
+     "+0%": 89.2,
+     "+20%": 82.1,
+     "+50%": 82.1,
+     "+100%": 82.1,
+     "any": 82.1
+    },
+    "unflagged_at_risk_debt_per_1m": 5350.0,
+    "at_risk_caught_pct": 49.6,
+    "wrongful_liq_cost_per_1m": 445.0,
+    "wrongful_liq_share_pct": 62.9,
+    "bad_debt_per_1m": 0.0
+   }
+  },
+  "headline": {
+   "haircut_pct_for_equal_risk_flagged": 0.95,
+   "haircut_wrongful_vs_guard_x": 2.0,
+   "unflagged_cut_vs_frozen_pct": 50.0,
+   "perp_safe_ltv_at_push_50_pct": 59.6,
+   "guard_lends_more_than_perp_at_push_50_pct": 26.0
+  }
+ },
  "sources": "Hyperliquid trade.xyz hourly perp candles (public API), Yahoo Finance daily open/close. Not Pyth data."
 }

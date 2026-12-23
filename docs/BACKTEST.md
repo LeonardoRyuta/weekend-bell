@@ -155,6 +155,28 @@ What this says:
   - The guard's forecast is the perp, not a real Weekend Bell market.
   - The borrower spread and the liquidation rules are a simple model, not Blend's.
 
+## What a lender gains (23 Dec 2026)
+
+**Question.** A Stellar pool taking JQQQ- or SPXUX-style collateral can do one of five things at weekends today. What does each cost, per $1M lent per stock-weekend? Same 318 stock-weekends and same lender as above, but with 700 borrowers 0.05% apart, so a haircut can be tuned smoothly. `python replay.py` prints this table and writes it to `replay.json` (`lender_gains`).
+
+| Weekend strategy | Loan limit open | Bad debt | At-risk debt left unflagged at the open | Wrongful liquidations (borrower cost) | Largest $0-loss loan limit if pushed +50% |
+|---|---|---|---|---|---|
+| 1. Freeze Friday's close | 75% | $0 | $10,615 | $0 | 90.3% (it can't be pushed) |
+| 2. Pause borrowing and liquidations | **0%** | $0 | $10,615 | $0 | no borrowing |
+| 3. Frozen close with a 0.95% haircut | 74.3% | $0 | $5,202 | $872 | 90.3% (frozen) |
+| 4. Raw 24/7 perp | 75% | $0 | **$997** | $582 | **59.6%** (0% for a big enough push) |
+| 5. Weekend Guard | 75% | $0 | $5,350 | $445 | 82.1% (any push) |
+
+- **Bad debt was $0 for all five.** No real weekend fell far enough (worst open −9.7%, TSLA 4 Dec). The guard saves no dollars of bad debt on this sample. "At-risk debt" is debt over the 85% threshold at Monday's open; it is what becomes bad debt on a bigger gap.
+- The haircut values collateral at 99.05% of Friday's close all weekend: the smallest haircut that flags as much at-risk debt as the guard.
+- **Headline:** to flag as much at-risk debt as the guard on a frozen price, a pool needs a weekend haircut that costs borrowers **about twice as much** in wrongful liquidations ($872 against $445; the ratio stays 1.9–2.0× for other borrower spreads). Against a raw perp, the guard lets a pool lend **26% more** at the same $0 loss to a +50% push (75% against 59.6%).
+- Pausing (what a Blend pool does when its price passes 24 h old) closes the loan limit for the weekend and flags nothing.
+- **Where the guard loses:**
+  - The raw perp flags far more at-risk debt ($997 left against $5,350; it catches 91% against 50%), because the forecast stops at Sunday's 18:00 ET close.
+  - A frozen price can't be pushed at all and never liquidates wrongly. Its safe loan limit (90.3%) is above the guard's (82.1%), and a push held for an hour inside the band still reaches the guard (see above).
+  - The guard's forecast here is the perp, not a real Weekend Bell market, and the borrower model is simple, not Blend's.
+- **Self-check:** `python replay.py --check` recomputes everything, asserts these comparisons (including the ones the guard loses) and fails if `replay.json` is stale.
+
 ## Fee model (fixed 21 Dec 2026)
 
 An earlier version of `bt2.py` built the informed and perfect traders' target state directly as `q = b·ln(belief)`, whose cost function is always 0, so their trade cost and fees came out as zero. Trades are now buy-only moves to the target prices, as the contract's `buy` works. The pre-fee house P&L did not change (+$83, +$270, −$1,827); the fee rows are new and real.

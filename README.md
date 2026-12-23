@@ -58,6 +58,17 @@ A closure run on 23 Dec: the guard served [$103.00](https://stellar.expert/explo
 
 No lender uses it yet. Our QQQ and VOO are **stand-ins for JQQQ- and SPXUX-style collateral** (those funds price at NAV, at Monday's close, so a Monday-close market is on the roadmap).
 
+**What a lender gains** (318 past stock-weekends, per $1M lent per weekend, [BACKTEST.md](docs/BACKTEST.md#what-a-lender-gains-23-dec-2026)). No option had bad debt on these weekends, so the gain is in borrowers and loan limits, not dollars saved:
+
+| Weekend option | Loan limit open | At-risk debt unflagged | Wrongful liquidations | Safe limit if pushed +50% |
+|---|---|---|---|---|
+| Pause | 0% | $10,615 | $0 | – |
+| Frozen close + 0.95% haircut | 74.3% | $5,202 | $872 | 90.3% |
+| Raw 24/7 perp | 75% | $997 | $582 | 59.6% |
+| Weekend Guard | 75% | $5,350 | **$445** | **82.1%** |
+
+At the same risk flagged, half the wrongful liquidations of a haircut; at the same $0 loss to a push, 26% more lending than a raw perp. The perp flags more risk, and a plain frozen close can't be pushed at all.
+
 ### On a real Blend pool
 
 A Blend v2 lending pool on testnet uses **Weekend Guard v2** as its oracle: test wbTSLA as collateral, test USDC to borrow. It runs Blend's own Wasm, deployed from the code hashes Blend uploaded to testnet, not a fork. Details: [BLEND.md](contracts/weekend-guard/BLEND.md).

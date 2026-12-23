@@ -36,6 +36,14 @@ export interface Replay {
   organic: Record<'frozen' | 'perp' | 'guard' | 'guard_to_open' | 'truth', Organic>;
   push_down: PushDown[];
   push_up: PushUp[];
+  lender_gains: {
+    headline: {
+      haircut_pct_for_equal_risk_flagged: number;
+      haircut_wrongful_vs_guard_x: number;
+      perp_safe_ltv_at_push_50_pct: number;
+      guard_lends_more_than_perp_at_push_50_pct: number;
+    };
+  };
 }
 
 export const REPLAY = raw as unknown as Replay;

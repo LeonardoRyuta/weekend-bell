@@ -9,6 +9,11 @@ describe('replay data', () => {
     expect(up.guard.mean_loss_per_1m).toBe(0);
     expect(up.perp.mean_loss_per_1m).toBeGreaterThan(0);
   });
+  it('has the lender-gains headline (guard vs haircut and raw price)', () => {
+    const hl = REPLAY.lender_gains.headline;
+    expect(hl.haircut_wrongful_vs_guard_x).toBeGreaterThan(1);
+    expect(hl.perp_safe_ltv_at_push_50_pct).toBeLessThan(REPLAY.lender.max_ltv * 100);
+  });
   it('lists push sizes by size, without the absurd ones', () => {
     expect(pushSizes(REPLAY.push_down)[0]).toBe(-3.5);
     expect(pushSizes(REPLAY.push_up).every((p) => p <= 100)).toBe(true);
