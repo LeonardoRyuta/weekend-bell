@@ -10,6 +10,7 @@ Explorer: `https://stellar.expert/explorer/testnet/tx/<hash>`. All on Stellar **
 | [Weekend Guard and lender](#weekend-guard-and-demo-lender-21-dec-2026) | `CBHKP3SA52PUZVMQOWURMHXOS6VB4XXLMGVF4QXXRS7PFUYJZZTVHRBT`, `CDNZHUSMHCZVSU4WAM33RC7CFUDSNDQW7MAEFGGGQKLYP4A5OCTTMDNS` |
 | [Weekend 2 preparation](#weekend-2-preparation-operations-22-dec-2026) | top-ups, TTLs, fee bumps, holiday check, rehearsal |
 | [Rolling practice sandbox](#rolling-practice-sandbox-synthetic-oracle-21-dec-2026) | `CDJUCKGKD6TI4VAH2C62KZ5N5Q2R634WO5CSZE7GKBO464JLPDFQZQ3Q` |
+| [pool:create](#poolcreate-a-blend-v2-pool-behind-weekend-guard-in-one-command-24-dec-2026) | Blend pool `CDAMZVUD…HDQ`, Guard v2.2 `CB23QC45…MWP` (oracle; mark source the live bell, read only) |
 | [Attack real Blend](#attack-real-blend-two-blend-v2-pools-one-push-23-dec-2026) | demo pools `CDAQYRGR…ZWEU` (raw) and `CCJAYXPQ…YIPK` (guarded), Guard v2.2 `CBEH56TZ…OJMQ` |
 | [On-chain grader](#on-chain-grader-wb_grader-23-dec-2026) | `wb_grader` `CDVUMOJGEJT666MASY47NQ37NG5CKND4RCSCLLBO5WNBWMWDTEXUCRTH` |
 | [Live weekend 1](#live-weekend-1-18-21-dec) and [v2](#contract-v2-17-dec-2026-security-review-fixes) | `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` |
@@ -195,6 +196,35 @@ A fresh test wallet signed in through the web app on the sandbox. The account is
 | settle #2 SYNTH_C (bucket 7) / withdraw / bot claims | `bffcc041308ffbd17cbed4f627a227319f213e01297a6501582b433017a19afa` / `9bf37a37e486ec77beeb339b88170bf12878aa5d5cf1b158cee3289ed8375f5e` / `86330ba0ecd66490663df1a11ab87570cd33f90c879be1928ffb0e9b4883b7f0`, `cf7256d206bcf80e911d8a1a205fb80681dbf16a154a75b42bb23cec515d8c76` |
 | next round: create #3 / #4 / #5 | `8e258011836a9a6d353f845e0fac47780e1d0196fc672af2ac05fb585b2aeb19` / `42fded0be4c9c82aec0de5a94585a0c6c87b7eabfb8319a7e60d8b5263c2b644` / `0c23572eb937e08b7f75007ecf9d6ea3c9f916060412a55f9d4e0ee5b8d7691f` |
 | bot buys on #3 / #4 | `a7a7faad6f89d3fa8c3f152095160ef377973c8d5a47e55a72139f98555224e7` / `56d288dcc6be3ec3338906ec4ed666bdf503603aa3018991075b341ad92509ab` |
+
+## pool:create: a Blend v2 pool behind Weekend Guard in one command (24 Dec 2026)
+`npm run pool:create` ([tools/pool-create.ts](../tools/pool-create.ts), [five-minute integration](INTEGRATE.md#five-minute-integration)), run Thu 24 Dec 2026 14:51–14:54 UTC, 154 s, with the defaults: TSLA, collateral factor 50%, 10,000 test USDC. It used fresh friendbot accounts and **real Pyth data**. The Friday reference is the signed message the live Guard v2.1 accepted at 14:30:43 UTC (its [refresh tx](https://stellar.expert/explorer/testnet/tx/51815eee2517631b3155f050ea9bb933612e12621308015b2092feab63eb6ad6)), read from chain and verified again by Pyth's verifier `CAYFT5JE…`. The live instances were only read: the rules, closures and 300 s average were copied from Guard v2.1, and the mark source is Weekend Bell v3 `CBY7KWF4…`. Horizon: 29/29 transactions found and successful.
+
+| Contract | Id |
+|---|---|
+| Blend pool "WB guard TSLA" | [`CDAMZVUDDGTRVITE6G62HC7TS6B3TEE7AE5QYTBUTWVRMYRCFWNNZHDQ`](https://stellar.expert/explorer/testnet/contract/CDAMZVUDDGTRVITE6G62HC7TS6B3TEE7AE5QYTBUTWVRMYRCFWNNZHDQ) |
+| Weekend Guard v2.2 (its oracle; demo instance) | [`CB23QC452XX72N26NJMNLEUX5VDDGSULZGKQIAC4FPXC7BFJKZCO7MWP`](https://stellar.expert/explorer/testnet/contract/CB23QC452XX72N26NJMNLEUX5VDDGSULZGKQIAC4FPXC7BFJKZCO7MWP) |
+| wbTSLA (test) / USDC (test) | `CDDGAK3KHMPOTMDEXPSTJKAHS4JD33R6J5DK3EEUPTYFPC7OGY2EBXG7` / `CB7DY6LEVGWSKHURFXGRH64VYQPNL4U3XRITSWWDMQTACHTM2EOWLIQL` |
+| comet LP / emitter / pool factory / backstop | `CAF42EEPNKYPFTKV24CRS6QNMTIXXJGTMCFR3W33IB6HED6XYA3CLTI6` / `CB2UPCTRXOVH7Z53SGZFSD4SHBKYWGDV7KBNXMJEFJSDFCX5XC6WMYIJ` / `CDTKQIVCNORL2L5XQIGFWVSAWSYOH6YVATSRCXL3D2MYYKMOLD75CFRH` / `CDBJ3MQTIOF62722LOZFPTL7M5HUDJZIIDL33CDKCWAFSG6GL652ACWM` |
+
+| Step | Tx |
+|---|---|
+| deploy Weekend Guard v2.2 | `9010752b06bd193484df7b9050f8c867f29ae1dffa625b33c2960ec7d4246e78` |
+| guard set_asset wbTSLA (feed 1435, `Other(TSLA)`) / USDC fixed $1 | `1002ab9e216ef4f46845c546762057808fa53ed67d861c97c739695c97805589` / `1b28c0a5468e92cdd0002b80f31de60409fe320296ab533fc282627a6903a583` |
+| guard mode Hold / 300 s average / closures (copied) | `8d8a22a7900e04163f38b44e596bc67cf261f582b0e8dfff5d78d3546906c2cc` / `09086b671d30161a0c4fe753b6c1c02349833053435872bb577a3b4d5d01ccef` / `e31d69348eddcc8803e39f329f8fa43e84067c15868b474678e1eeb3850af6f6` |
+| guard refresh (signed Pyth TSLA, stored $397.86 at 14:30:43 UTC) | `7485b83f32b49cf85f0ba4524243c06cbdfde7459d6262cec3792b28c8a5e9ea` |
+| comet new_c_pool / emitter / factory / backstop | `37c8cf4dd36b3614d120ebd9a0a7429e668d1c574d369e2861a57e193a6d9955` / `60823132a0f0d5f62f0c61c31141a05b99c979fedbc6a74c11c50e6b56971a8a` / `ee6a9eed4651128dcd282bdf7900f9fb249fa037ac7a8148568c27402866dab9` / `e88612e1b764ed5b9e62dd5a258f55acf0ec1110187fc187d997266c7c2e1d97` |
+| factory deploy pool (oracle = the guard) | `37f42e3caa1891509d4dbfc037dd51f0178306775fc5a48a0471de1f73bb44d7` |
+| set_reserve wbTSLA (c_factor 50%, cap 10) / USDC (l_factor 95%) | `3a9b5dc697ddedc6fd2aae7ab0da1e45a5d917b585f56d5fef1e16cefc030692` / `5fbd038ae04d1e43cce91e9f6c536a54a9fe84080d1437ae387a757e78a5577b` |
+| backstop deposit / pool active | `d806c606b21ad60a17d1f202072bd29ae86e0a5ae9125d27be9e2c66ae598ab4` / `c6de6d986598c2a7fd6f9e22946641ce7d34db13b01d39763619755ab6602d79` |
+| guard set_coc (secured $3,978.58, LTV 4,750 bps, 1x) | `d9305f75c7e20d9c9e4a23730706d9fbcb537cf71cd42de4ebef86606d086c54` |
+| lender supplies 10,000 USDC | `7c71305fcb30dfef2e072aca0b2522e03430a6e160b94ec83e793eeb697d69bc` |
+
+What the pool saw:
+- `lastprice(Stellar(wbTSLA))` = $397.86 at 14:30:43 UTC, verdict `Held`: the last Pyth price with its true timestamp, as mode `Hold` serves it.
+- Blend's limit for 1 wbTSLA was $397.86 × 50% × 95% = $188.98. A borrow of $187.00 was accepted in simulation; a borrow of $189.98 was **refused by Blend, `#1205 InvalidHf`**, in simulation.
+- `capacity` and `coc_quote` read `none`, because the live TSLA market for weekend 2 had not opened on Weekend Bell v3. So `--cap auto` fell back to 10 wbTSLA ($1,890 of borrowing at 47.5%). At the live depth b = 300, capacity is about $5.6k ([BACKTEST](BACKTEST.md#capacity-how-much-depth-a-pool-needs-23-dec-2026)), so this cap would pass the check. `refresh_mark` answered `#9 NotWeekend` (14:54 UTC, before the Christmas closure at 18:00 UTC).
+- A re-run (`npm run pool:create`, same state file) skipped every finished step. It found the reference already stored (`#7 NotNewer`) and printed the same reads.
 
 ## Attack real Blend: two Blend v2 pools, one push (23 Dec 2026)
 `npm run demo:attack:blend` ([tools/attack-blend.ts](../tools/attack-blend.ts)), run Wed 23 Dec 2026 18:07–18:14 UTC. Fresh friendbot accounts, **SYNTHETIC prices** (a local test key, checked by the MOCK verifier), demo instances only: no live contract (v3 bell, Guard v1/v2.1, the Blend pool `CDSZ2MMA…`) was touched. Horizon: 56/56 transactions found and successful.

@@ -8,7 +8,7 @@ For a lender, vault or perp protocol on Stellar (for example a Blend pool) that 
 
 ### (a) Read the price in a Soroban contract
 
-One SEP-40 call, the one Blend already makes. The ids are from a `pool:create` run on 24 Dec (Blend pool `CDAMZVUD…HDQ`, guard `CB23QC45…MWP`); use your own guard's.
+One SEP-40 call, the one Blend already makes. The ids are from the [recorded `pool:create` run](TESTNET_LOG.md#poolcreate-a-blend-v2-pool-behind-weekend-guard-in-one-command-24-dec-2026) (Blend pool `CDAMZVUD…HDQ`, guard `CB23QC45…MWP`); use your own guard's.
 
 ```rust
 // Cargo.toml: soroban-sdk = "30" (or use the sep-40-oracle crate's PriceFeedClient: same types)
