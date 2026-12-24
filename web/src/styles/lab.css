@@ -23,8 +23,6 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 .lab-title {
   font-size: 20px;
@@ -175,7 +173,7 @@
 }
 .fs-raw {
   fill: none;
-  stroke: var(--warn);
+  stroke: var(--muted); /* raw feed grey, guard brass: same pairing as the Lender lab */
   stroke-width: 2.5;
 }
 .fs-guard {
@@ -202,7 +200,7 @@
   fill: var(--text);
   font-variant-numeric: tabular-nums;
 }
-.fs-raw-label { fill: var(--warn); }
+.fs-raw-label { fill: var(--muted); }
 .fs-guard-label { fill: var(--brand); }
 .fs-band-label { fill: var(--down); font-weight: 500; }
 .fs-step { font-size: 12px; }
