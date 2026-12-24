@@ -8,7 +8,7 @@
 // the success hash inside the transaction's result on Horizon. A match means the snapshot is exactly what
 // the transaction returned and emitted.
 import { Account, Address, BASE_FEE, Contract, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from '@stellar/stellar-sdk';
-import type { ChainEvent, Proof, StateRead, TxFacts, ViewArg } from './proofs';
+import { judgeProof, type ChainEvent, type Judged, type Proof, type StateRead, type TxFacts, type ViewArg } from './proofs';
 
 export const HORIZON = 'https://horizon-testnet.stellar.org';
 export const RPC = 'https://soroban-testnet.stellar.org';
@@ -138,21 +138,92 @@ export async function horizonTx(hash: string, opts: { horizon?: string; fetch?: 
   }
 }
 
-/** Facts for every hash, a few at a time. A network error becomes a not-found fact with the error. */
-export async function loadFacts(hashes: string[], evidence: Evidence, opts: { horizon?: string; fetch?: Fetch; concurrency?: number } = {}): Promise<Map<string, TxFacts>> {
-  const out = new Map<string, TxFacts>();
-  const queue = [...hashes];
-  const worker = async () => {
-    for (let h = queue.shift(); h; h = queue.shift()) {
-      try {
-        out.set(h, await txFacts(h, await horizonTx(h, opts), evidence.txs[h]));
-      } catch (e) {
-        out.set(h, { hash: h, found: false, successful: false, evidence: 'missing', events: [], footprint: [], error: e instanceof Error ? e.message : String(e) });
-      }
+type LoadOpts = { horizon?: string; fetch?: Fetch; concurrency?: number };
+
+/**
+ * Let the browser paint and handle input between decodes. Not setTimeout: a background tab clamps timers
+ * to once a second or slower, which would stretch 25 rows over minutes.
+ */
+export function yieldToMain(): Promise<void> {
+  const sched = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (typeof sched?.yield === 'function') return sched.yield();
+  if (typeof MessageChannel === 'undefined') return Promise.resolve();
+  return new Promise<void>((r) => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => {
+      ch.port1.close();
+      ch.port2.close(); // an open port would keep Node's event loop alive
+      r();
+    };
+    ch.port2.postMessage(null);
+  });
+}
+
+/**
+ * Facts on demand, each transaction fetched once, a few at a time, in the order asked for (so the first
+ * claims on a page come back first). Each decode runs in its own task. A network error becomes a
+ * not-found fact carrying the error.
+ */
+export function factsLoader(evidence: Evidence, opts: LoadOpts = {}) {
+  const cache = new Map<string, Promise<TxFacts>>();
+  const waiting: (() => void)[] = [];
+  let running = 0;
+  const limit = opts.concurrency ?? 6;
+  const slot = async () => {
+    if (running >= limit) await new Promise<void>((r) => waiting.push(r));
+    running++;
+  };
+  const release = () => {
+    running--;
+    waiting.shift()?.();
+  };
+  const load = async (h: string): Promise<TxFacts> => {
+    await slot();
+    try {
+      const rec = await horizonTx(h, opts);
+      await yieldToMain();
+      return await txFacts(h, rec, evidence.txs[h]);
+    } catch (e) {
+      return { hash: h, found: false, successful: false, evidence: 'missing', events: [], footprint: [], error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      release();
     }
   };
-  await Promise.all(Array.from({ length: opts.concurrency ?? 6 }, worker));
-  return out;
+  return (h: string): Promise<TxFacts> => {
+    let p = cache.get(h);
+    if (!p) cache.set(h, (p = load(h)));
+    return p;
+  };
+}
+
+/** Facts for every hash. */
+export async function loadFacts(hashes: string[], evidence: Evidence, opts: LoadOpts = {}): Promise<Map<string, TxFacts>> {
+  const get = factsLoader(evidence, { concurrency: 6, ...opts });
+  const all = await Promise.all(hashes.map(get));
+  return new Map(all.map((f) => [f.hash, f]));
+}
+
+/**
+ * Judge every claim as soon as its own transactions and reads are in, calling `onResult` for each, in
+ * roughly page order. Used by #/verify so rows fill in one by one.
+ */
+export async function judgeProgressively(
+  proofs: Proof[],
+  evidence: Evidence,
+  onResult: (j: Judged) => void,
+  opts: LoadOpts & { rpcUrl?: string; isAlive?: () => boolean } = {},
+): Promise<void> {
+  const get = factsLoader(evidence, opts);
+  for (const h of proofs.flatMap((p) => p.txs)) void get(h); // queue every fetch now, in page order
+  await Promise.all(
+    proofs.map(async (p) => {
+      const facts = new Map((await Promise.all(p.txs.map(get))).map((f) => [f.hash, f]));
+      const { values, error } = await proofState(p, opts.rpcUrl);
+      await yieldToMain();
+      if (opts.isAlive?.() === false) return;
+      onResult(judgeProof(p, facts, values, error));
+    }),
+  );
 }
 
 const scArg = (a: ViewArg) => ('u32' in a ? nativeToScVal(a.u32, { type: 'u32' }) : nativeToScVal(a.address, { type: 'address' }));

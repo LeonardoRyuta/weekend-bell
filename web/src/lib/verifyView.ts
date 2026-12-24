@@ -59,6 +59,7 @@ export function verifyView(results: Map<string, Judged> | null, proofs: Proof[] 
   const onChain = proofs.filter((p) => !p.notOnChain).length;
   let summary: string;
   if (error && !done) summary = `Could not reach Stellar testnet: ${error}`;
+  else if (!done && judged.length) summary = `Checked ${judged.length} of ${proofs.length}…`;
   else if (!done) summary = `Reading ${onChain} claims from Stellar testnet…`;
   else if (t.fail) summary = `${t.ok} of ${onChain} confirmed on chain, ${t.fail} did not match`;
   else summary = `${t.ok} of ${onChain} confirmed on chain`;

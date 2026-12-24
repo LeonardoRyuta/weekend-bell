@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import evidenceJson from '../../../deployments/proofs-evidence.json';
 import fixture from './proofs.fixture.json';
 import { C, PROOFS, PROOF_TXS, WEEKEND1_OPEN_US, allProofTxs, amount, evidenceTxs, judgeProof, tally, type Proof, type TxFacts } from './proofs';
-import { decodeEvent, envelopeFacts, evidenceHash, successHash, txFacts, type Evidence, type HorizonTx } from './proofsChain';
+import { decodeEvent, envelopeFacts, evidenceHash, factsLoader, judgeProgressively, successHash, txFacts, type Evidence, type HorizonTx } from './proofsChain';
 import { verifyView } from './verifyView';
 import { xdr } from '@stellar/stellar-sdk';
 
@@ -176,5 +176,62 @@ describe('verifyView', () => {
     expect(v.failed).toBe(1);
     expect(v.summary).toMatch(/1 did not match/);
     expect(verifyView(null, PROOFS, 'Failed to fetch').summary).toBe('Could not reach Stellar testnet: Failed to fetch');
+  });
+});
+
+describe('progressive loading (#/verify)', () => {
+  const fakeFetch = (calls: string[]) =>
+    (async (url: string | URL | Request) => {
+      const h = String(url).split('/').pop() as string;
+      calls.push(h);
+      const rec = horizon[h];
+      return new Response(rec ? JSON.stringify(rec) : '{}', { status: rec ? 200 : 404 });
+    }) as typeof fetch;
+
+  it('reports each claim as soon as its own transactions are in, fetching each transaction once', async () => {
+    const calls: string[] = [];
+    const proofs = ['closure-103', 'atomic-v2', 'atomic-v21', 'atomic-fees', 'upgrade', 'blend-1205'].map(byId);
+    const seen: string[] = [];
+    await judgeProgressively(proofs, evidence, (j) => seen.push(`${j.proof.id}:${j.verdict}`), { fetch: fakeFetch(calls) });
+    expect(seen.sort()).toEqual(['atomic-fees:ok', 'atomic-v2:ok', 'atomic-v21:ok', 'blend-1205:not on chain', 'closure-103:ok', 'upgrade:ok'].sort());
+    expect(calls.sort()).toEqual([PROOF_TXS.closure103, PROOF_TXS.atomic, PROOF_TXS.upgrade].sort());
+  });
+
+  it('a claim whose transaction is missing fails without holding up the others', async () => {
+    const seen: string[] = [];
+    await judgeProgressively([byId('closure-10609'), byId('closure-103')], evidence, (j) => seen.push(`${j.proof.id}:${j.verdict}`), { fetch: fakeFetch([]) });
+    expect(seen.sort()).toEqual(['closure-103:ok', 'closure-10609:fail']);
+  });
+
+  it('stops reporting once the page is gone', async () => {
+    const seen: string[] = [];
+    await judgeProgressively([byId('closure-103')], evidence, (j) => seen.push(j.proof.id), { fetch: fakeFetch([]), isAlive: () => false });
+    expect(seen).toEqual([]);
+  });
+
+  it('never runs more fetches at once than its limit, and starts them in the order asked', async () => {
+    let open = 0;
+    let peak = 0;
+    const order: string[] = [];
+    const slow = (async (url: string | URL | Request) => {
+      order.push(String(url).split('/').pop() as string);
+      open++;
+      peak = Math.max(peak, open);
+      await new Promise((r) => setTimeout(r, 5));
+      open--;
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+    const get = factsLoader(evidence, { fetch: slow, concurrency: 2 });
+    const hashes = ['a', 'b', 'c', 'd', 'e'].map((x) => x.repeat(64));
+    await Promise.all(hashes.map(get));
+    expect(peak).toBe(2);
+    expect(order).toEqual(hashes);
+  });
+
+  it('the summary counts claims as they come in', () => {
+    const p = byId('closure-103');
+    const v = verifyView(new Map([[p.id, { proof: p, verdict: 'ok' as const, onChain: '$103.00, served' }]]));
+    expect(v.summary).toBe(`Checked 1 of ${PROOFS.length}…`);
+    expect(v.groups[0].rows.find((r) => r.id === 'closure-103')?.status).toBe('ok');
   });
 });

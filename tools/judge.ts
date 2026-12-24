@@ -73,8 +73,13 @@ function tests(): boolean {
   rows.push(["web (vitest)", wm ? `${wm[2]} passed, ${wm[1] ?? 0} failed` : "no summary", w.status === 0]);
 
   if (sh("cargo --version").status === 0) {
+    // Windows without the MSVC build tools links with the GNU toolchain (as `npm run check` notes).
+    if (process.platform === "win32" && !process.env.RUSTUP_TOOLCHAIN && sh("rustup toolchain list").out.includes("stable-x86_64-pc-windows-gnu")) {
+      process.env.RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-gnu";
+    }
     const c = sh("cargo test --lib", join(ROOT, "contracts"));
-    rows.push(["contracts (cargo test --lib)", `${count(c.out, /test result: \w+\. (\d+) passed/g)} passed, ${count(c.out, /(\d+) failed;/g)} failed`, c.status === 0]);
+    const why = c.status ? `: ${(c.out.match(/^error.*$/m)?.[0] ?? "see cargo test --lib in contracts/").slice(0, 70)}` : "";
+    rows.push(["contracts (cargo test --lib)", `${count(c.out, /test result: \w+\. (\d+) passed/g)} passed, ${count(c.out, /(\d+) failed;/g)} failed${why}`, c.status === 0]);
   } else rows.push(["contracts (cargo test --lib)", "skipped: no Rust toolchain (rustup)", true]);
 
   for (const [n, r, ok] of rows) console.log(`  ${n.padEnd(30)} ${r.padEnd(40)} ${ok ? "ok" : "FAIL"}`);
@@ -119,7 +124,10 @@ async function main() {
   process.exitCode = failed ? 1 : 0;
 }
 
-main().catch((e: unknown) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+// Exit when done: keep-alive sockets to Horizon and RPC would otherwise hold the process open for a while.
+main()
+  .catch((e: unknown) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(() => process.exit());

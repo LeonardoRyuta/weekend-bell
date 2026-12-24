@@ -4,8 +4,8 @@ import '../styles/verify.css';
 import { useEffect, useState } from 'react';
 import { Icon } from '../components/ui/Icon';
 import { PythCredit } from '../components/PythCredit';
-import { PROOFS, allProofTxs, judgeProof, type Judged } from '../lib/proofs';
-import { loadFacts, proofState, type Evidence } from '../lib/proofsChain';
+import { PROOFS, type Judged } from '../lib/proofs';
+import { judgeProgressively, type Evidence } from '../lib/proofsChain';
 import { verifyView, type RowStatus, type VerifyRow } from '../lib/verifyView';
 import evidenceJson from '../../../deployments/proofs-evidence.json';
 
@@ -17,17 +17,9 @@ function useProofs() {
   const [error, setError] = useState<string>();
   useEffect(() => {
     let alive = true;
-    (async () => {
-      const facts = await loadFacts(allProofTxs(), evidence);
-      const out = new Map<string, Judged>();
-      await Promise.all(
-        PROOFS.map(async (p) => {
-          const { values, error: e } = await proofState(p);
-          out.set(p.id, judgeProof(p, facts, values, e));
-          if (alive) setResults(new Map(out));
-        }),
-      );
-    })().catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
+    judgeProgressively(PROOFS, evidence, (j) => setResults((prev) => new Map(prev ?? []).set(j.proof.id, j)), { isAlive: () => alive }).catch(
+      (e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)),
+    );
     return () => {
       alive = false;
     };
