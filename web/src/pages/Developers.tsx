@@ -122,6 +122,10 @@ export function DevelopersPage() {
             One price per stock on Stellar testnet, readable by any contract through the standard SEP-40 price feed. While stocks are closed it
             is the market&rsquo;s forecast of the next open, with a likely range and a cost to move it. After the open it is the verified open.
           </p>
+          <p className="page-sub">
+            24/7 feeds tell you where tokens traded. Weekend Bell also tells you what it costs to fake, and grades itself at Monday&rsquo;s open:
+            one more source a guard or a 24/7 feed can be checked against.
+          </p>
         </div>
         <a className="btn btn-secondary btn-sm" href={INTEGRATE_URL} target="_blank" rel="noreferrer">
           Integration guide <Icon name="external" size={14} />
