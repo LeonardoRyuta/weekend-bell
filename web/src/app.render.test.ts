@@ -88,6 +88,18 @@ describe('lazy pages', () => {
     const t = textOf(ssr(createElement(LabPage), client));
     expect(t.length).toBeGreaterThan(100);
   });
+  it('Verify it yourself: every claim, pending until testnet answers, with its transaction links', async () => {
+    fakeWindow('#/verify');
+    const { VerifyPage } = await import('./pages/Verify');
+    const html = ssr(createElement(VerifyPage), client);
+    const t = textOf(html);
+    expect(t).toContain('Verify it yourself');
+    expect(t).toContain('npm run judge');
+    expect(t).toMatch(/Reading \d+ claims from Stellar testnet/);
+    for (const s of ['Guard step 4 is past ±10% of $100', 'Expected $112.55, diverged: not served', 'Guarded pool refuses that 10,259 borrow', 'Pyth Network']) expect(t).toContain(s);
+    expect(html).toContain('https://stellar.expert/explorer/testnet/tx/75016f52687be074703e916a828378c96159fdd731e019cb333d1a937a4514df');
+    expect(t).not.toMatch(/[A-Z]{4,} [A-Z]{4,}/);
+  });
   it('Try to fake it', async () => {
     fakeWindow('#/fake');
     const { FakePage } = await import('./lab/FakePage');

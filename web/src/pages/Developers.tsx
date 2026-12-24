@@ -151,6 +151,14 @@ export function DevelopersPage() {
           </span>
           <Icon name="arrowRight" size={16} />
         </a>
+        <a className="card dev-try-card" href="#/verify">
+          <Icon name="check" />
+          <span>
+            <strong>Verify it yourself</strong>
+            <span className="muted small">Every claim in the README, read now from testnet, with its transaction</span>
+          </span>
+          <Icon name="arrowRight" size={16} />
+        </a>
       </nav>
 
       <section aria-labelledby="tiles-h">

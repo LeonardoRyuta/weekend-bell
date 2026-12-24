@@ -23,6 +23,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 const PrivyBridge = lazy(() => import('./wallet/PrivyBridge'));
 const LabPage = lazy(() => import('./lab/LabPage').then((m) => ({ default: m.LabPage })));
 const FakePage = lazy(() => import('./lab/FakePage').then((m) => ({ default: m.FakePage })));
+const VerifyPage = lazy(() => import('./pages/Verify').then((m) => ({ default: m.VerifyPage })));
 
 function RouteLoading() {
   return <div className="page" role="status" aria-label="Loading"><div className="skeleton" style={{ height: 320 }} /></div>;
@@ -32,7 +33,7 @@ const NAV: { href: string; label: string; short?: string; icon: IconName; match:
   { href: '#/', label: 'Home', icon: 'home', match: (p) => p === '' || p === 'main' },
   { href: '#/markets', label: 'Markets', icon: 'grid', match: (p) => p === 'markets' || p === 'market' },
   { href: '#/bets', label: 'Portfolio', icon: 'wallet', match: (p) => p === 'bets' },
-  { href: '#/developers', label: 'For developers', short: 'Developers', icon: 'code', match: (p) => p === 'developers' || p === 'scoreboard' },
+  { href: '#/developers', label: 'For developers', short: 'Developers', icon: 'code', match: (p) => p === 'developers' || p === 'scoreboard' || p === 'verify' },
   { href: '#/lab', label: 'Lender lab', short: 'Lab', icon: 'shield', match: (p) => p === 'lab' || p === 'fake' },
   { href: '#/about', label: 'How it works', short: 'Help', icon: 'book', match: (p) => p === 'about' },
 ];
@@ -137,6 +138,7 @@ function Footer() {
           ) : null}
           <a href="#/lab">Lender lab</a>
           <a href="#/fake">Try to fake it</a>
+          <a href="#/verify">Verify it yourself</a>
           <a href="https://github.com/LeonardoRyuta/weekend-bell" target="_blank" rel="noreferrer">
             GitHub
           </a>
@@ -189,6 +191,10 @@ function Shell() {
         ) : page === 'fake' ? (
           <Suspense fallback={<RouteLoading />}>
             <FakePage />
+          </Suspense>
+        ) : page === 'verify' ? (
+          <Suspense fallback={<RouteLoading />}>
+            <VerifyPage />
           </Suspense>
         ) : page === 'about' ? (
           <AboutPage />

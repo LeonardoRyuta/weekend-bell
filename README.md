@@ -55,6 +55,7 @@ Contracts and keeper: [ARCHITECTURE.md](docs/ARCHITECTURE.md). Integrating the f
 **Honest status:** testnet only; no lender uses it yet; weekend trades come from our own house bots, not users; QQQ/VOO stand in for JQQQ/SPXUX; not audited. [Real vs mocked](#whats-real-vs-mocked) · [Risk page](docs/RISK.md).
 
 ## For judges: 3 minutes
+0. **Check every claim above in one step:** `npm ci && npm run judge` (read-only, no keys, under a minute). It runs `npm run verify` (on-chain Wasm = committed `dist/` sha256, TTLs), then reads each proof transaction from Horizon and prints claim, transaction, expected and on-chain value. Add `-- --tests` for the test counts. The same checks run in your browser: **[Verify it yourself](https://leonardoryuta.github.io/weekend-bell/#/verify)**.
 1. Open the [live app](https://leonardoryuta.github.io/weekend-bell/) → **[Try to fake it](https://leonardoryuta.github.io/weekend-bell/#/fake)**: pick a push, see the capital it needs and what the guard lets through.
 2. **Practice:** Higher or Lower on Tesla, **Buy $10**. No sign-up, fees paid for you.
 3. Clone and run: `npm ci && npm run demo:attack:closure` (about 7 min, no wallet or key).
