@@ -24,7 +24,7 @@ Machine-oriented instructions. Human overview: [README.md](README.md); integrati
 | Web tests | `cd web && npm ci && npm test` | `Test Files 58 passed`, `Tests 385 passed` (count as of 23 Dec; grows as tests are added) |
 | Web build | `cd web && npm run build` | `dist/` written, exit 0 |
 | Web dev | `cd web && npm run dev` | `http://localhost:5173/`; add `?deployment=sandbox` for practice rounds (the hosted build picks practice or live by the clock), `?mock=1` for the offline mock (header button **Sign in** uses a demo wallet that starts with 1,000 test dollars), `?aa=0` to turn smart accounts off |
-| Contract tests | `cd contracts && cargo test --lib` | `weekend_bell` 66, `wb_weekend_guard` 80, `wb_grader` 12, lender 4, faucet 5, mock verifier 3, demo attacker 1, demo raw oracle 1 passed (172) (cold build ~5 min) |
+| Contract tests | `cd contracts && cargo test --lib` | `weekend_bell` 66, `wb_weekend_guard` 80, `wb_grader` 12, lender 4, faucet 5, mock verifier 3, demo attacker 1, demo raw oracle 1 passed (172; 16 of them property-based, see [docs/AUDIT.md](docs/AUDIT.md)) (cold build ~5 min) |
 | Contract tests, Windows without MSVC | `cd contracts && RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test --lib` | same counts |
 | Wasm hashes | `for f in contracts/*/dist/*.wasm; do sha256sum "$f"; cat "$f.sha256"; done` | each pair matches |
 | End-to-end demo (synthetic) | `npm run demo:synthetic` | ~2.5 min (153 s measured); prints `SYNTHETIC ORACLE: not Pyth data`, three rejected settle attempts (#5 WrongTimestamp, #7 WrongSession, #4 BadPayload), then `market 0 SYNTH: Settled, open price $102.30, winning bucket 7 (+1.5%..+2.5%)` and 22 stellar.expert tx links |
