@@ -15,7 +15,7 @@
 
 Every hash on screen is in [TESTNET_LOG.md](TESTNET_LOG.md).
 
-**Word count:** 212 words before shot 11. With shot 11 the total is 244 (version A), 241 (B) or about 229 (C).
+**Word count:** 213 words before shot 11. With shot 11 the total is 245 (version A), 242 (B) or about 230 (C).
 
 ## Shots
 
@@ -23,7 +23,7 @@ Every hash on screen is in [TESTNET_LOG.md](TESTNET_LOG.md).
 
 | # | Time | On screen (exact) | Caption | VO |
 |---|---|---|---|---|
-| 1 | 0:00–0:10 | **Cold open.** Animated card (dark): "Weekend Guard · Stellar testnet", tag "23 Dec 2026 · $100 test stock · test USDC". The orange forecast line jumps from $100 to $120 ("Forecast pushed to $120 (+20%)"). The blue guard line steps $103.00 → $106.09 → $109.27, 5 minutes apart, under a dashed +10% band. A red ⊗ shows "$112.55 refused · past ±10%: the guard serves nothing". | Faked **+20%** → lenders saw **+9%**, then nothing | 01 "We paid three thousand test dollars to fake a stock's weekend price." 02 "Lenders saw nine percent. Then nothing." |
+| 1 | 0:00–0:10 | **Cold open.** Animated card (dark): "Weekend Guard · Stellar testnet", tag "23 Dec 2026 · $100 test stock · test USDC". Headline along the bottom, in two beats: "We pushed a test stock's weekend price up **20%**." as the orange line jumps, then "Lenders reading Weekend Bell saw **+9%**, then nothing." after the refusal. The orange forecast line jumps from $100 to $120 ("Forecast pushed to $120 (+20%)"). The blue guard line steps $103.00 → $106.09 → $109.27, 5 minutes apart, under a dashed +10% band. A red ⊗ shows "$112.55 refused · past ±10%: the guard serves nothing". | Pushed **+20%** → lenders saw **+9%**, then nothing | 01 "We pushed a test stock's weekend price up twenty percent." 02 "Lenders reading Weekend Bell saw nine percent. Then nothing." |
 | 2 | 0:10–0:24 | Card: "Stocks close on Friday. Their tokens don't." Mon–Fri blocks, Sat–Sun "Closed", a 24/7 bar for tokenized stocks, then "Friday 4 pm → Monday 9:30 am: 65 hours with no exchange price". At about 6 s it cross-fades to a big orange "−3.5%": "A Nasdaq-100 perp, one weekend sell-off. Traders liquidated." Source line: The Defiant. | Stocks close Friday 4 pm · tokens trade all weekend → One weekend sell-off: a Nasdaq-100 perp **−3.5%** · traders liquidated | 03 "Stocks close on Friday. Their tokens trade all weekend." 04 "One sell-off moved a Nasdaq perp three and a half percent." |
 | 3 | 0:24–0:32 | Card: "Stellar lending pools can't read a weekend stock price." Rows appear one at a time (Chainlink, Pyth, RedStone, Reflector), then the Weekend Bell row lights up. Columns: weekend stock prices / Can a Blend pool read it? Sources are listed in the footer. | No Stellar oracle gives lending pools a weekend stock price | 05 "And Stellar lending pools can't read any weekend stock price." |
 | 4 | 0:32–0:44 | Card: "A market that becomes a price feed." Three boxes light up in turn with arrows: **Market** makes the price (forecast, range, cost to move) → **Weekend Guard** protects lenders (5-minute average, ≤3% per 5 min, never past ±10%) → **Lender** reads it (one standard call). An orange bar: "Monday, 9:30 am ET: the bell grades it", with "Data: Pyth Network". | A market makes the price · a guard protects lenders · Monday's bell grades it | 06 "In Weekend Bell, a market makes the price." 07 "A guard protects lenders." 08 "And Monday's opening bell grades it." |
