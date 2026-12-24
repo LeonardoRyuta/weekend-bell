@@ -1,22 +1,23 @@
-/* Weekend Bell design tokens (plan v3). Neutral dark by default, light via [data-theme='light'].
-   Green/red mean only up/down or won/lost. Blue means "do this". See styles/README.md. */
+/* Weekend Bell design tokens (brand v2, 24 Dec 2026). Ink dark by default, light via [data-theme='light'].
+   Green/red mean only up/down or won/lost. Brass means "do this" and the brand. See docs/brand/README.md. */
 
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0b0d10;
-  --surface: #14171c;
-  --surface-2: #1b1f26;
-  --surface-3: #232833; /* pressed / hovered surface-2 */
-  --border: #252a33;
-  --border-strong: #343b47;
-  --text: #f2f4f7;
-  --muted: #8b94a3;
-  --brand: #4c7dff;
-  --brand-hover: #2f5fe8; /* filled-button hover, white text 5.3:1 */
-  --brand-soft: rgb(76 125 255 / 0.14);
-  --brand-fill: #3a6af5; /* filled buttons: white text 4.5:1 */
-  --on-brand: #ffffff;
+  --bg: #0a0f15; /* ink */
+  --surface: #111821;
+  --surface-2: #18202b;
+  --surface-3: #202a36; /* pressed / hovered surface-2 */
+  --border: #222c38;
+  --border-strong: #313d4c;
+  --text: #f1f2f0;
+  --muted: #8a94a2;
+  --brand: #e7bd52; /* brass, as text and links: 10.8:1 on ink */
+  --brand-hover: #f0cb68; /* filled-button hover */
+  --brand-soft: rgb(224 178 63 / 0.14);
+  --brand-fill: #e0b23f; /* filled buttons, ink text 9.7:1 */
+  --brand-mark: #e0b23f;
+  --on-brand: #0a0f15;
   --up: #22c55e;
   --up-strong: #16a34a;
   --up-soft: rgb(34 197 94 / 0.12);
@@ -27,8 +28,8 @@
   --down-soft: rgb(239 68 68 / 0.12);
   --down-fill: #dc2626; /* white text 4.8:1 */
   --on-down: #ffffff;
-  --warn: #f59e0b;
-  --warn-soft: rgb(245 158 11 / 0.12);
+  --warn: #fb8a3c; /* orange, kept apart from brass */
+  --warn-soft: rgb(251 138 60 / 0.12);
   --shadow-card: none;
   --shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 0.6);
   --scrim: rgb(0 0 0 / 0.6);
@@ -44,11 +45,12 @@
   --border-strong: #cfd4dc;
   --text: #0b0d10;
   --muted: #5b6472;
-  --brand: #3361f0;
-  --brand-hover: #2550d6;
-  --brand-soft: rgb(51 97 240 / 0.1);
-  --brand-fill: #3361f0;
-  --on-brand: #ffffff;
+  --brand: #8a6410; /* brass, darkened for text: 5.4:1 on white */
+  --brand-hover: #d3a332;
+  --brand-soft: rgb(224 178 63 / 0.16);
+  --brand-fill: #e0b23f; /* ink text 9.7:1 */
+  --brand-mark: #0a0f15; /* on light, the mark is ink */
+  --on-brand: #0a0f15;
   --up: #15803d; /* #16a34a is 3.3:1 on white, too faint for text */
   --up-strong: #16a34a;
   --up-soft: rgb(22 163 74 / 0.1);
@@ -59,8 +61,8 @@
   --down-soft: rgb(220 38 38 / 0.08);
   --down-fill: #dc2626;
   --on-down: #ffffff;
-  --warn: #b45309; /* #d97706 is 3.2:1 on white */
-  --warn-soft: rgb(217 119 6 / 0.1);
+  --warn: #c2410c; /* orange-700, 5.2:1 on white */
+  --warn-soft: rgb(234 88 12 / 0.1);
   --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.06);
   --shadow-pop: 0 16px 40px -12px rgb(16 24 40 / 0.25);
   --scrim: rgb(16 24 40 / 0.45);
@@ -68,6 +70,7 @@
 
 :root {
   --font: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-display: 'Archivo Variable', 'Inter Variable', Inter, system-ui, sans-serif; /* set at font-stretch 112-118% */
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; /* hashes and addresses only */
 
   --radius-card: 12px;

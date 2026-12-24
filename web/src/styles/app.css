@@ -1,6 +1,7 @@
 /* Weekend Bell styles (plan v3). Entry stylesheet, imported once from main.tsx.
    tokens → base → primitives → app shell → pages. Names for other owners: styles/README.md. */
 @import '@fontsource-variable/inter';
+@import '@fontsource-variable/archivo/wdth.css'; /* display face: wordmark, page titles */
 @import './tokens.css';
 @import './base.css';
 @import './components.css';

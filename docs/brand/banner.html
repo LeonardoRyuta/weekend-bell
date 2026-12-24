@@ -1,32 +1,18 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Weekend Bell banner</title><style>
+/* Source of banner-1200x630.png and web/public/og.png. Render at 1200 x 630 (see README.md in this folder). */
+@font-face{font-family:Archivo;src:url(../../web/node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2) format('woff2');font-weight:100 900;font-stretch:62% 125%;}
 @font-face{font-family:Inter;src:url(../../web/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2) format('woff2');font-weight:100 900;}
-html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#0E1116;font-family:Inter,sans-serif;color:#F2F4F7;}
-.wrap{position:relative;width:1200px;height:630px;box-sizing:border-box;padding:84px 72px;}
-.brand{display:flex;align-items:center;gap:24px;}
-.brand img{width:96px;height:96px;}
-.name{font-size:64px;font-weight:700;letter-spacing:-0.03em;}
-.pitch{margin-top:48px;width:560px;font-size:40px;line-height:1.18;font-weight:600;letter-spacing:-0.015em;}
-.pitch b{color:#6E97FF;font-weight:600;}
-.foot{position:absolute;left:72px;bottom:60px;font-size:22px;color:#A3ACBA;}
-.foot span{color:#F2F4F7;font-weight:600;}
-.chips{display:flex;gap:10px;margin-top:36px;}
-.chip{font-size:18px;font-weight:600;padding:6px 14px;border-radius:999px;border:2px solid #2A303B;color:#A3ACBA;}
-svg.chart{position:absolute;left:660px;top:150px;}
-.lbl{position:absolute;font-size:18px;color:#A3ACBA;}
-.lbl.o{color:#F5A524;font-weight:600;}
+html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#0A0F15;color:#F1F2F0;font-family:Inter,sans-serif;}
+.wrap{position:relative;width:1200px;height:630px;box-sizing:border-box;padding:76px 80px;}
+.lock{height:54px;display:block}
+h1{margin:96px 0 0;width:720px;font-family:Archivo;font-stretch:112%;font-weight:650;font-size:60px;line-height:66px;letter-spacing:-0.02em;}
+.sub{margin-top:24px;font-size:26px;line-height:36px;color:#A6AEB9;width:620px}
+.big{position:absolute;right:-64px;top:150px;width:470px;height:420px;}
+.foot{position:absolute;left:80px;bottom:64px;font-size:19px;color:#7D8794;letter-spacing:0.005em}
 </style></head><body><div class="wrap">
-<div class="brand"><img src="logo.svg" alt=""><div class="name">Weekend Bell</div></div>
-<div class="pitch">A weekend stock price that <b>Stellar lenders can read</b>, graded every Monday.</div>
-<div class="chips"><div class="chip">SEP-40 feed</div><div class="chip">Weekend Guard</div><div class="chip">Pyth-settled</div></div>
-<svg class="chart" viewBox="0 0 1100 520" width="480" height="227">
-<path d="M0 360 L60 330 L120 350 L180 300 L240 320 L300 270 L360 290 L420 250" fill="none" stroke="#6E97FF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M420 110 C640 150 860 200 1000 214 C860 228 640 330 420 390 Z" fill="#6E97FF" fill-opacity="0.18"/>
-<path d="M420 250 L520 232 L620 228 L720 214 L820 214 L920 206 L1000 214" fill="none" stroke="#6E97FF" stroke-width="8" stroke-dasharray="4 22" stroke-linecap="round"/>
-<line x1="420" y1="40" x2="420" y2="460" stroke="#2A303B" stroke-width="5"/>
-<line x1="1000" y1="40" x2="1000" y2="460" stroke="#2A303B" stroke-width="5"/>
-<circle cx="1000" cy="214" r="28" fill="#F5A524"/>
-</svg>
-<div class="lbl" style="left:806px;top:392px;">Fri close</div>
-<div class="lbl o" style="left:1052px;top:392px;">Mon open</div>
-<div class="foot"><span>leonardoryuta.github.io/weekend-bell</span> &nbsp;·&nbsp; Stellar testnet</div>
+<img class="lock" src="lockup-dark-bg.svg" alt="Weekend Bell">
+<h1>A weekend stock price for Stellar lenders</h1>
+<p class="sub">Expensive to fake, capped for safety, graded by Monday&rsquo;s bell.</p>
+<div class="foot">Live on Stellar testnet. Opens and settles on Pyth.</div>
+<svg class="big" viewBox="2 7 44 39" fill="#E0B23F"><path d="M3 36L3 29.94L10 29.94L10 16.91L17 16.91L17 8L24 8L24 8L24.35 8.03L24.7 8.11L25.05 8.24L25.4 8.43L25.75 8.66L26.1 8.95L26.45 9.28L26.8 9.66L27.15 10.09L27.5 10.56L27.85 11.06L28.2 11.6L28.55 12.18L28.9 12.79L29.25 13.42L29.6 14.08L29.95 14.77L30.3 15.47L30.65 16.18L31 16.91L31.35 17.64L31.7 18.38L32.05 19.12L32.4 19.87L32.75 20.6L33.1 21.34L33.45 22.06L33.8 22.78L34.15 23.48L34.5 24.17L34.85 24.84L35.2 25.49L35.55 26.13L35.9 26.74L36.25 27.33L36.6 27.9L36.95 28.45L37.3 28.97L37.65 29.47L38 29.94L38.35 30.4L38.7 30.82L39.05 31.23L39.4 31.61L39.75 31.97L40.1 32.3L40.45 32.62L40.8 32.91L41.15 33.19L41.5 33.44L41.85 33.68L42.2 33.89L42.55 34.1L42.9 34.28L43.25 34.45L43.6 34.61L43.95 34.75L44.3 34.88L44.65 35L45 35.11L45 36Z"/><circle cx="24" cy="41.5" r="3.3"/></svg>
 </div></body></html>

@@ -1,6 +1,7 @@
 // The result card: a 1200×630 PNG drawn on a canvas in the browser ("Tesla 02:30 · Higher · Won
 // $18.91"), for download, plus the words and link to copy. Nothing is posted anywhere.
 
+import { MARK_DOT, MARK_PATH } from '../components/BellMark';
 import { usd } from '../lib/format';
 
 export interface ShareInput {
@@ -32,16 +33,6 @@ export function shareLink(marketId: number, loc: Pick<Location, 'origin' | 'path
   return `${loc.origin}${loc.pathname}${loc.search}#/market/${marketId}`;
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
 /** Draws the card and resolves with a PNG blob. */
 export async function drawCard(s: ShareInput): Promise<Blob> {
   const W = 1200;
@@ -59,7 +50,7 @@ export async function drawCard(s: ShareInput): Promise<Blob> {
   const font = (w: number, px: number) => `${w} ${px}px 'Inter Variable', Inter, system-ui, sans-serif`;
   const won = s.result === 'won';
   const tone = won ? '#22c55e' : '#ef4444';
-  ctx.fillStyle = '#0b0d10';
+  ctx.fillStyle = '#0a0f15';
   ctx.fillRect(0, 0, W, H);
   const g = ctx.createRadialGradient(W * 0.85, H * 0.1, 10, W * 0.85, H * 0.1, 700);
   g.addColorStop(0, won ? 'rgba(34,197,94,0.22)' : 'rgba(239,68,68,0.18)');
@@ -67,23 +58,21 @@ export async function drawCard(s: ShareInput): Promise<Blob> {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
 
-  // Brand tile + name.
-  ctx.fillStyle = '#3a6af5';
-  roundRect(ctx, 72, 64, 56, 56, 14);
-  ctx.fill();
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 3.6;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  // Brand mark (brass) + wordmark in the display face.
   ctx.save();
-  ctx.translate(81, 72);
-  ctx.scale(1.6, 1.6);
-  ctx.stroke(new Path2D('M6 15.5V11a6 6 0 0 1 12 0v4.5l1.6 2.2a.5.5 0 0 1-.4.8H4.8a.5.5 0 0 1-.4-.8Z'));
-  ctx.stroke(new Path2D('M10 21a2.2 2.2 0 0 0 4 0'));
+  ctx.translate(72 - 3 * 1.5, 70 - 8 * 1.5);
+  ctx.scale(1.5, 1.5);
+  ctx.fillStyle = '#e0b23f';
+  ctx.fill(new Path2D(MARK_PATH));
+  ctx.beginPath();
+  ctx.arc(MARK_DOT.cx, MARK_DOT.cy, MARK_DOT.r, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
-  ctx.fillStyle = '#f2f4f7';
-  ctx.font = font(700, 30);
-  ctx.fillText('Weekend Bell', 146, 102);
+  ctx.fillStyle = '#f1f2f0';
+  ctx.font = `680 31px 'Archivo Variable', 'Inter Variable', Inter, system-ui, sans-serif`;
+  ctx.fontStretch = 'expanded';
+  ctx.fillText('Weekend Bell', 148, 112);
+  ctx.fontStretch = 'normal';
 
   ctx.fillStyle = '#8b94a3';
   ctx.font = font(500, 30);

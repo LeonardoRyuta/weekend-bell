@@ -1,6 +1,7 @@
-<img src="docs/brand/logo.svg" alt="Weekend Bell logo" width="72">
-
-# Weekend Bell
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark-bg.svg">
+  <img src="docs/brand/lockup-light-bg.svg" alt="Weekend Bell" width="340">
+</picture>
 
 **The weekend oracle for tokenized stocks on Stellar.**<br>
 A weekend stock price for Stellar lenders: expensive to fake, capped for safety, graded by Monday's bell.

@@ -8,7 +8,7 @@ export function BootShell({ practice, home }: { practice: boolean; home: boolean
       <header className="site-head">
         <div className="container site-head-in">
           <a className="brand" href="#/" aria-label="Weekend Bell, markets">
-            <BellMark size={28} />
+            <BellMark size={24} />
             <span className="brand-name">Weekend Bell</span>
           </a>
         </div>

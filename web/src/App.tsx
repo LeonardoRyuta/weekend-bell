@@ -114,7 +114,7 @@ function Footer() {
     <footer className="site-foot">
       <div className="container site-foot-in">
         <div className="site-foot-brand">
-          <BellMark size={20} />
+          <BellMark size={18} />
           <span>Weekend Bell</span>
           <span className="muted">Stellar testnet. Test money only.</span>
         </div>
@@ -160,7 +160,7 @@ function Shell() {
       <header className="site-head">
         <div className="container site-head-in">
           <a className="brand" href="#/" aria-label="Weekend Bell, markets">
-            <BellMark size={28} />
+            <BellMark size={24} />
             <span className="brand-name">Weekend Bell</span>
           </a>
           <nav className="site-nav" aria-label="Main">
