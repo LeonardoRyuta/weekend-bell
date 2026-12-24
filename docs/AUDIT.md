@@ -13,7 +13,7 @@ What we ran against `contracts/` on 24 Dec 2026, what each tool found, and what 
 | Property tests (`proptest` 1.6.0) | 16 invariants of the LMSR maths, whole markets, the guard rules and whole guarded weekends | All pass in CI (fixed seed). Long run with a new seed: about 7.2 million cases with a new seed, all pass |
 | Mutation check of the property tests | Do the tests notice when the code is wrong? 15 hand-made bugs | 13 caught; the 2 not caught do not make the code unsafe (see below) |
 | Fuzzing (`cargo-fuzz` 0.13.2, libFuzzer) | 3 targets: LMSR maths, both Pyth payload parsers (differential), guard rules | 71 million runs in 3 × 40 minutes, no crash or failed check |
-| CoinFabrik Scout (`cargo-scout-audit`) | Soroban-specific lints | Running (results added here when it finishes) |
+| CoinFabrik Scout (`cargo-scout-audit`) | Soroban-specific lints | **Not run**: we could not get it to build on this machine (below) |
 | `cargo audit` 0.23.0 (RustSec, 1,691 advisories) | Known vulnerable crates in `contracts/Cargo.lock` | 2 vulnerabilities, 2 unmaintained warnings, **none in the Wasm** (test-only dependencies of the Soroban host) |
 | `cargo clippy -W clippy::pedantic` (clippy 0.1.100) | Style and cast lints beyond CI's `-D warnings` | 375 in contract source, 113 in tests; no bug. Each cast reviewed (below) |
 
@@ -102,7 +102,12 @@ cargo +nightly fuzz run lmsr -- -max_total_time=2400
 
 ## CoinFabrik Scout
 
-Scout 0.3.19 does not install on Windows with the GNU toolchain (its build needs `dlltool` and an assembler), so it runs on Linux (WSL2 Ubuntu). Its build script installs the newest `dylint-link`, which no longer builds on Scout's pinned nightly (`nightly-2025-09-18`), so we installed `dylint-link` 6.7.0 with Rust 1.100.1 and built Scout from its published source with that step skipped. The run per contract is in progress; results go here.
+We tried for about 1.5 hours and could not run Scout 0.3.19, so it found nothing because it never ran. What we tried:
+
+- Windows (GNU toolchain): `cargo install cargo-dylint dylint-link cargo-scout-audit` fails building `windows-sys`/`getrandom`, which need `dlltool` and an assembler that this toolchain does not have.
+- Linux (WSL2 Ubuntu): `cargo-dylint` and `dylint-link` 6.7.0 install with Rust 1.100.1. Scout's build script then installs the newest `dylint-link` again with its pinned `nightly-2025-09-18`, whose dependencies now need Rust 1.97, so it fails. We built Scout from its published source with that step skipped and it installed, but `cargo scout-audit` rebuilds the same step for its detector helper and fails the same way.
+
+This is a toolchain problem in the current Scout release, not a result about our code. Running Scout is on the list for after the hackathon, on a clean Linux machine or in a CI job.
 
 ## cargo audit (RustSec)
 
