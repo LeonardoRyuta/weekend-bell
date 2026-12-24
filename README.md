@@ -8,7 +8,7 @@
 [![CI](https://github.com/LeonardoRyuta/weekend-bell/actions/workflows/ci.yml/badge.svg)](https://github.com/LeonardoRyuta/weekend-bell/actions/workflows/ci.yml) [![Stellar testnet](https://img.shields.io/badge/Stellar-testnet-E0B23F?labelColor=0A0F15)](deployments/testnet.json) [![SEP-40 oracle](https://img.shields.io/badge/oracle-SEP--40-E0B23F?labelColor=0A0F15)](docs/INTEGRATE.md) [![MIT](https://img.shields.io/badge/license-MIT-E0B23F?labelColor=0A0F15)](LICENSE)
 
 **[Live app](https://leonardoryuta.github.io/weekend-bell/)** · **[Try to fake it](https://leonardoryuta.github.io/weekend-bell/#/fake)** · **[Verify it yourself](https://leonardoryuta.github.io/weekend-bell/#/verify)** · check every claim: `npm ci && npm run judge`
-<!-- TODO-VIDEO: put "**[▶ Video (2:33)](<link>)** ·" first on the line above -->
+<!-- TODO-VIDEO: put "**[▶ Video (<length>)](<link>)** ·" first on the line above -->
 
 <img src="docs/screenshots/v4/staircase.gif" alt="Try to fake it on the live site (read-only simulation on the latest Tesla test market): a +20% push makes the raw feed jump to $476.52; Weekend Guard steps $409.02, $421.29, $433.92 at 3% per 5 minutes and refuses $446.94, past ±10% of Friday's close" width="720">
 
