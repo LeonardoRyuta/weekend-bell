@@ -3,18 +3,16 @@
   <img src="docs/brand/lockup-light-bg.svg" alt="Weekend Bell" width="340">
 </picture>
 
-**The weekend oracle for tokenized stocks on Stellar.**<br>
-A weekend stock price for Stellar lenders: expensive to fake, capped for safety, graded by Monday's bell.
+**A weekend stock price for Stellar lenders.** We pushed a test stock's weekend price up 20%. Lenders reading Weekend Bell saw +9%, then nothing ([push](https://stellar.expert/explorer/testnet/tx/2376916196df2b62a668a2192160b45e41ca7f7b5f27be9b4411a62f8dce6095), [4th step refused](https://stellar.expert/explorer/testnet/tx/79acec84302b9a37620abb675b3f42de3d639a614775c8ba00cf716785665b8c)).
 
-[![CI](https://github.com/LeonardoRyuta/weekend-bell/actions/workflows/ci.yml/badge.svg)](https://github.com/LeonardoRyuta/weekend-bell/actions/workflows/ci.yml)
-**Live app:** https://leonardoryuta.github.io/weekend-bell/ · **Try to fake it:** [#/fake](https://leonardoryuta.github.io/weekend-bell/#/fake) · Stellar **testnet**, free test money
-<!-- TODO-VIDEO: put "**▶ Video (2:30):** <link> ·" first on the line above -->
+[![CI](https://github.com/LeonardoRyuta/weekend-bell/actions/workflows/ci.yml/badge.svg)](https://github.com/LeonardoRyuta/weekend-bell/actions/workflows/ci.yml) [![Stellar testnet](https://img.shields.io/badge/Stellar-testnet-E0B23F?labelColor=0A0F15)](deployments/testnet.json) [![SEP-40 oracle](https://img.shields.io/badge/oracle-SEP--40-E0B23F?labelColor=0A0F15)](docs/INTEGRATE.md) [![MIT](https://img.shields.io/badge/license-MIT-E0B23F?labelColor=0A0F15)](LICENSE)
+
+**[Live app](https://leonardoryuta.github.io/weekend-bell/)** · **[Try to fake it](https://leonardoryuta.github.io/weekend-bell/#/fake)** · **[Verify it yourself](https://leonardoryuta.github.io/weekend-bell/#/verify)** · check every claim: `npm ci && npm run judge`
+<!-- TODO-VIDEO: put "**[▶ Video (2:33)](<link>)** ·" first on the line above -->
 
 <img src="docs/screenshots/v4/staircase.gif" alt="Try to fake it on the live site (read-only simulation on the latest Tesla test market): a +20% push makes the raw feed jump to $476.52; Weekend Guard steps $409.02, $421.29, $433.92 at 3% per 5 minutes and refuses $446.94, past ±10% of Friday's close" width="720">
 
-<sub>Above: the site's read-only simulation on the latest Tesla test market. Below: the same kind of push for real, on testnet, on a $100 demo stock.</sub>
-
-**We put 3,075 test USDC into pushing a $100 test stock's weekend price up 20%. Lenders reading Weekend Guard saw $103.00, $106.09, $109.27 (+9%), then nothing.** ([push](https://stellar.expert/explorer/testnet/tx/2376916196df2b62a668a2192160b45e41ca7f7b5f27be9b4411a62f8dce6095), [4th step refused](https://stellar.expert/explorer/testnet/tx/79acec84302b9a37620abb675b3f42de3d639a614775c8ba00cf716785665b8c)) **Bought and sold back in one transaction, the same kind of push moved Weekend Guard v2.1, the live guard's code, by $0** ([tx](https://stellar.expert/explorer/testnet/tx/75016f52687be074703e916a828378c96159fdd731e019cb333d1a937a4514df)).
+<sub>The live site's read-only simulation on the latest Tesla test market. The same push for real, on testnet, is in [Proof](#proof-all-on-stellar-testnet).</sub>
 
 ## The problem
 1. **A weekend stock price exists, but no contract can use it.** Weekend trading on Bruce ATS reportedly reached $470M in one week (company-reported, [Finance Magnates](https://www.financemagnates.com/forex/trading-on-christmas-night-apex-ceo-says-bruce-weekend-volume-hit-470m/)). That price is off-chain: no Soroban contract can read it, nobody publishes what it costs to move, and nobody grades it. On-chain weekend prices can be pushed: one sell order moved a Nasdaq-100 perp 3.5% ([The Defiant](https://thedefiant.io/news/defi/tradexyz-faces-backlash-after-whale-triggers-weekend-liquidations)).
@@ -78,7 +76,7 @@ Amounts have 7 decimals: `"cost":"2184076755"` is $218.41 of test USDC. That is 
 
 **See a settle** on Pyth's signed Monday open: [weekend 1, TSLA](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8) (live) and [v3](https://stellar.expert/explorer/testnet/tx/5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60) (replay). <!-- TODO-MON: add "Weekend 2's TSLA settle: <link>" -->
 
-**End to end, 2.5 minutes** (Node 22): `git clone https://github.com/LeonardoRyuta/weekend-bell.git && cd weekend-bell && npm ci && npm run demo:synthetic` deploys a fresh contract, trades, rejects three bad settles, then settles and claims, on a labelled synthetic oracle. More: [AGENTS.md](AGENTS.md).
+**End to end, 2.5 minutes** (Node 22): `git clone https://github.com/LeonardoRyuta/weekend-bell.git && cd weekend-bell && npm ci && npm run demo:synthetic` deploys a fresh contract, trades, rejects three bad settles, then settles and claims, on a labelled synthetic oracle. More: [docs/REPRODUCE.md](docs/REPRODUCE.md).
 
 **The attack.** `npm run demo:attack` deploys a fresh market, Weekend Guard and two lenders on a labelled synthetic oracle, pushes the forecast +20% and prints every transaction. Its outer ranges are wider than the live ones (edges at ±20%), so the ±10% band can be shown; a live forecast can't leave about ±7%. Outside Friday 00:00 to Monday 23:59 UTC the v1 guard refuses weekend prices outright, so `npm run demo:attack:closure` (about 7 minutes) deploys Guard v2 with a market closure set to now, the same `set_closures` call the live guard uses for Christmas, and 60 s between steps instead of 300 s.
 
