@@ -22,6 +22,7 @@ Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked T
 
 ## Links
 
+- **BUIDL page:** https://dorahacks.io/build/56355 (created 24 Dec; text = [`BUIDL.md`](BUIDL.md); not yet attached to the hackathon)
 - **Repo:** https://github.com/LeonardoRyuta/weekend-bell
 - **Live app:** https://leonardoryuta.github.io/weekend-bell/ (practice at any hour; **For developers** in the header shows the feed)
 - **Demo video:** TODO-VIDEO
@@ -98,7 +99,8 @@ No lender uses it yet, and we say so.
 
 ### Code quality (20)
 
-- 156 contract tests (`weekend_bell` 58, guard 72, grader 12, lender 4, faucet 5, mock verifier 3, demo attacker 1, raw oracle 1), 129 keeper tests and 385 web tests in 58 files (23 Dec). CI runs them on every push.
+- 172 contract tests (`weekend_bell` 66, guard 80, grader 12, lender 4, faucet 5, mock verifier 3, demo attacker 1, raw oracle 1), 129 keeper tests and 385 web tests in 58 files (23 Dec). CI runs them on every push.
+- Automated checks on 24 Dec ([AUDIT.md](AUDIT.md)): 16 property-based invariants (solvency, round trips, step cap, band, TWAP, cost-of-corruption) in CI and in a long run, fuzzing, `cargo audit`, clippy pedantic and Scout. No bug found; deployed Wasm unchanged. Not a third-party audit.
 - No Pyth data in the repo: tests run on synthetic messages signed in Pyth's exact format.
 - LMSR in i128 fixed point with pool-favouring rounding and a solvency check after every trade. Prebuilt Wasm whose sha256 is checked by CI and the demo, and matches the code on chain.
 - The live tick is idempotent: it decides from chain state and the clock, so a rerun never opens a duplicate or settles twice.
