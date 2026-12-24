@@ -155,6 +155,19 @@ No source change was made for any of these, because every one would change the W
 
 `npm run verify` compares the same files with the code on chain.
 
+## Source verified by a third party (Soroban Verify)
+
+[Soroban Verify](https://sv.blocksmith.co) by 57Blocks rebuilds a deployed contract from a public source tarball in its own sandbox and compares the bytes with the Wasm on chain. stellar.expert shows the result on the contract page. We submitted the deployed testnet contracts on 24 Dec 2026, from GitHub commit `4d7804a` (Guard v2.1 from `e753a8b`, Guard v1 from `e0435f0`).
+
+| Contract | On-chain Wasm | Result |
+|---|---|---|
+| Grader (admin-less report card) [`CDVUMOJG…`](https://stellar.expert/explorer/testnet/contract/CDVUMOJGEJT666MASY47NQ37NG5CKND4RCSCLLBO5WNBWMWDTEXUCRTH) | `77ed7c34…` | **verified**, [result](https://sv.blocksmith.co/api/verification/v1/wasms/77ed7c34bef55ef411c3ff780fbb65a64d0306bab7c2f6c248223b95c7500259.json) |
+| Faucet [`CAKVSSSX…`](https://stellar.expert/explorer/testnet/contract/CAKVSSSXMTLII76A5T2Z42AHCG2M5XGHA3UKLFLVXAHXO7EFO4DNQJEM) | `0d1c0c61…` | **verified**, [result](https://sv.blocksmith.co/api/verification/v1/wasms/0d1c0c61f16d92a85dc01f51be2eed6aa91b86aa5d81e49c1a71e9fba8ff584a.json) |
+| Weekend Bell v3, Guard v2.1, Guard v2.2 demo, demo lender | see `npm run verify` | **mismatch** on the verifier's Linux (aarch64) builder |
+| Guard v1 | | build failed (that commit's lockfile is stale) |
+
+The mismatched contracts rebuild byte for byte on our machine (Windows, the same Stellar CLI 30.0.1 and Rust 1.100.1), and `npm run verify` checks their on-chain hashes against the committed `dist/` builds on every run. What differs on the verifier's builder is not yet known: the Wasm holds no file paths, and the build profile is deterministic (`codegen-units = 1`, `lto`, `strip`). After the freeze (28 Dec) we will build release Wasm on Linux in CI, so future deployments, and the upgradable guard, can be verified the same way.
+
 ## Not covered
 
 - No third-party audit and no formal verification.
