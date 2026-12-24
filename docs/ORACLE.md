@@ -147,6 +147,18 @@ Since 23 Mar 2026, Pyth Pro equity feeds carry the last price forward while the 
 
 A missing property proves nothing (the settler chooses which properties to request), so it is neither fresh nor stale. The settler therefore has no choice: a fresh open can only use `settle`; a stale open can only use the one message at 09:35:00.000; anything else voids after 72 h. The market records `settle_ts_us` and the `settle` event carries `late = true`. The 1 s and 300 s constants separate fresh from stale with a margin of hours, and cover the slowest observed update with a margin of 2 minutes.
 
+## Why Monday's open and not the Sunday-night session
+
+US stocks now trade on Sunday night. Nasdaq added a 9 p.m. to 4 a.m. ET night session on 6 Dec 2026 ([Equity Trader Alert 2026-46](https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2026-46)). NYSE Arca started the same night ([CNBC](https://www.cnbc.com/2026/12/06/nasdaq-nyse-arca-23-5-trading.html)). The trading week runs from Sunday 21:00 to Friday 20:00 ET, with a one-hour pause each weeknight ([Jones Day summary](https://www.jonesday.com/en/insights/2026/09/nyse-and-nasdaq-move-to-23hour-trading-day-overnight-session-is-an-evolution-but-not-yet-a-revolution)). Pyth Pro publishes night-session equity prices and flags them `overNight` ([Pyth Pro docs](https://docs.pyth.network/llms-price-feeds-pro.txt); [Pyth blog](https://www.pyth.network/blog/extended-hours-us-equity-data-moves-to-pyth-pro)).
+
+Why we still settle at 09:30 Monday:
+
+- **The gap is still there.** Stocks are shut from Friday 20:00 to Sunday 21:00 ET, 49 hours. Blend v2 refuses a price older than 24 hours. The weekend price is needed as much as before; only the window is shorter.
+- **The night session is thin.** It opens with no auction ("opens on a continuous basis with no opening auction", Jones Day). Panelists at the SEC's roundtable described "relatively low volume throughout the rest of the night", and analysts expect overnight liquidity to stay thinner than the day's (CNBC). A thin first print is a cheaper settlement target to push.
+- **09:30 opens the regular session.** Nasdaq's new day session keeps all the old hours, and the regular session opens at 09:30 with its opening auction, as before. Pyth flags that message `regular`. On 14 Dec, after 23/5 began, TSLA's 09:29:59.800 message was still `preMarket` and the 09:30:00.000 message `regular` ([above](#why-exactly-one-message-can-settle-a-market)). Weekend 1 (21 Dec) settled this way.
+
+**What a Sunday-night market would need.** `create_market` takes the settlement time `open_ts_us` per market, so the time is a parameter. But `settle` accepts only regular-session messages (`WrongSession` otherwise), so a market settled on a night-session price needs a contract change. Weekend Guard also reads only regular-session Pyth prices. From Sunday 21:00 ET it keeps serving the weekend forecast, which stops trading at Sunday 18:00 ET. Reading the night session (a Sunday-night settlement, or a guard that moves to the night-session price once it trades) is on the roadmap, not built.
+
 ## Why exactly one message can settle a market
 
 - **Fixed timestamps.** The `fixed_rate@200ms` channel publishes on exact 200 ms marks. There is a message for 09:30:00.000 and one for 09:29:59.800, and nothing in between. Requiring `timestamp == open_ts_us` picks one mark.
