@@ -11,12 +11,15 @@
     "demo:attack:closure": "tsx keeper/src/cli.ts demo:attack --closure",
     "demo:attack:atomic": "tsx keeper/src/cli.ts demo:attack:atomic",
     "status": "npm run status -w keeper --",
+    "judge": "tsx tools/judge.ts",
     "verify": "npm run --silent verify -w keeper --",
     "test": "npm test -w keeper",
     "check": "node scripts/check.mjs",
     "grade": "tsx tools/grade.ts",
     "demo:attack:blend": "tsx tools/attack-blend.ts",
+    "pool:create": "tsx tools/pool-create.ts",
     "lint:tools": "eslint -c keeper/eslint.config.js tools",
-    "typecheck:tools": "tsc -p tools"
+    "typecheck:tools": "tsc -p tools && npm run --silent test:tools",
+    "test:tools": "tsx --test tools/*.test.ts"
   }
 }

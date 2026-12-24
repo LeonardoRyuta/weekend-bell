@@ -17,40 +17,23 @@
 //
 //   npm run demo:attack:blend                  b = 300 USDC (the weekend-2 depth), push +20%
 //   npm run demo:attack:blend -- --b 1000 --push 2000 --twap 60
-import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { Address, Asset, Keypair, Operation, StrKey, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Asset, Keypair, Operation, xdr } from "@stellar/stellar-sdk";
 import { CONTRACT_DIR, DEMO_DIR, HORIZON_URL, NETWORK_PASSPHRASE, ROOT } from "../keeper/src/config.ts";
 import { priorBps } from "../keeper/src/prior.ts";
 import {
-  ContractCallError, classicTx, errMsg, friendbot, invoke, latestLedgerCloseTime, simulateRaw, submitOp, sv, txLog, view,
+  classicTx, errMsg, friendbot, invoke, latestLedgerCloseTime, simulateRaw, submitOp, sv, txLog, view,
 } from "../keeper/src/soroban.ts";
 import { SYNTHETIC_BANNER, SYNTHETIC_FEED_ID, TestSigner, syntheticMessage } from "../keeper/src/synthetic.ts";
 import { WeekendBell } from "../keeper/src/wb.ts";
 import { deployWasm, sleep, toBase, usdc } from "../keeper/src/util.ts";
 import { demoClosure } from "../keeper/src/commands/attack.ts";
-
-// Blend v2 code on testnet (blend-capital/blend-utils testnet.contracts.json), as in scripts/blend-pool.sh.
-export const BLEND = {
-  pool: "a41fc53d6753b6c04eb15b021c55052366a4c8e0e21bc72700f461264ec1350e",
-  poolFactory: "31328050548831f63d2b72e37bcfd0bb7371b7907135755dbe09ed434d755ca9",
-  backstop: "c1f4502a757e25c611f5a159bc1ab0eef64085adac6c68123dca66e87faffbc2",
-  emitter: "438a5528cff17ede6fe515f095c43c5f15727af17d006971485e52462e7e7b89",
-  cometFactory: "CDX2TKELFKHP2MWISDCXWWZ73CL7F57GHYRJAWJWNOTLNJNNM7XLT4JY",
-};
-/** Blend PoolError codes this demo can hit (pool/src/errors.rs). */
-export const BLEND_ERRORS: Record<number, string> = {
-  1205: "InvalidHf", 1206: "InvalidPoolStatus", 1207: "InvalidUtilRate", 1210: "InvalidPrice", 1220: "ExceededSupplyCap",
-};
-/** Weekend Guard error codes (contracts/weekend-guard/src/errors.rs). */
-export const GUARD_ERRORS: Record<number, string> = {
-  9: "NotWeekend", 10: "NoReference", 11: "TooSoon", 12: "MarkUnavailable", 13: "BadConfig", 14: "MarkBeforeWindow",
-  15: "Unaffordable", 16: "NoMarketCost",
-};
-/** Request types of Blend's `submit`. */
-const SUPPLY = 0, SUPPLY_COLLATERAL = 2, BORROW = 4;
+import {
+  BORROW, GUARD_ERRORS, SUPPLY, SUPPLY_COLLATERAL, activatePool, big, codeOf, deployBlendStack, deployPool, label, link,
+  lpBalance, reserveConfig, setReserve, simulateRequests, struct, submitRequests, variant, wasmAt,
+} from "./blend.ts";
 
 /** The pools' reserves: the stock at 90% collateral factor, test USDC at 95% liability factor: LTV 85.5%. */
 export const STOCK_C = 9_000_000, USDC_L = 9_500_000;
@@ -65,33 +48,7 @@ export function borrowLimit(collateral: bigint, price: bigint) {
   return (collateral * price / 10_000_000n) * BigInt(STOCK_C) / 10_000_000n * BigInt(USDC_L) / 10_000_000n;
 }
 
-const link = (kind: string, id: string) => `https://stellar.expert/explorer/testnet/${kind}/${id}`;
 const px = (p?: bigint | null) => (p === undefined || p === null ? "none" : `$${(Number(p) / 1e7).toFixed(2)}`);
-const big = (v: unknown) => BigInt(v as bigint);
-const struct = (fields: Record<string, xdr.ScVal>) => xdr.ScVal.scvMap(Object.keys(fields).sort()
-  .map((k) => new xdr.ScMapEntry({ key: sv.sym(k), val: fields[k] })));
-const variant = (name: string, ...v: xdr.ScVal[]) => xdr.ScVal.scvVec([sv.sym(name), ...v]);
-const str = (s: string) => nativeToScVal(s, { type: "string" });
-const codeOf = (e: unknown) => (e instanceof ContractCallError && e.code !== undefined ? e.code : Number(errMsg(e).match(/#(\d+)/)?.[1] ?? 0));
-
-function wasmAt(path: string) {
-  const wasm = readFileSync(path);
-  const want = readFileSync(`${path}.sha256`, "utf8").trim().split(/\s+/)[0];
-  const h = createHash("sha256").update(wasm).digest();
-  if (h.toString("hex") !== want) throw new Error(`${path}: sha256 mismatch`);
-  return { wasm, hash: h };
-}
-
-/** The address `deployer` gets for a contract deployed with `salt` (to wire the backstop before it exists). */
-function contractAddress(deployer: string, salt: Buffer) {
-  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(new xdr.HashIdPreimageContractId({
-    networkId: hash(Buffer.from(NETWORK_PASSPHRASE)),
-    contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(new xdr.ContractIdPreimageFromAddress({
-      address: new Address(deployer).toScAddress(), salt,
-    })),
-  }));
-  return StrKey.encodeContract(hash(preimage.toXDR()));
-}
 
 export async function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
@@ -103,7 +60,6 @@ export async function main(argv = process.argv.slice(2)) {
   const pushBps = Number(values.push), b = Number(values.b), twap = Number(values.twap), coll = toBase(values.collateral);
   const t0 = Date.now();
   const step = (m: string) => console.log(`\n[${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s] ${m}`);
-  const label = (l: string) => { txLog[txLog.length - 1].label = l; return txLog[txLog.length - 1].hash; };
   console.log(`\n${"!".repeat(78)}\n!!  ${`${SYNTHETIC_BANNER}: prices are fake, signed by a local test key and`.padEnd(72)}!!\n!!  ${"checked by a MOCK verifier. Testnet only; fresh throwaway accounts.".padEnd(72)}!!\n${"!".repeat(78)}`);
 
   // ---- 1. accounts and test tokens ----
@@ -161,47 +117,14 @@ export async function main(argv = process.argv.slice(2)) {
 
   // ---- 3. Blend: comet LP, emitter, factory, backstop, two pools ----
   step("Blend v2 from Blend's own testnet Wasm: BLND:USDC comet LP, emitter, pool factory, backstop, two pools");
-  const cometSalt = randomBytes(32);
-  const comet = String((await invoke(BLEND.cometFactory, "new_c_pool", [
-    sv.bytes(cometSalt), sv.addr(A), xdr.ScVal.scvVec([sv.addr(blnd), sv.addr(usdcSac)]), sv.vecI128([8_000_000n, 2_000_000n]),
-    sv.vecI128([20_000_000_000_000n, 1_000_000_000n]), sv.i128(30_000n),
-  ], admin)).value);
-  label("comet new_c_pool (2M BLND : 100 USDC)");
-  const bsalt = randomBytes(32);
-  const backstop = contractAddress(A, bsalt);
-  const byHash = async (hex: string, what: string, args: xdr.ScVal[], salt = randomBytes(32)) => String((await submitOp(Operation.createCustomContract({
-    address: new Address(A), wasmHash: Buffer.from(hex, "hex"), salt, constructorArgs: args,
-  }), admin, `deploy Blend ${what}`)).value);
-  const emitter = await byHash(BLEND.emitter, "emitter", []);
-  await invoke(emitter, "initialize", [sv.addr(blnd), sv.addr(backstop), sv.addr(comet)], admin);
-  label("emitter initialize");
-  const factory = await byHash(BLEND.poolFactory, "pool factory", [struct({
-    backstop: sv.addr(backstop), blnd_id: sv.addr(blnd), pool_hash: xdr.ScVal.scvBytes(Buffer.from(BLEND.pool, "hex")),
-  })]);
-  const bs = await byHash(BLEND.backstop, "backstop", [
-    sv.addr(comet), sv.addr(emitter), sv.addr(blnd), sv.addr(usdcSac), sv.addr(factory), xdr.ScVal.scvVec([]),
-  ], bsalt);
-  if (bs !== backstop) throw new Error(`backstop address ${bs} != precomputed ${backstop}`);
-  const reserve = (index: number, c: number, l: number, cap: bigint) => struct({
-    index: sv.u32(index), decimals: sv.u32(7), c_factor: sv.u32(c), l_factor: sv.u32(l), util: sv.u32(5_000_000),
-    max_util: sv.u32(9_500_000), r_base: sv.u32(10_000), r_one: sv.u32(500_000), r_two: sv.u32(2_000_000),
-    r_three: sv.u32(10_000_000), reactivity: sv.u32(100), supply_cap: sv.i128(cap), enabled: sv.bool(true),
-  });
-  const lp = big(await view(comet, "balance", sv.addr(A)));
+  const { comet, emitter, factory, backstop } = await deployBlendStack(admin, blnd, usdcSac);
+  const lp = await lpBalance(comet, A);
   const pools: Record<"raw" | "guarded", string> = { raw: "", guarded: "" };
   for (const [name, oracle] of [["raw", raw], ["guarded", guard]] as const) {
-    const pool = String((await invoke(factory, "deploy", [
-      sv.addr(A), str(`WB ${name}`), sv.bytes(randomBytes(32)), sv.addr(oracle), sv.u32(1_000_000), sv.u32(4), sv.i128(0n),
-    ], admin)).value);
-    label(`factory deploy pool "${name}"`);
-    await invoke(pool, "queue_set_reserve", [sv.addr(stockSac), reserve(0, STOCK_C, 7_000_000, toBase(SUPPLY_CAP))], admin);
-    await invoke(pool, "set_reserve", [sv.addr(stockSac)], admin);
-    await invoke(pool, "queue_set_reserve", [sv.addr(usdcSac), reserve(1, 9_500_000, USDC_L, (1n << 126n))], admin);
-    await invoke(pool, "set_reserve", [sv.addr(usdcSac)], admin);
-    await invoke(backstop, "deposit", [sv.addr(A), sv.addr(pool), sv.i128(lp / 2n)], admin);
-    label(`backstop deposit for "${name}"`);
-    await invoke(pool, "set_status", [sv.u32(0)], admin);
-    label(`pool "${name}" set_status 0 (active)`);
+    const pool = await deployPool(admin, factory, `WB ${name}`, oracle);
+    await setReserve(admin, pool, stockSac, reserveConfig(0, STOCK_C, 7_000_000, toBase(SUPPLY_CAP)));
+    await setReserve(admin, pool, usdcSac, reserveConfig(1, 9_500_000, USDC_L, (1n << 126n)));
+    await activatePool(admin, pool, backstop, lp / 2n, name);
     pools[name] = pool;
     console.log(`  pool "${name}" ${pool} (oracle ${oracle === raw ? "raw forecast" : "Weekend Guard v2.2"})`);
   }
@@ -222,17 +145,8 @@ export async function main(argv = process.argv.slice(2)) {
   const lastRaw = async () => big((await view<{ price: bigint }>(raw, "lastprice", stockAssetSv)).price);
   console.log(`  market ${market}, depth b = ${b} USDC, forecast ${px(await lastRaw())}`);
 
-  const submit = (who: Keypair, pool: string, reqs: [string, bigint, number][]) => invoke(pool, "submit", [
-    sv.addr(who.publicKey()), sv.addr(who.publicKey()), sv.addr(who.publicKey()),
-    xdr.ScVal.scvVec(reqs.map(([a, amount, t]) => struct({ address: sv.addr(a), amount: sv.i128(amount), request_type: sv.u32(t) }))),
-  ], who);
-  const trySubmit = async (who: Keypair, pool: string, reqs: [string, bigint, number][]) => {
-    try {
-      await simulateRaw(pool, "submit", [sv.addr(who.publicKey()), sv.addr(who.publicKey()), sv.addr(who.publicKey()),
-        xdr.ScVal.scvVec(reqs.map(([a, amount, t]) => struct({ address: sv.addr(a), amount: sv.i128(amount), request_type: sv.u32(t) })))], who.publicKey());
-      return "accepted (simulation)";
-    } catch (e) { const c = codeOf(e); return `refused by Blend: Error(Contract, #${c}) ${BLEND_ERRORS[c] ?? ""}`.trim(); }
-  };
+  const submit = submitRequests;
+  const trySubmit = (who: Keypair, pool: string, reqs: [string, bigint, number][]) => simulateRequests(who.publicKey(), pool, reqs);
   step(`lender supplies 20,000 USDC to each pool; attacker posts ${values.collateral} wbSYN ($${Number(values.collateral) * 100} at Friday's price) as collateral in each`);
   for (const name of ["raw", "guarded"] as const) {
     await submit(lender, pools[name], [[usdcSac, toBase(20_000), SUPPLY]]);
