@@ -76,7 +76,7 @@ Amounts have 7 decimals: `"cost":"2184076755"` is $218.41 of test USDC. That is 
 
 **See a settle** on Pyth's signed Monday open: [weekend 1, TSLA](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8) (live) and [v3](https://stellar.expert/explorer/testnet/tx/5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60) (replay). <!-- TODO-MON: add "Weekend 2's TSLA settle: <link>" -->
 
-**End to end, 2.5 minutes** (Node 22): `git clone https://github.com/LeonardoRyuta/weekend-bell.git && cd weekend-bell && npm ci && npm run demo:synthetic` deploys a fresh contract, trades, rejects three bad settles, then settles and claims, on a labelled synthetic oracle. More: [docs/REPRODUCE.md](docs/REPRODUCE.md).
+**End to end, 2.5 minutes** (Node 22): `git clone https://github.com/LeonardoRyuta/weekend-bell.git && cd weekend-bell && npm ci && npm run demo:synthetic` deploys a fresh contract, trades, rejects three bad settles, then settles and claims, on a labelled synthetic oracle. More: [AGENTS.md](AGENTS.md).
 
 **The attack.** `npm run demo:attack` deploys a fresh market, Weekend Guard and two lenders on a labelled synthetic oracle, pushes the forecast +20% and prints every transaction. Its outer ranges are wider than the live ones (edges at ±20%), so the ±10% band can be shown; a live forecast can't leave about ±7%. Outside Friday 00:00 to Monday 23:59 UTC the v1 guard refuses weekend prices outright, so `npm run demo:attack:closure` (about 7 minutes) deploys Guard v2 with a market closure set to now, the same `set_closures` call the live guard uses for Christmas, and 60 s between steps instead of 300 s.
 
@@ -268,7 +268,16 @@ The live testnet app on 23 Dec. Practice prices come from Hyperliquid; the weeke
 - **Not audited:** our contracts (internal [review](docs/REVIEW_CONTRACT.md) only) and the OpenZeppelin smart accounts and Channels fee service we use.
 - **No Pyth data in the repo** (Pyth's terms); tests use synthetic signed messages. Pyth's 09:30:00.000 price is Pyth's aggregate, not the official opening auction.
 
-## Running it
+## How to run
+
+Node 22, no keys, no wallet, everything on Stellar testnet:
+
+- **Check every claim (read-only, about 1 minute):** `npm ci && npm run judge`
+- **The demo, end to end (about 2.5 minutes):** `npm ci && npm run demo:synthetic` deploys a fresh market, trades, rejects three bad settles, settles and claims.
+- **The attack on two real Blend pools (about 7 minutes):** `npm run demo:attack:blend`
+- **Every command with the output to expect:** [AGENTS.md](AGENTS.md). Environment variables are optional (a Pyth key only for live mode) and listed there.
+
+Tests and the app locally:
 
 ```bash
 npm ci && npm test                   # keeper (root workspace)
