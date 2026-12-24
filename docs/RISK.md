@@ -10,11 +10,11 @@ Weekend Bell's risks, laid out under the headings of SDF's [Stellar DeFi securit
 | Who can move funds | Only the contract rules: `claim`, `refund` to traders, `withdraw_funder` to the funder. No admin can take traders' money from `weekend_bell` |
 | Biggest trust point | The `weekend_bell` admin can swap the signature verifier, including for open markets. The Guard v2 admin sets the Blend pool's price |
 | Biggest economic risk | A push on the weekend forecast. The guard bounds what a lender sees; the market's depth alone does not |
-| Audit | None. Internal review only ([REVIEW_CONTRACT.md](REVIEW_CONTRACT.md)) |
+| Audit | None. Internal review ([REVIEW_CONTRACT.md](REVIEW_CONTRACT.md)) and automated checks ([AUDIT.md](AUDIT.md)) |
 
 ## Security audits
 
-No third-party audit. An internal review of `weekend_bell` found a critical void-refund bug (C1) and others; each fix has a regression test ([REVIEW_CONTRACT.md](REVIEW_CONTRACT.md)). Tests on 23 Dec: contracts 156, keeper 129, web 385; line coverage about 96%, 82% and 68%. CI runs them on every push. An audit comes before any mainnet use.
+No third-party audit. An internal review of `weekend_bell` found a critical void-refund bug (C1) and others; each fix has a regression test ([REVIEW_CONTRACT.md](REVIEW_CONTRACT.md)). Property tests, fuzzing and static analysis of the contracts, with each finding triaged: [AUDIT.md](AUDIT.md). Tests on 23 Dec: contracts 156 (172 since 24 Dec), keeper 129, web 385; line coverage about 96%, 82% and 68%. CI runs them on every push. An audit comes before any mainnet use.
 
 ## Disclosure
 

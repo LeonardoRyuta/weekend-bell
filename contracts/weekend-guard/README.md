@@ -164,7 +164,7 @@ wbTSLA, wbQQQ and wbVOO are **testnet-only stand-ins** for future tokenized shar
 
 ```bash
 cd contracts
-cargo test --lib -p wb_weekend_guard     # 72 tests: rules, refresh, routing, cap, band, property, budget, v2 (hold, closures, fixed, Blend's load_price rule), v2.1 (twap rules, atomic push on the real bell, upgrade from v2), v2.2 (cost-of-corruption check, capacity, upgrade from v2.1)
+cargo test --lib -p wb_weekend_guard     # 80 tests: rules, refresh, routing, cap, band, property, budget, v2 (hold, closures, fixed, Blend's load_price rule), v2.1 (twap rules, atomic push on the real bell, upgrade from v2), v2.2 (cost-of-corruption check, capacity, upgrade from v2.1), proptest properties (docs/AUDIT.md)
 # Windows: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu cargo test --lib -p wb_weekend_guard
 stellar contract build --optimize --package wb_weekend_guard   # HEAD builds v2.2: compare with dist/wb_weekend_guard_v2_2.wasm.sha256 (v2.1, the live code, was built from e753a8b)
 # dist/wb_weekend_guard.wasm is v1 (the live instance), built from commit e0435f0 (same code as cc4733c, formatting only)

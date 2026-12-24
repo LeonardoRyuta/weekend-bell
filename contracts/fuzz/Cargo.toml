@@ -1,0 +1,47 @@
+# libFuzzer targets for the pure parts of the contracts (Linux or macOS, nightly):
+#   cargo +nightly fuzz run lmsr          (from contracts/fuzz)
+# Not a member of the contracts workspace: CI and the Wasm builds never see it.
+# See docs/AUDIT.md.
+[package]
+name = "wb-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+arbitrary = { version = "1", features = ["derive"] }
+weekend_bell = { path = "../weekend-bell" }
+wb_weekend_guard = { path = "../weekend-guard" }
+
+# Its own workspace, so it never joins `contracts/Cargo.toml`.
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+overflow-checks = true
+
+[[bin]]
+name = "lmsr"
+path = "fuzz_targets/lmsr.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "payload"
+path = "fuzz_targets/payload.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "guard_rules"
+path = "fuzz_targets/guard_rules.rs"
+test = false
+doc = false
+bench = false

@@ -98,7 +98,7 @@ Amounts have 7 decimals: `"cost":"2184076755"` is $218.41 of test USDC. That is 
 | **Working product (30)** | [Live app](https://leonardoryuta.github.io/weekend-bell/) any hour; weekend 1 [settled on Pyth](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8); a [Blend pool borrow](https://stellar.expert/explorer/testnet/tx/ef6016ace9fb0f40cd07ae20e01bd2d908e8e11f980794ce32a9a295dc419caa) priced by the guard; `npm run demo:attack:closure`; weekend 2 graded in public on Mon 28 Dec <!-- TODO-MON --> |
 | **Innovation (25)** | A price made by a market, served as SEP-40 with a range and the capital to move it; settlement on one exact signed Pyth message, with a stale-open fallback ([ORACLE.md](docs/ORACLE.md)); a guard that holds the last good price on holidays ([SECURITY.md](docs/SECURITY.md)) |
 | **Market fit (25)** | Blend's own Wasm lent against it ([below](#on-a-real-blend-pool)), and two Blend pools under attack showed the difference (`demo:attack:blend`); `capacity` tells a pool how much it can safely lend; `npm run pool:create` puts the guard in front of a new Blend pool in about 3 minutes ([five-minute integration](docs/INTEGRATE.md#five-minute-integration)); [where this fits](#where-this-fits); [who pays](#business-model-planned). No lender uses it yet |
-| **Code quality (20)** | Tests: contracts 156, keeper 129, web 385; line coverage about 96% / 82% / 68%; CI on every push; on-chain Wasm matches `dist/` sha256; [SECURITY.md](docs/SECURITY.md), [RISK.md](docs/RISK.md), [internal review](docs/REVIEW_CONTRACT.md) |
+| **Code quality (20)** | Tests: contracts 172, keeper 129, web 385; line coverage about 96% / 82% / 68%; CI on every push; on-chain Wasm matches `dist/` sha256; [automated checks](docs/AUDIT.md) (property tests, fuzzing, `cargo audit`, Scout; not a third-party audit); [SECURITY.md](docs/SECURITY.md), [RISK.md](docs/RISK.md), [internal review](docs/REVIEW_CONTRACT.md) |
 
 ## Where this fits
 
@@ -276,7 +276,7 @@ cd web && npm ci && npm run dev      # http://localhost:5173 (?deployment=sandbo
 cd contracts && cargo test --lib     # Windows without MSVC: RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-gnu
 ```
 
-Tests on 23 Dec: contracts 156, keeper 129 (one skips without our private Pyth archive), web 385. CI runs them on every push and posts line coverage for all three in the run summary; `npm run check` runs the same gates locally. Practice and live markets run 24/7 on GitHub Actions ([RUNBOOK](docs/RUNBOOK.md)).
+Tests on 23 Dec: contracts 156 (172 on 24 Dec, with property tests: [AUDIT.md](docs/AUDIT.md)), keeper 129 (one skips without our private Pyth archive), web 385. CI runs them on every push and posts line coverage for all three in the run summary; `npm run check` runs the same gates locally. Practice and live markets run 24/7 on GitHub Actions ([RUNBOOK](docs/RUNBOOK.md)).
 
 **Docs:** [RISK](docs/RISK.md) · [INTEGRATE](docs/INTEGRATE.md) · [SECURITY](docs/SECURITY.md) · [MECHANISM](docs/MECHANISM.md) · [ORACLE](docs/ORACLE.md) · [BACKTEST](docs/BACKTEST.md) · [ARCHITECTURE](docs/ARCHITECTURE.md) · [PRACTICE](docs/PRACTICE.md) · [SPEC](docs/SPEC.md) · [MONDAY](docs/MONDAY.md) · [interface](contracts/weekend-bell/INTERFACE.md)
 

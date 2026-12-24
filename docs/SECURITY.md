@@ -58,6 +58,7 @@ Since the v2.1 upgrade on 23 Dec ([tx](https://stellar.expert/explorer/testnet/t
 ## What has been checked
 
 - An internal review of `weekend_bell` with fixes and regression tests: [REVIEW_CONTRACT.md](REVIEW_CONTRACT.md). It is not a third-party audit.
+- Automated checks of all contracts (property-based tests, fuzzing, `cargo audit`, clippy pedantic, Scout), with each finding triaged: [AUDIT.md](AUDIT.md). No bug found. Also not a third-party audit.
 - The on-chain code matches the prebuilt Wasm in each `dist/` (sha256); CI and the demo check those hashes.
 - The OpenZeppelin smart-account contracts, smart-account-kit and the Channels fee service are used as published on testnet, and we have not audited them. The Quick trades session key caps the amount at 100 test dollars, but not the recipient.
 

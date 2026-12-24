@@ -16,3 +16,4 @@ soroban-sdk = { workspace = true }
 soroban-sdk = { workspace = true, features = ["testutils"] }
 hex = "0.4"
 wb_pyth_sign = { path = "../pyth-sign" }
+proptest = { version = "~1.6", default-features = false, features = ["std"] }

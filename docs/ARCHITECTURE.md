@@ -78,7 +78,7 @@ The mark is a by-product of trading, so no keeper is needed to produce it: every
 | `oracle.rs` | Cross-contract call to the verifier (`try_invoke_contract`), field checks and the v3 freshness rule |
 | `storage.rs` | Instance (admin, token, verifier, count), persistent markets, positions, feed registry, token-to-symbol map, latest market and the 32-point mark history per symbol, with TTL extension |
 | `events.rs`, `errors.rs` | Events `("wb", name, id)` and error codes 1–22 |
-| `src/test/` | Unit, property, settlement, v3 (stale open, buckets, SEP-40, `mark_cost`), review regressions and a budget test: 58 tests. On a fresh clone they run on synthetic signed payloads (`contracts/pyth-sign`). When the private local archive `fixtures/pyth/` exists, they also settle every archived real open, and the 8 stale VOO weekends through `settle_late`. |
+| `src/test/` | Unit, property, settlement, v3 (stale open, buckets, SEP-40, `mark_cost`), review regressions, a budget test and `proptest` property tests: 66 tests. On a fresh clone they run on synthetic signed payloads (`contracts/pyth-sign`). When the private local archive `fixtures/pyth/` exists, they also settle every archived real open, and the 8 stale VOO weekends through `settle_late`. |
 
 - **Other contracts in `contracts/`:**
   - `weekend-guard` (`wb_weekend_guard`, 31 tests) and `weekend-guard/lender` (`wb_weekend_lender`, 4 tests): see [`contracts/weekend-guard/README.md`](../contracts/weekend-guard/README.md).

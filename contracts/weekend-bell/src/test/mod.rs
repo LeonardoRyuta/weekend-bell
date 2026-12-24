@@ -13,6 +13,7 @@ mod fixtures;
 mod flows;
 mod mock_pyth;
 mod props;
+mod proptests;
 mod review;
 mod settle;
 mod setup;

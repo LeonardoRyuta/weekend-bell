@@ -18,6 +18,8 @@ use crate::{
     Error, Mode, PriceData, Verdict, WeekendGuard, WeekendGuardClient,
 };
 
+mod proptests;
+
 // ----- a mock weekend-mark oracle (stands in for Weekend Bell's mark history) -----
 
 #[contracttype]
