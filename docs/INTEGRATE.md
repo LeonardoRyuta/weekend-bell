@@ -4,6 +4,88 @@ For a lender, vault or perp protocol on Stellar (for example a Blend pool) that 
 
 **Short version:** point your pool at **Weekend Guard**, not at Weekend Bell directly. The guard serves Pyth's verified price on weekdays and Weekend Bell's forecast at weekends, caps every weekend step at 3% and refuses anything more than 10% from Friday's close. Read Weekend Bell directly only if you want the raw forecast, its range or its cost to move.
 
+## Five-minute integration
+
+### (a) Read the price in a Soroban contract
+
+One SEP-40 call, the one Blend already makes. The ids are from a `pool:create` run on 24 Dec (Blend pool `CDAMZVUD…HDQ`, guard `CB23QC45…MWP`); use your own guard's.
+
+```rust
+// Cargo.toml: soroban-sdk = "30" (or use the sep-40-oracle crate's PriceFeedClient: same types)
+use soroban_sdk::{contractclient, contracttype, Address, Env, Symbol};
+
+#[contracttype] #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PriceData { pub price: i128, pub timestamp: u64 }
+#[contracttype] #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Asset { Stellar(Address), Other(Symbol) }
+
+#[contractclient(name = "Sep40Client")]
+pub trait Sep40 { fn lastprice(env: Env, asset: Asset) -> Option<PriceData>; }
+
+/// wbTSLA in USD, 7 decimals; None = no price you should lend on: pause new borrows.
+pub fn stock_price(env: &Env) -> Option<PriceData> {
+    let guard = Address::from_str(env, "CB23QC452XX72N26NJMNLEUX5VDDGSULZGKQIAC4FPXC7BFJKZCO7MWP");
+    let token = Address::from_str(env, "CDDGAK3KHMPOTMDEXPSTJKAHS4JD33R6J5DK3EEUPTYFPC7OGY2EBXG7");
+    let p = Sep40Client::new(env, &guard).lastprice(&Asset::Stellar(token))?;
+    // Blend's rule: refuse a price older than 24 h (weekends and holidays are held, with their true timestamp)
+    if env.ledger().timestamp().saturating_sub(p.timestamp) > 24 * 3600 { return None; }
+    Some(p)
+}
+```
+
+The same read from TypeScript is a simulation, so nothing is signed or sent. `npm run pool:create` prints it, and the CLI form, for your ids:
+
+```ts
+import { Account, Address, Contract, Networks, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+const server = new rpc.Server("https://soroban-testnet.stellar.org");
+const asset = xdr.ScVal.scvVec([nativeToScVal("Stellar", { type: "symbol" }), new Address("CDDGAK3KHMPOTMDEXPSTJKAHS4JD33R6J5DK3EEUPTYFPC7OGY2EBXG7").toScVal()]);
+const tx = new TransactionBuilder(new Account("GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7", "0"), { fee: "100", networkPassphrase: Networks.TESTNET })
+  .addOperation(new Contract("CB23QC452XX72N26NJMNLEUX5VDDGSULZGKQIAC4FPXC7BFJKZCO7MWP").call("lastprice", asset)).setTimeout(30).build();
+const sim = await server.simulateTransaction(tx);
+const p = rpc.Api.isSimulationSuccess(sim) && sim.result ? scValToNative(sim.result.retval) : null;
+console.log(p ? { usd: Number(p.price) / 1e7, at: new Date(Number(p.timestamp) * 1000) } : "no price: pause");
+```
+
+### (b) Put Weekend Guard in front of a Blend pool
+
+```bash
+npm ci
+npm run pool:create -- --dry                 # reads the live sources, prints the plan, submits nothing
+npm run pool:create -- --symbol TSLA --ltv 50  # about 3 minutes on testnet
+```
+
+With fresh friendbot accounts it creates for itself, it deploys test USDC, a test stock token `wb<SYMBOL>` and test BLND. It then deploys a **Weekend Guard v2.2**. The guard's weekend mark source is the live Weekend Bell v3, read only. Its rules, closures and 5-minute average are copied from the live Guard v2.1. It uses Pyth's verifier and a real signed Pyth price as its Friday reference. Next come **Blend v2** from Blend's own testnet Wasm (comet LP, emitter, pool factory, backstop) and a pool whose oracle is that guard: the stock is collateral at `--ltv`% (Blend's `c_factor`), and test USDC is borrowed at a 95% liability factor. Last, it supplies test USDC. It prints the pool and guard ids, a stellar.expert link for every transaction, `lastprice`, `capacity`, `coc_quote`, a borrow at and $1 over Blend's limit (simulated), and the read snippets.
+
+- **Safe to re-run.** State goes to `.demo/pool-create-<SYMBOL>.json`, which is gitignored and holds the throwaway keys. A re-run skips finished steps and acts as one keeper tick: it sends a newer Pyth price if there is one, and a weekend snapshot when one is due. `--fresh` starts over.
+- **It only reads live instances.** It never writes to Weekend Bell v3, Guard v1 or v2.1, or the Blend pool `CDSZ2MMA…`, and it refuses to treat their ids as write targets.
+- **Friday reference.** With `PYTH_API_KEY` set, the reference is a fresh Pyth Pro message. Without a key, it is the newest message the live guard accepted, read from that `refresh` transaction on chain. Either way, Pyth's verifier checks it on chain, and the bytes are never printed or saved to disk.
+- Options: `--symbol TSLA|QQQ|VOO`, `--ltv <collateral factor %>`, `--cap auto|<tokens>`, `--supply <USDC>`, `--safety <x>`, `--bell <id>`, `--reference auto|pyth|chain|none`.
+
+### (c) Choose depth with `capacity`
+
+`capacity(asset)` is the most borrowing the weekend forecast can back right now: the capital it takes to move the forecast one 3% step (Weekend Bell `mark_cost`), divided by 3% × the safety factor. A weekend step is stored only while **supply cap × price × LTV ≤ capacity** (`coc_quote(token).ok`). Past that, the guard refuses the step (`#15 Unaffordable`) and keeps serving the last good price. The pool keeps working, but a cheap push cannot move its price.
+
+The rule of thumb is linear in the market's depth `b`. At 1×, each $1 of LMSR depth backs about **$18.8 of borrowing** on an untraded market, **$17.2** on a typical traded weekend and **$11.5** at the 5th percentile. So b = $300 backs about $5.6k, b = $3,000 about $56.5k, and a $1M pool needs b ≈ $58k on a typical weekend or $87k to pass on 95% of weekends. The source is [BACKTEST.md, capacity](BACKTEST.md#capacity-how-much-depth-a-pool-needs-23-dec-2026), 318 replayed weekends. `pool:create --cap auto` (the default) applies this rule: it sets the stock reserve's supply cap to the largest that `capacity` backs at the reference price. Without an open market, it falls back to 10 tokens.
+
+### (d) Weekends and holidays
+
+| When | What the pool gets from `lastprice` |
+|---|---|
+| Weekday, regular session | Pyth's verified price, while at most 5 minutes old |
+| Weeknight, or a keeper gap (mode `Hold`) | the last good price, with its **true timestamp**. Blend's own **24 h max price age** decides; past that, Blend reverts borrows and withdrawals, so a keeper must `refresh` at least daily on weekdays |
+| Weekend window (Fri 20:00 → Mon 14:30 UTC) and admin **closures** (holidays, early closes) | Weekend Bell's forecast, snapshotted by `refresh_mark`: a 5-minute average (a same-transaction trade has no weight), at most 3% per 5 minutes, at most ±10% from Friday's reference, served while at most 1 h old, and (v2.2) only while `capacity` covers the pool |
+| A step refused (band, `Unaffordable`), or no fresh snapshot | held: the last good price, true timestamp, the same 24 h rule |
+
+`pool:create` copies the live guard's closures. On 24 Dec these were Thu 24 Dec 18:00 UTC → Fri 25 Dec 20:00 UTC (Christmas, after the 13:00 ET early close) and Thu 31 Dec 21:00 UTC → Fri 1 Jan 20:00 UTC. So the forecast covers the holiday Friday, and the guard switches from Pyth to the forecast and back without a gap.
+
+### (e) Honest limits
+
+- **Testnet only**, test USDC and test stock tokens. Nobody keeps a `pool:create` guard fresh unless you run a keeper (a re-run is one tick). The live keeper serves only the live guards.
+- **The live depth is thin.** At b = 300, `capacity` is about $5.6k: enough for a demo pool, not a real one. A sponsor would fund depth per weekend ([business model](../README.md#business-model-planned)).
+- **The trades so far come from our house bots** (`wb-alice`, `wb-bob`, `wb-carol`), not outside traders. No lender uses Weekend Guard yet.
+- **v2.2 (`capacity`, `coc_quote`) runs on demo instances.** The live Blend pool's oracle is Guard v2.1, which has no capacity check. Blend fixes a pool's oracle at creation, so this applies to new pools.
+- **We run our own Blend backstop.** Activating a pool on Blend's shared testnet backstop takes about 168k BLND of LP. The contracts are unaudited ([internal review](REVIEW_CONTRACT.md)).
+
 ## Contracts (testnet)
 
 | Contract | Id | What it serves |
