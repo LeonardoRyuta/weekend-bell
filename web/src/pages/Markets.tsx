@@ -385,7 +385,7 @@ function NextOpen({ mode, rolling, schedule, now }: { mode: SiteMode; rolling: b
   const gap = rolling ? practiceGap(now, schedule) : null;
   const at = gap ? gap.opensAt : rolling ? nextRoundAt(now, schedule) : weekendWindow(new Date(now)).fridayClose.getTime();
   const when = rolling ? `${localTime(at)}` : nyStamp(new Date(at), false);
-  const title = gap?.starting ? 'Next round is starting…' : rolling ? `Next round opens at ${when}` : `Next live markets open ${when}`;
+  const title = gap?.starting ? 'Next round is starting…' : rolling ? `Next round opens at ${when}` : at < now ? "This weekend's markets haven't opened yet" : `Next live markets open ${when}`;
   return (
     <section className="card card-lg next-open" aria-labelledby="next-h">
       <div className="next-open-icon">

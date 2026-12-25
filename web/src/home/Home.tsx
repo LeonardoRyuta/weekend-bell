@@ -362,7 +362,7 @@ function Hero({ snap, kind, now, onPick, flash, sticky, onHow, second }: { snap:
             {practice && ww.inWeekend && client.mode === 'testnet' && (
               <>
                 {' '}
-                <a href={deploymentHref('main')}>The weekend market is open ›</a>
+                <a href={deploymentHref('main')}>See the weekend markets ›</a>
               </>
             )}
           </p>

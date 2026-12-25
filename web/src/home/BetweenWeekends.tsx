@@ -86,11 +86,11 @@ export function BetweenWeekends({ now, current, compact = false }: { now: number
       <div className="hero-main">
         <p className="hero-status">
           <Icon name="clock" size={14} />
-          <span>{calm ? 'No weekend market is scheduled' : soon ? 'Weekend markets open shortly' : `Next weekend markets: ${etShort(new Date(next.at))}`}</span>
+          <span>{calm ? 'No weekend market is scheduled' : soon ? "This weekend's markets haven't opened yet" : `Next weekend markets: ${etShort(new Date(next.at))}`}</span>
           {!calm && !soon && <span className="num">· in {shortIn(next.at - now)}</span>}
         </p>
         <H id="between-h" className={`hero-title${compact ? ' hero-title-2' : ''}`}>
-          {calm ? 'Last verified weekend' : ww.inWeekend ? 'Stocks are closed. Markets open shortly.' : `Stocks are trading. Weekend markets open ${nyDate(new Date(next.at), { weekday: 'long' })}.`}
+          {calm ? 'Last verified weekend' : ww.inWeekend ? "Stocks are closed. This weekend's markets haven't opened yet." : `Stocks are trading. Weekend markets open ${nyDate(new Date(next.at), { weekday: 'long' })}.`}
         </H>
         <p className="hero-sub">
           {calm
