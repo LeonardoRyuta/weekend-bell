@@ -109,6 +109,8 @@ Amounts have 7 decimals: `"cost":"2184076755"` is $218.41 of test USDC. That is 
 
 The ecosystem is adding limits. Weekend Bell supplies the weekend price they apply to.
 
+A read-only scan of Stellar mainnet oracles on Sat 26 Dec found no weekend stock price: six of seven oracle contracts list no stock, and the one ETF (RedStone's SPXU) carried Thursday's close under a newer timestamp ([MAINNET_SCAN](docs/MAINNET_SCAN.md)).
+
 | Read on 24 Dec 2026 | Weekend price from | Says what it costs to fake | Refuses a cheap move | Graded against Monday | On Stellar |
 |---|---|---|---|---|---|
 | **Weekend Bell** | A Soroban market on Monday's open (test money; trades so far from our bots) | Yes, on chain: `mark_cost`; `capacity` turns it into a lending limit (v2.2) | Guard: 3% per 5 min, ±10% band, 5-min average; v2.2 also refuses a step cheaper than the loan it unlocks | Yes, on chain, against Pyth's signed 09:30 open | Testnet |
