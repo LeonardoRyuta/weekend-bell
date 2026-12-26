@@ -272,6 +272,26 @@ Admin-less, permissionless report card ([contracts/wb-grader](../contracts/wb-gr
 `scorecard()` after weekend 1: graded 3, scored 0. Weekend 2 (trades from house bots run by us) is graded with `npm run grade` after Mon 28 Dec 16:00 UTC.
 <!-- TODO-MON: weekend 2 grade txs -->
 
+## Live weekend 2 (24-28 Dec, Christmas)
+Opened Sat 26 Dec 2026, 02:34 UTC, by the GitHub Actions live runner on the v3 contract `CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D` (`replay=false`).
+- Late by 32 hours: from Thu 24 Dec 18:00 UTC, every Pyth request with our key answered HTTP 429 (rate limited), so each 5-minute tick's open failed and the guards served no weekend price (fail closed). A new key was set at Sat 02:16 UTC; the next runner slice opened all three markets on its first tick.
+- Reference: Pyth-signed update at Thu 24 Dec, 17:59:59.800 ET, verified on chain by the Pyth verifier when each market was created.
+- Trading closes Sun 27 Dec, 18:00 ET (23:00 UTC). Settlement uses the signed update at Mon 28 Dec, 09:30:00.000 ET.
+- Each market: b = 300, funder deposit 1,381.5511 test USDC.
+
+| Market | Symbol (feed) | create_market tx (02:34 UTC) |
+|---|---|---|
+| #2 | TSLA (1435) | `06471c97607b87cbbf05663e879276d231b0e9d3c23d0a1f10adc4f8f4db86bf` |
+| #3 | QQQ (1363) | `fdbcd9a94ab99f2f21e0256dbff22ff7e046aca926ede74ecb5a510cee08507e` |
+| #4 | VOO (1472) | `1940a58cc66c836c1bdd86643a5f83121220f439a07155963b2c4297f9805170` |
+
+First weekend marks:
+
+| Guard | wbTSLA | wbQQQ | wbVOO |
+|---|---|---|---|
+| Guard v1 `CBHKP3SA…` `refresh_mark` (02:35 UTC) | `c9c60c76bc9bf4dbe9c022ae410dbb7d44824b1a31015a585b64016bb97802dd` | `fa64bef6c6e15e17138a3042d7d1fe83c982879e70013eabd238984b0eb56d52` | `af8d0d83ef96694e977acdfd14b237e1b4841908665e7ebf3690805832e0d9fa` |
+| Guard v2.1 `CCIMYFD6…` `refresh_mark` with 5-minute average (02:40 UTC; Blend pool `CDSZ2MMA…` reads this guard) | `cef89a27729e9e675c5df57cb22a44c135012699caf740d7c997976d2e3af1a9` | `186dee78bfc688851748ac7f78f4ca35ad3377acfdc107d7c9979f5a21687e6e` | `33f46d2c24eaf920957d048b489a49ef57de7841dd8ffafcf4b117957330040f` |
+
 ## Live weekend 1 (18-21 Dec)
 Opened 2026-12-18 22:36 UTC with `npm run open-weekend -- --symbols TSLA,QQQ,VOO` on the official v2 contract `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` (`replay=false`).
 - Reference: Pyth-signed regular-session update at Fri 18 Dec, 15:59:59.800 ET, verified on-chain by the Pyth verifier when each market was created.
