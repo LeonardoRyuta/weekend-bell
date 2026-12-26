@@ -292,6 +292,25 @@ First weekend marks:
 | Guard v1 `CBHKP3SA…` `refresh_mark` (02:35 UTC) | `c9c60c76bc9bf4dbe9c022ae410dbb7d44824b1a31015a585b64016bb97802dd` | `fa64bef6c6e15e17138a3042d7d1fe83c982879e70013eabd238984b0eb56d52` | `af8d0d83ef96694e977acdfd14b237e1b4841908665e7ebf3690805832e0d9fa` |
 | Guard v2.1 `CCIMYFD6…` `refresh_mark` with 5-minute average (02:40 UTC; Blend pool `CDSZ2MMA…` reads this guard) | `cef89a27729e9e675c5df57cb22a44c135012699caf740d7c997976d2e3af1a9` | `186dee78bfc688851748ac7f78f4ca35ad3377acfdc107d7c9979f5a21687e6e` | `33f46d2c24eaf920957d048b489a49ef57de7841dd8ffafcf4b117957330040f` |
 
+### Live proofs on weekend 2: borrow at the weekend mark, capped push (Sat 26 Dec 2026, 13:57 to 14:31 UTC)
+`npm run proof:live` ([tools/live-proof.ts](../tools/live-proof.ts)), from fresh friendbot accounts (never the runner's), on the live Blend pool `CDSZ2MMA…` (oracle: Weekend Guard v2.1 `CCIMYFD6…`, max move 300 bps per refresh, band 1,000 bps, min interval 300 s) and live market #2 (TSLA). The `refresh_mark` calls are the runner's own; the runner refreshes a mark that moved, at most every 300 s. Blend's limit for 1 wbTSLA is price × 50% (c_factor) × 95% (l_factor).
+
+| Step | Result | Tx |
+|---|---|---|
+| Fresh borrower: trustlines, 1 test wbTSLA minted by its test issuer | | [`25870174…`](https://stellar.expert/explorer/testnet/tx/258701741e35dba5d838928b79491b8692ed465407dd5d37214544483477ebc6), [`f3a10339…`](https://stellar.expert/explorer/testnet/tx/f3a103395edc8768ec7d5833ecdb377e28dd7dcdc67bf17f37537b079d912c1d) |
+| **Borrow at the weekend mark**: guard serves $392.20 (weekend mark; the reference, Thu 24 Dec close, is $393.97). Limit $186.29 (Friday-close pricing would give $187.14). Supply 1 wbTSLA, borrow $185.00 | accepted | [`cd713465…`](https://stellar.expert/explorer/testnet/tx/cd713465baab1b93479f517aab30aaa1a7499f56d51c63a7bcea1ae699eafaaa) |
+| Borrow $2.29 more (past the limit) | refused by Blend, `#1205 InvalidHf` (simulation) | no tx |
+| Fresh trader: trustline, faucet drip 1,000 test USDC | | [`9510eab3…`](https://stellar.expert/explorer/testnet/tx/9510eab3c51b19f9890aa570b81c891466b551f5ffc1f5576051dd066ff0b7a2), [`a3c659b9…`](https://stellar.expert/explorer/testnet/tx/a3c659b900ccd5cc9e55c7ae2fb0730e76bccc0c9ee7aec905addfdd68fe74a6) |
+| **Push**: buy the top range for 512.73 USDC, about 70 s after a runner tick. Forecast $392.09 → $415.62 (+6.0%) | | [`8f6724e3…`](https://stellar.expert/explorer/testnet/tx/8f6724e3ca040be354e749e09132582c6c383b0f4f456cccf8e4b5a66c143768) |
+| Runner's `refresh_mark` wbTSLA, 14:20:50: 5-minute average $410.91 (+4.78%), **stored $403.95 (+3.00%), `capped: true`** | the guard moved one 3% step | [`06788d18…`](https://stellar.expert/explorer/testnet/tx/06788d187a7af2b997528ff9880145c60c0b73c96369094e16509d3da210ec5e) |
+| Blend now lends against $403.95: limit $191.88. Priced from the pushed forecast it would be $197.42. Borrower asks $5.88 more | accepted (simulation) | no tx |
+| Borrower asks $12.42 more (the pushed-forecast limit) | **refused by Blend, `#1205 InvalidHf`** (simulation) | no tx |
+| Sell the same shares back for 502.58 USDC. Forecast → $392.09 | the push cost 10.15 USDC (the 1% fees) | [`8b498afb…`](https://stellar.expert/explorer/testnet/tx/8b498afbfdc732f847ba4444e616559c869b9d810da5564dab222a9d85861c6b) |
+| Runner's `refresh_mark` wbTSLA, 14:30:55: average $392.09, stored $392.09 | back in one step | [`a8049e69…`](https://stellar.expert/explorer/testnet/tx/a8049e69aabf213c32108e8868b70c1da1f1aec73529697dc23ab2c9ce564722) |
+
+- The push and the sell are the only weekend-2 trades that are not from the house bots. The forecast was back at $392.09 eleven minutes after the push, long before Sunday's close, so the graded forecast is the bots'.
+- A first attempt at 13:57 waited for a guard refresh before buying; the runner skips refreshing a mark that has not moved (heartbeat every 45 min), so it timed out without trading. The script now times the buy after a tick.
+
 ## Live weekend 1 (18-21 Dec)
 Opened 2026-12-18 22:36 UTC with `npm run open-weekend -- --symbols TSLA,QQQ,VOO` on the official v2 contract `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` (`replay=false`).
 - Reference: Pyth-signed regular-session update at Fri 18 Dec, 15:59:59.800 ET, verified on-chain by the Pyth verifier when each market was created.

@@ -18,6 +18,7 @@
     "grade": "tsx tools/grade.ts",
     "demo:attack:blend": "tsx tools/attack-blend.ts",
     "pool:create": "tsx tools/pool-create.ts",
+    "proof:live": "tsx tools/live-proof.ts",
     "lint:tools": "eslint -c keeper/eslint.config.js tools",
     "typecheck:tools": "tsc -p tools && npm run --silent test:tools",
     "test:tools": "tsx --test tools/*.test.ts"
