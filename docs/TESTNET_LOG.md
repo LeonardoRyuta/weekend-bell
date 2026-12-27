@@ -225,6 +225,10 @@ What the pool saw:
 - Blend's limit for 1 wbTSLA was $397.86 × 50% × 95% = $188.98. A borrow of $187.00 was accepted in simulation; a borrow of $189.98 was **refused by Blend, `#1205 InvalidHf`**, in simulation.
 - `capacity` and `coc_quote` read `none`, because the live TSLA market for weekend 2 had not opened on Weekend Bell v3. So `--cap auto` fell back to 10 wbTSLA ($1,890 of borrowing at 47.5%). At the live depth b = 300, capacity is about $5.6k ([BACKTEST](BACKTEST.md#capacity-how-much-depth-a-pool-needs-23-dec-2026)), so this cap would pass the check. `refresh_mark` answered `#9 NotWeekend` (14:54 UTC, before the Christmas closure at 18:00 UTC).
 - A re-run (`npm run pool:create`, same state file) skipped every finished step. It found the reference already stored (`#7 NotNewer`) and printed the same reads.
+- **Re-read with weekend 2 open (Sun 27 Dec 2026, 00:40 UTC).** The same state file, with only the final read step cleared, so no pool step ran again. The guard took a signed Pyth TSLA update (`feabbca595cc4f13b04e843d112eb1f7399b9c8392b2f2a4e2e3be0b65bf8b3a`) and then the weekend mark from live market #2 (`refresh_mark`, `d73fd5b1cbad70b56583300e141b5f5ae722fa193737e3f39810e690922bf947`).
+  - `lastprice` = $392.05, verdict `Weekend`: the pool now prices wbTSLA from the forecast, not from Thursday's close.
+  - `coc_quote`: market 2; one 3% step costs $158.52 of capital; it could move $56.69 of this pool's borrowing; `ok = true`.
+  - `capacity` = $5,283.88 of borrowing that the forecast can back, in line with the ≈ $5.6k the backtest gives for b = 300. The pool's cap of 10 wbTSLA (about $1,860 of borrowing) is within it.
 
 ## Attack real Blend: two Blend v2 pools, one push (23 Dec 2026)
 `npm run demo:attack:blend` ([tools/attack-blend.ts](../tools/attack-blend.ts)), run Wed 23 Dec 2026 18:07–18:14 UTC. Fresh friendbot accounts, **SYNTHETIC prices** (a local test key, checked by the MOCK verifier), demo instances only: no live contract (v3 bell, Guard v1/v2.1, the Blend pool `CDSZ2MMA…`) was touched. Horizon: 56/56 transactions found and successful.
