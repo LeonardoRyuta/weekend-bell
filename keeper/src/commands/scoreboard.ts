@@ -40,17 +40,30 @@ export function rangeLabel(edges: number[], i: number) {
   return `${pct(edges[i - 1])} to ${pct(edges[i])}`;
 }
 
-interface MarketEvents { trades: { user: string }[]; settleTx: string | null }
+interface MarketEvents { trades: { user: string }[]; settleTx: string | null; claimed: bigint }
+
+/** LMSR odds for outstanding `shares`, as the contract's `odds` computes them: p_i ∝ prior_i · e^(q_i / b). */
+export function lmsrOdds(m: Pick<Market, "prior_bps" | "b">, shares: bigint[]): number[] {
+  const x = shares.map((q, i) => Math.log(m.prior_bps[i] / 1e4) + Number(q) / Number(m.b));
+  const top = Math.max(...x);
+  const e = x.map((v) => Math.exp(v - top));
+  const sum = e.reduce((a, v) => a + v, 0);
+  return e.map((v) => v / sum);
+}
+
+/** Shares outstanding at the close: claims remove the winners' shares after the settle, so add them back. */
+export const closingShares = (m: Pick<Market, "shares" | "winning">, claimed: bigint) =>
+  m.shares.map((q, i) => (i === m.winning ? q + claimed : q));
 
 /** buy/sell/settle events of a market. RPC keeps only ~7 days of events: null when out of range. */
 async function marketEvents(contractId: string, id: number): Promise<MarketEvents | null> {
   const latest = (await server.getLatestLedger()).sequence;
   const topic = (name: string) => [nativeToScVal("wb", { type: "symbol" }), nativeToScVal(name, { type: "symbol" }), nativeToScVal(id, { type: "u32" })]
     .map((v) => v.toXDR("base64"));
-  const filters = [{ type: "contract" as const, contractIds: [contractId], topics: [topic("buy"), topic("sell"), topic("settle")] }];
+  const filters = [{ type: "contract" as const, contractIds: [contractId], topics: [topic("buy"), topic("sell"), topic("settle"), topic("claim")] }];
   for (const back of [120_000, 100_000, 60_000, 17_000]) {
     try {
-      const out: MarketEvents = { trades: [], settleTx: null };
+      const out: MarketEvents = { trades: [], settleTx: null, claimed: 0n };
       // RPC scans a bounded ledger range per request: follow the cursor until it stops moving
       let cursor: string | undefined;
       for (let page = 0; page < 500; page++) {
@@ -59,6 +72,7 @@ async function marketEvents(contractId: string, id: number): Promise<MarketEvent
         for (const e of r.events) {
           const name = String(scValToNative(e.topic[1] as xdr.ScVal));
           if (name === "settle") out.settleTx = e.txHash;
+          else if (name === "claim") out.claimed += BigInt((scValToNative(e.value as xdr.ScVal) as { payout?: bigint | number })?.payout ?? 0);
           else out.trades.push({ user: String((scValToNative(e.value as xdr.ScVal) as { user?: string })?.user ?? "") });
         }
         if (!r.cursor || r.cursor === cursor) return out;
@@ -71,13 +85,16 @@ async function marketEvents(contractId: string, id: number): Promise<MarketEvent
 }
 
 /** Score one settled market. `prev` keeps counts/tx found by an earlier run once RPC has dropped the events. */
-export function scoreRow(m: Market, finalOdds: bigint[], impliedOpen: bigint, contractId: string, oracle: "pyth" | "synthetic",
+/**
+ * `finalP`: the odds at the close; `crowdPrice`: the closing forecast (7 decimals). Both must be read as of
+ * the last trade: claims after the settle remove winning shares, which moves `odds` and `implied_open`.
+ */
+export function scoreRow(m: Market, finalP: number[], crowdPrice: bigint, contractId: string, oracle: "pyth" | "synthetic",
   ev: MarketEvents | null, prev?: ScoreRow): ScoreRow {
   const scale = 10 ** m.exponent;
   const open = Number(m.open_price) * scale;
   const ref = Number(m.ref_price) * scale;
-  const crowd = Number(impliedOpen) / 1e7;
-  const finalP = probs(finalOdds);
+  const crowd = Number(crowdPrice) / 1e7;
   const priorP = m.prior_bps.map((x) => x / 1e4);
   const traders = ev ? new Set(ev.trades.map((t) => t.user).filter((u) => u && u !== m.funder)).size : prev?.traders ?? 0;
   return {
@@ -135,7 +152,13 @@ export async function cmdScoreboard(argv: string[]) {
       const prev = rows.get(k);
       if (prev && prev.settleTx && src.oracle === "synthetic") continue; // settled sandbox rows never change
       const ev = await marketEvents(src.contractId, m.id).catch(() => null);
-      const row = scoreRow(m, await wb.odds(m.id), await wb.impliedOpen(m.id), src.contractId, src.oracle, ev, prev);
+      // claims are only visible as events (RPC keeps ~7 days): without them, keep the row already written
+      if (!ev && prev) continue;
+      const claimed = ev?.claimed ?? 0n;
+      const finalP = claimed > 0n ? lmsrOdds(m, closingShares(m, claimed)) : probs(await wb.odds(m.id));
+      // the closing forecast: the mark at the last trade (what wb_grader grades), else implied_open (no trades, no claims)
+      const mark = m.last_trade_ts > 0n ? await wb.priceAt(m.symbol, m.last_trade_ts).catch(() => undefined) : undefined; // older code: no history
+      const row = scoreRow(m, finalP, mark?.price ?? await wb.impliedOpen(m.id), src.contractId, src.oracle, ev, prev);
       rows.set(k, row);
       console.log(`${src.oracle} ${src.contractId.slice(0, 6)} #${m.id} ${m.symbol} ${row.weekend}: crowd ${row.crowdErrorBps} bps vs Friday ${row.fridayErrorBps} bps; Brier ${row.brier} (prior ${row.priorBrier}); trades ${row.trades}`);
     }

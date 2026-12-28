@@ -5,7 +5,7 @@ import {
   CLOSE_BEFORE_OPEN_S, CUTOVER_SLOT, CYCLE_S, GAP_SD_BPS, GENESIS_S, MIN_TRADING_S, ROUND_S, RUN_DELAY_S, plansAt, priceAt, slotOf, walkPrices,
 } from "../src/rolling.ts";
 import { expectedPayout, normalBuckets, rng, sharesToward } from "../src/strategy.ts";
-import { brier } from "../src/commands/scoreboard.ts";
+import { brier, closingShares, lmsrOdds } from "../src/commands/scoreboard.ts";
 import { bucketMid, botLabels, WEEKEND_BOTS } from "../src/commands/bots.ts";
 import { priorBps } from "../src/prior.ts";
 import { DEFAULT_EDGES_BPS, V3_EDGES_BPS, envKeyName } from "../src/config.ts";
@@ -158,4 +158,18 @@ test("settle freshness: feedUpdateTimestamp age decides settle vs settle_late", 
   const stale = { ...fresh, payload_hex: s.sign(stalePayload).toString("hex") };
   assert.equal(priceAgeUs(stale), 30_000_000n);
   assert.ok(!isFresh(stale));
+});
+
+test("scoreboard: closing odds put the claimed winning shares back (claims move odds after the settle)", () => {
+  const m = { prior_bps: [2500, 5000, 2500], b: 1_000_000_000n, winning: 1, shares: [0n, 500_000_000n, 0n] };
+  const p = lmsrOdds(m, m.shares);
+  assert.ok(Math.abs(p.reduce((a, x) => a + x, 0) - 1) < 1e-12);
+  // prior only: odds = prior
+  assert.deepEqual(lmsrOdds(m, [0n, 0n, 0n]).map((x) => Math.round(x * 1e4)), [2500, 5000, 2500]);
+  // p_i ∝ prior_i · e^(q_i/b): 0.5·e^0.5 / (0.25 + 0.5·e^0.5 + 0.25)
+  assert.ok(Math.abs(p[1] - (0.5 * Math.E ** 0.5) / (0.5 + 0.5 * Math.E ** 0.5)) < 1e-12);
+  // a 300-share claim leaves 200 outstanding; the closing state has all 500
+  const after = { ...m, shares: [0n, 200_000_000n, 0n] };
+  assert.deepEqual(closingShares(after, 300_000_000n), m.shares);
+  assert.ok(lmsrOdds(after, after.shares)[1] < p[1]);
 });

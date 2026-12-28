@@ -136,6 +136,12 @@ export class WeekendBell {
     const r = await view<{ price: bigint; timestamp: bigint }[] | null | undefined>(this.id, "prices", asset, sv.u32(n));
     return (r ?? []).map((p) => ({ price: big(p.price), timestamp: big(p.timestamp) }));
   }
+  /** SEP-40 price(Asset::Other(symbol), ts): the newest mark at or before `ts` (unix s), or undefined. */
+  async priceAt(symbol: string, ts: bigint): Promise<{ price: bigint; timestamp: bigint } | undefined> {
+    const asset = xdr.ScVal.scvVec([sv.sym("Other"), sv.sym(symbol)]);
+    const r = await view<{ price: bigint; timestamp: bigint } | null | undefined>(this.id, "price", asset, sv.u64(ts));
+    return r ? { price: big(r.price), timestamp: big(r.timestamp) } : undefined;
+  }
   async impliedOpen(id: number): Promise<bigint> { return big(await view(this.id, "implied_open", sv.u32(id))); }
 }
 
