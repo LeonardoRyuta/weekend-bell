@@ -37,7 +37,7 @@ beforeEach(() => {
   });
   mock.method(horizon, "loadAccount", async (g: string) => {
     const a = ledger.get(g);
-    if (!a) throw new Error("Not Found");
+    if (!a) throw Object.assign(new Error("Not Found"), { response: { status: 404 } });
     const balances: Record<string, string>[] = [{ asset_type: "native", balance: a.xlm.toFixed(7) }];
     if (a.usdc !== undefined) balances.push({ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: usdc.getIssuer()!, balance: a.usdc.toFixed(7) });
     let seq = 1n;

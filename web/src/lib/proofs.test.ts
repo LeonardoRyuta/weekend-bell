@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import evidenceJson from '../../../deployments/proofs-evidence.json';
 import fixture from './proofs.fixture.json';
-import { C, PROOFS, PROOF_TXS, WEEKEND1_OPEN_US, allProofTxs, amount, evidenceTxs, judgeProof, tally, type Proof, type TxFacts } from './proofs';
+import { C, PROOFS, PROOF_TXS, WEEKEND1_OPEN_US, WEEKEND2_OPEN_US, allProofTxs, amount, evidenceTxs, judgeProof, tally, type Proof, type TxFacts } from './proofs';
 import { decodeEvent, envelopeFacts, evidenceHash, factsLoader, judgeProgressively, successHash, txFacts, type Evidence, type HorizonTx } from './proofsChain';
 import { verifyView } from './verifyView';
 import { xdr } from '@stellar/stellar-sdk';
@@ -40,7 +40,7 @@ describe('amount', () => {
 describe('the snapshot', () => {
   it('holds every claim transaction except those whose events carry Pyth prices', () => {
     expect(Object.keys(evidence.txs).sort()).toEqual(evidenceTxs().sort());
-    for (const h of [PROOF_TXS.settleTsla, PROOF_TXS.settleQqq, PROOF_TXS.settleVoo, PROOF_TXS.gradeTsla, PROOF_TXS.gradeQqq, PROOF_TXS.gradeVoo]) {
+    for (const h of [PROOF_TXS.settleTsla, PROOF_TXS.settleQqq, PROOF_TXS.settleVoo, PROOF_TXS.gradeTsla, PROOF_TXS.gradeQqq, PROOF_TXS.gradeVoo, PROOF_TXS.settle2Tsla, PROOF_TXS.settle2Qqq, PROOF_TXS.settle2Voo, PROOF_TXS.grade2Tsla, PROOF_TXS.grade2Qqq, PROOF_TXS.grade2Voo]) {
       expect(evidence.txs[h]).toBeUndefined();
       expect(allProofTxs()).toContain(h);
     }
@@ -134,8 +134,23 @@ describe('claims checked without Pyth data', () => {
     expect(judgeProof(byId('grader-w1'), gradeFacts(), [grades[0], grades[1], { ...grades[2], open_ts_us: WEEKEND1_OPEN_US + 1n }]).verdict).toBe('fail');
   });
 
+  it('weekend 2: scored 3, forecast closer on 3 of 3, at the 09:30:00.000 open, on bell v3', () => {
+    const facts = new Map(
+      [PROOF_TXS.grade2Tsla, PROOF_TXS.grade2Qqq, PROOF_TXS.grade2Voo].map((h, i) => [
+        h,
+        { hash: h, found: true, successful: true, evidence: 'missing' as const, events: [], footprint: [], call: { contract: C.grader, fn: 'grade', args: [C.bellV3, i + 2] } },
+      ]),
+    );
+    const g2 = ['TSLA', 'QQQ', 'VOO'].map((symbol) => ({ symbol, scored: true, beat_close: true, open_ts_us: WEEKEND2_OPEN_US }));
+    expect(judgeProof(byId('grader-w2'), facts, g2)).toMatchObject({ verdict: 'ok', onChain: 'scored 3 (TSLA, QQQ, VOO), closer on 3 of 3, open 09:30:00.000 ET' });
+    expect(judgeProof(byId('grader-w2'), facts, [g2[0], g2[1], { ...g2[2], beat_close: false }]).verdict).toBe('fail');
+    expect(judgeProof(byId('grader-w2'), facts, [g2[0], g2[1], { ...g2[2], open_ts_us: WEEKEND1_OPEN_US }]).verdict).toBe('fail');
+    expect(judgeProof(byId('grader-w2'), gradeFacts(), g2).verdict).toBe('fail'); // v2 calls are not weekend 2
+  });
+
   it('state-only claims: scorecard and the live guard code', () => {
-    expect(judgeProof(byId('grader-now'), new Map(), [{ graded: 3, scored: 0 }]).verdict).toBe('ok');
+    expect(judgeProof(byId('grader-now'), new Map(), [{ graded: 6, scored: 3 }]).verdict).toBe('ok');
+    expect(judgeProof(byId('grader-now'), new Map(), [{ graded: 6, scored: 0 }]).verdict).toBe('fail');
     expect(judgeProof(byId('grader-now'), new Map(), [{ graded: 2 }]).verdict).toBe('fail');
     expect(judgeProof(byId('upgrade-now'), new Map(), ['6274006cb99be150' + '0'.repeat(48)]).verdict).toBe('ok');
     expect(judgeProof(byId('upgrade-now'), new Map(), ['a35ce13a0bf991d0' + '0'.repeat(48)]).verdict).toBe('fail');
@@ -156,7 +171,7 @@ describe('verifyView', () => {
     expect(v.summary).toBe(`Reading ${PROOFS.length - 2} claims from Stellar testnet…`);
     expect(v.groups.map((g) => g.title)[0]).toMatch(/^Closure staircase/);
     expect(v.groups.flatMap((g) => g.rows).every((r) => r.status === 'pending' && r.onChain === null)).toBe(true);
-    expect(v.groups.filter((g) => g.pyth).map((g) => g.title)).toEqual(["Weekend 1 settled on Pyth's open", 'The report card is a contract']);
+    expect(v.groups.filter((g) => g.pyth).map((g) => g.title)).toEqual(["Weekend 1 settled on Pyth's open", "Weekend 2 settled on Pyth's open (bell v3, 28 Dec)", 'The report card is a contract']);
   });
 
   it('shows results, links and the tally once everything is in', () => {

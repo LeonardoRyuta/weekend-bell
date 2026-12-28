@@ -99,7 +99,7 @@ test("ledger time, contract existence and Horizon account helpers", async () => 
   const usdc = new Asset("USDC", Keypair.random().publicKey());
   const balances = [{ asset_type: "native", balance: "12.5" }, { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: usdc.getIssuer(), balance: "3.0" }];
   mock.method(horizon, "loadAccount", async (g: string) => {
-    if (g !== me.publicKey()) throw new Error("404");
+    if (g !== me.publicKey()) throw Object.assign(new Error("Not Found"), { response: { status: 404 } });
     return { accountId: () => g, sequenceNumber: () => "1", incrementSequenceNumber() {}, balances };
   });
   assert.equal(await accountExists(me.publicKey()), true);
@@ -109,6 +109,11 @@ test("ledger time, contract existence and Horizon account helpers", async () => 
   assert.equal(await hasTrustline(me.publicKey(), usdc), true);
   assert.equal(await classicBalance(me.publicKey(), usdc), "3.0");
   assert.equal(await ensureTrustline(me, usdc), undefined); // already trusted: nothing submitted
+});
+
+test("xlmBalance: a Horizon 500 is Horizon's error, not a missing account", async (t) => {
+  t.mock.method(horizon, "loadAccount", async () => { throw Object.assign(new Error("Internal Server Error"), { response: { status: 500 } }); });
+  await assert.rejects(xlmBalance(Keypair.random().publicKey()), /Horizon error 500/);
 });
 
 test("classicTx submits through Horizon and reports result codes on failure", async () => {

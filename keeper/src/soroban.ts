@@ -260,7 +260,12 @@ export async function xlmBalance(g: string): Promise<number | undefined> {
     const a = await horizon.loadAccount(g);
     const n = a.balances.find((b) => b.asset_type === "native");
     return n ? Number(n.balance) : 0;
-  } catch { return undefined; }
+  } catch (e) {
+    // only a 404 means "no account"; anything else (a Horizon 500, a timeout) is Horizon's error, not ours
+    const status = (e as { response?: { status?: number } }).response?.status;
+    if (status === 404 || (e as Error)?.name === "NotFoundError") return undefined;
+    throw new Error(`Horizon error${status ? ` ${status}` : ""} reading ${g.slice(0, 6)}…: ${(e as Error)?.message ?? e}`);
+  }
 }
 
 export async function ensureTrustline(kp: Keypair, asset: Asset) {

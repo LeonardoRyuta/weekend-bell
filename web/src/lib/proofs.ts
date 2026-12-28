@@ -85,6 +85,7 @@ export const C = {
   usdc: 'CD4KG7GW5FOMMHOLHCO5XQ7FLAXQ36EPYHQXKS23HG5CTHPOGXLW4LSS',
   guardV2: 'CCIMYFD65BWZUU7W3J74MAHGOQDZZ4CKVREPF725S3CE2F3IUZ5JXQV5',
   bellV2: 'CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT',
+  bellV3: 'CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D',
   pythVerifier: 'CAYFT5JE3UQTKT4Q6ZOZK4FXVYVT6RE3MFC7STA4UB6WAEGBT65MRU52',
   grader: 'CDVUMOJGEJT666MASY47NQ37NG5CKND4RCSCLLBO5WNBWMWDTEXUCRTH',
 } as const;
@@ -96,6 +97,8 @@ export const WASM = {
 
 /** Mon 21 Dec 2026 09:30:00.000 ET, in µs: the open weekend 1 settled on. */
 export const WEEKEND1_OPEN_US = 1_797_863_400_000_000n;
+/** Mon 28 Dec 2026 09:30:00.000 ET, in µs: the open weekend 2 settled on. */
+export const WEEKEND2_OPEN_US = 1_798_468_200_000_000n;
 
 // ---------- helpers (exported for tests) ----------
 
@@ -180,19 +183,25 @@ const T = {
   gradeTsla: '11de9c2b171c1b19a5cac4387e45544d4b3f3038d158777628f3d528a1a63a4f',
   gradeQqq: 'f71eb68eae36ac00634fa6bbdc9f85ee6b1c8eac13653a65a6e856e81c3d5442',
   gradeVoo: '01d74bfce21201f94b4e531cdd7fe6e2b1fc105fd1ed26c446a11e9ec91782ba',
+  settle2Tsla: '392e7b287fee44c246debefe30eff4cbb8f894f07311b9bc12d5c878bacdc36c',
+  settle2Qqq: '11cc3f59fdf2360b9bd78c8de0280f995b292f520ce0cabf71ce4d33875863d1',
+  settle2Voo: '661abfc7e7bd944edd72a99a66e09a2b6fcf7c781f53e4eb9e8e3bf97c5b87d9',
+  grade2Tsla: 'ca63ceb434719b5ff95f6ff98b2521b51b835b3ffbcfdede59ac44087ee1f080',
+  grade2Qqq: '68d8ba7c9724877be439dec1c0a2f0685826b1f887ba7b810275a38930365e87',
+  grade2Voo: '536320b42c3b1662af54b36ad91a58a9d9e423feaf82378853221d578a79a27f',
   upgrade: '688cbdf29845cc32a944ff79d65aef1537140369414ef0a4d55a1ee20ce7ce28',
 } as const;
 export const PROOF_TXS = T;
 
-/** A settle on bell v2, checked without Pyth's data: the call in the envelope, Pyth's verifier in its
+/** A settle on bell v2 or v3, checked without Pyth's data: the call in the envelope, Pyth's verifier in its
  * footprint, and the market's state now (Settled, winning range). */
-function settled(symbol: string, marketId: number, winning: number): Pick<Proof, 'meta' | 'state' | 'check'> {
+function settled(symbol: string, marketId: number, winning: number, bell: string = C.bellV2): Pick<Proof, 'meta' | 'state' | 'check'> {
   return {
     meta: false,
-    state: [{ kind: 'view', contract: C.bellV2, method: 'get_market', args: [{ u32: marketId }] }],
+    state: [{ kind: 'view', contract: bell, method: 'get_market', args: [{ u32: marketId }] }],
     check: ([f], [m]) => {
       const call = f.call;
-      if (!call || call.contract !== C.bellV2 || call.fn !== 'settle' || big(call.args[0]) !== BigInt(marketId)) return fail(`not a settle of market #${marketId}`);
+      if (!call || call.contract !== bell || call.fn !== 'settle' || big(call.args[0]) !== BigInt(marketId)) return fail(`not a settle of market #${marketId}`);
       const pyth = f.footprint.includes(C.pythVerifier);
       const st = rec(m);
       const status = Array.isArray(st.status) ? st.status[0] : st.status;
@@ -208,6 +217,7 @@ const ATOMIC = 'One-transaction push (demo:attack:atomic, 23 Dec)';
 const BLEND = 'Two Blend pools, one push (demo:attack:blend, 23 Dec)';
 const POOL = 'A Blend v2 pool priced by the guard';
 const SETTLE = "Weekend 1 settled on Pyth's open";
+const SETTLE2 = "Weekend 2 settled on Pyth's open (bell v3, 28 Dec)";
 const GRADER = 'The report card is a contract';
 const UPGRADE = 'Guard v2 → v2.1';
 
@@ -319,6 +329,9 @@ export const PROOFS: Proof[] = [
   { id: 'settle-tsla', group: SETTLE, claim: 'TSLA market settled', expected: "range 7, Pyth's verifier called", txs: [T.settleTsla], ...settled('TSLA', 2, 7) },
   { id: 'settle-qqq', group: SETTLE, claim: 'QQQ market settled', expected: "range 5, Pyth's verifier called", txs: [T.settleQqq], ...settled('QQQ', 3, 5) },
   { id: 'settle-voo', group: SETTLE, claim: 'VOO market settled', expected: "range 5, Pyth's verifier called", txs: [T.settleVoo], ...settled('VOO', 4, 5) },
+  { id: 'settle2-tsla', group: SETTLE2, claim: 'TSLA market settled', expected: "range 4, Pyth's verifier called", txs: [T.settle2Tsla], ...settled('TSLA', 2, 4, C.bellV3) },
+  { id: 'settle2-qqq', group: SETTLE2, claim: 'QQQ market settled', expected: "range 4, Pyth's verifier called", txs: [T.settle2Qqq], ...settled('QQQ', 3, 4, C.bellV3) },
+  { id: 'settle2-voo', group: SETTLE2, claim: 'VOO market settled', expected: "range 5, Pyth's verifier called", txs: [T.settle2Voo], ...settled('VOO', 4, 5, C.bellV3) },
   {
     id: 'grader-w1', group: GRADER, claim: "Weekend 1 graded against Pyth's 09:30:00.000 open", expected: 'graded 3, scored 0 (no trades)',
     txs: [T.gradeTsla, T.gradeQqq, T.gradeVoo],
@@ -335,12 +348,28 @@ export const PROOFS: Proof[] = [
     },
   },
   {
-    id: 'grader-now', group: GRADER, claim: 'Grader tally now (scorecard)', expected: 'graded ≥ 3',
+    id: 'grader-w2', group: GRADER, claim: 'Weekend 2 graded: forecast vs Friday close', expected: 'scored 3, forecast closer on 3 of 3',
+    txs: [T.grade2Tsla, T.grade2Qqq, T.grade2Voo],
+    meta: false,
+    state: [2, 3, 4].map((id) => ({ kind: 'view' as const, contract: C.grader, method: 'grade_of', args: [{ address: C.bellV3 }, { u32: id }] })),
+    check: (facts, grades) => {
+      const calls = facts.every((f, i) => f.call?.contract === C.grader && f.call.fn === 'grade' && f.call.args[0] === C.bellV3 && big(f.call.args[1]) === BigInt(i + 2));
+      if (!calls) return fail('not grade calls for v3 #2, #3, #4');
+      const gs = grades.map(rec);
+      const syms = gs.map((g) => String(g.symbol ?? '?'));
+      const scored = gs.filter((g) => g.scored === true).length;
+      const beat = gs.filter((g) => g.beat_close === true).length;
+      const atOpen = gs.every((g) => big(g.open_ts_us) === WEEKEND2_OPEN_US);
+      return when(syms.join(',') === 'TSLA,QQQ,VOO' && scored === 3 && beat === 3 && atOpen, `scored ${scored} (${syms.join(', ')}), closer on ${beat} of ${gs.length}${atOpen ? ', open 09:30:00.000 ET' : ', open time differs'}`);
+    },
+  },
+  {
+    id: 'grader-now', group: GRADER, claim: 'Grader tally now (scorecard)', expected: 'graded ≥ 6, scored ≥ 3',
     txs: [], state: [{ kind: 'view', contract: C.grader, method: 'scorecard' }],
     check: (_f, [s]) => {
       const graded = big(rec(s).graded);
       const scored = big(rec(s).scored);
-      return graded === undefined ? fail('scorecard unreadable') : when(graded >= 3n, `graded ${graded}, scored ${scored ?? '?'}`);
+      return graded === undefined ? fail('scorecard unreadable') : when(graded >= 6n && (scored ?? 0n) >= 3n, `graded ${graded}, scored ${scored ?? '?'}`);
     },
   },
   {
