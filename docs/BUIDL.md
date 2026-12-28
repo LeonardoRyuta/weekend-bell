@@ -1,5 +1,7 @@
 **We pushed a test stock's weekend price up 20%. Lenders reading Weekend Bell saw +9%, then nothing.**
 
+**[▶ Watch the 2:34 demo](https://youtu.be/qcSEwxbBCPg)**
+
 Every number on this page is a Stellar testnet transaction. Check them all in one read-only command, no keys: `npm ci && npm run judge`, or in the browser at [Verify it yourself](https://leonardoryuta.github.io/weekend-bell/#/verify).
 
 ![Try to fake it: a +20% push makes the raw feed jump; Weekend Guard steps 3% at a time and refuses past ±10% of Friday's close](https://raw.githubusercontent.com/LeonardoRyuta/weekend-bell/main/docs/screenshots/v4/staircase.gif)
@@ -20,7 +22,8 @@ Weekend Bell gives Stellar lenders a weekend price they can use:
 - A +20% push on a $100 demo stock: the guard served $103.00, $106.09, $109.27, then refused $112.55. [$103.00](https://stellar.expert/explorer/testnet/tx/403deab829e28aa0fad873f50b927b3a29105f697e8566f3915e1705b4adc47d), [$112.55 refused](https://stellar.expert/explorer/testnet/tx/79acec84302b9a37620abb675b3f42de3d639a614775c8ba00cf716785665b8c)
 - A push bought and sold back in one transaction moved the live guard's code by $0. The attacker paid 11.68 USDC in fees. [tx](https://stellar.expert/explorer/testnet/tx/75016f52687be074703e916a828378c96159fdd731e019cb333d1a937a4514df)
 - A real Blend v2 pool uses Weekend Guard as its oracle. Blend lent $186 and refused $187. [pool](https://stellar.expert/explorer/testnet/contract/CDSZ2MMAW4TR2XCOGRCZ4D3XQ7Q74UPOV3VOSIX4CY3NHYJOI2T43HTZ), [borrow at the limit](https://stellar.expert/explorer/testnet/tx/ef6016ace9fb0f40cd07ae20e01bd2d908e8e11f980794ce32a9a295dc419caa)
-- Weekend 1 (18–21 Dec) settled TSLA, QQQ and VOO on Pyth's signed Monday open. Weekend 2 (24–28 Dec) is running now; results go here on Monday. [TSLA settle](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8)
+- Weekend 2 (24–28 Dec) settled TSLA, QQQ and VOO on Pyth's signed 09:30 open, and an admin-less contract graded them: the forecast was closer than Friday's close on 3 of 3. Misses as a share of the open: TSLA 0.94% vs 1.12%, QQQ 0.44% vs 0.68%, VOO 0.24% vs 0.48%. n = 3, and every trade came from our house bots. [TSLA settle](https://stellar.expert/explorer/testnet/tx/392e7b287fee44c246debefe30eff4cbb8f894f07311b9bc12d5c878bacdc36c), [TSLA grade](https://stellar.expert/explorer/testnet/tx/ca63ceb434719b5ff95f6ff98b2521b51b835b3ffbcfdede59ac44087ee1f080)
+- Weekend 1 (18–21 Dec) settled on Pyth's open too, but had no trades, so it isn't scored. [TSLA settle](https://stellar.expert/explorer/testnet/tx/bf60afd00694e794d20ce96d3a4c0f66881e7f9c533b778692262c76938b33b8)
 - 318 past weekends replayed with the guard's rules on a perp stand-in: a fake +50% cost a raw-price lender $123,543 per $1M. Through the guard: $0. [Lender lab](https://leonardoryuta.github.io/weekend-bell/#/lab)
 
 ## Try it
@@ -50,6 +53,6 @@ Blend reads SEP-40 prices, and as of 23 Dec 2026 no Stellar oracle serves a stoc
 
 A timelock on the guard admin. A Sunday-night market for Nasdaq's new 23/5 session. A Monday-close market for funds priced at NAV. Mainnet with one pilot lender.
 
-[Repo](https://github.com/LeonardoRyuta/weekend-bell) · [Live app](https://leonardoryuta.github.io/weekend-bell/) · [Every transaction](https://github.com/LeonardoRyuta/weekend-bell/blob/main/docs/TESTNET_LOG.md) · [Risks](https://github.com/LeonardoRyuta/weekend-bell/blob/main/docs/RISK.md)
+[Video](https://youtu.be/qcSEwxbBCPg) · [Repo](https://github.com/LeonardoRyuta/weekend-bell) · [Live app](https://leonardoryuta.github.io/weekend-bell/) · [Every transaction](https://github.com/LeonardoRyuta/weekend-bell/blob/main/docs/TESTNET_LOG.md) · [Risks](https://github.com/LeonardoRyuta/weekend-bell/blob/main/docs/RISK.md)
 
 Weekend prices settle on Pyth Pro's signed Monday open.

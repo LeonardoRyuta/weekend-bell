@@ -1,6 +1,6 @@
 # DoraHacks submission: Stellar Hacks: Full Orbit
 
-Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked TODO: the video link (TODO-VIDEO).
+Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). No open items: the video is linked below.
 
 **Rules note:** every weekend trade comes from our house bots (`wb-alice`, `wb-bob`, `wb-carol`). Never describe them as users or traders.
 
@@ -25,7 +25,7 @@ Deadline: Tue 29 Dec 2026, 20:00 UTC (submit by 16:00). Open items, all marked T
 - **BUIDL page:** https://dorahacks.io/build/56355 (created 24 Dec; text = [`BUIDL.md`](BUIDL.md); not yet attached to the hackathon)
 - **Repo:** https://github.com/LeonardoRyuta/weekend-bell
 - **Live app:** https://leonardoryuta.github.io/weekend-bell/ (practice at any hour; **For developers** in the header shows the feed)
-- **Demo video:** TODO-VIDEO
+- **Demo video (2:34, YouTube, unlisted):** https://youtu.be/qcSEwxbBCPg
 - **Risk page:** [`docs/RISK.md`](RISK.md); **security and admin powers:** [`docs/SECURITY.md`](SECURITY.md); **integration guide:** [`docs/INTEGRATE.md`](INTEGRATE.md)
 - **Contract v3 (testnet):** [`CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D`](https://stellar.expert/explorer/testnet/contract/CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D)
 - **Real-Pyth settle (v3):** [`5e8b861d…`](https://stellar.expert/explorer/testnet/tx/5e8b861d58caeea7088433514319c9e090267961cbff2cd809b47e621bd3ac60); **stale-open `settle_late`:** [`927d82f6…`](https://stellar.expert/explorer/testnet/tx/927d82f6f7b56381273c11433b7fa1113a5a69b587494bbc63584386bdd9ba37)
@@ -121,6 +121,6 @@ Rust and soroban-sdk 30, Stellar CLI 30.0.1, TypeScript and @stellar/stellar-sdk
 
 ---
 
-# Demo video script (2:30)
+# Demo video script (2:34)
 
 The shot list and voice-over are in [`docs/VIDEO.md`](VIDEO.md). They follow the pitch deck's three problems, in the same order.
