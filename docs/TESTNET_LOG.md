@@ -273,8 +273,16 @@ Admin-less, permissionless report card ([contracts/wb-grader](../contracts/wb-gr
 | grade weekend 1, v2 #4 VOO: not scored (no trades) | `01d74bfce21201f94b4e531cdd7fe6e2b1fc105fd1ed26c446a11e9ec91782ba` |
 | `grade` on v3 #0 (replay proof) | refused in simulation: #4 Replay |
 
-`scorecard()` after weekend 1: graded 3, scored 0. Weekend 2 (trades from house bots run by us) is graded with `npm run grade` after Mon 28 Dec 16:00 UTC.
-<!-- TODO-MON: weekend 2 grade txs -->
+`scorecard()` after weekend 1: graded 3, scored 0. Weekend 2 (trades from house bots run by us) was graded with `npm run grade` on Mon 28 Dec:
+Weekend 2 graded Mon 28 Dec 2026, 15:23 UTC, from a fresh friendbot account (`GCEYRWMI…MORM`); Horizon: 3/3 successful. Errors in bps of the Friday (here Thursday 24 Dec) close, as the grader stores them.
+
+| Market | Closing forecast (mark at last trade) | Forecast err | Close err | Result | Grade tx |
+|---|---|---|---|---|---|
+| v3 #2 TSLA | $392.67 (Sun 22:55:45 UTC) | 92 bps | 110 bps | forecast beat close | `ca63ceb434719b5ff95f6ff98b2521b51b835b3ffbcfdede59ac44087ee1f080` |
+| v3 #3 QQQ | $679.14 (Sun 22:50:45 UTC) | 43 bps | 67 bps | forecast beat close | `68d8ba7c9724877be439dec1c0a2f0685826b1f887ba7b810275a38930365e87` |
+| v3 #4 VOO | $678.87 (Sun 22:50:50 UTC) | 23 bps | 47 bps | forecast beat close | `536320b42c3b1662af54b36ad91a58a9d9e423feaf82378853221d578a79a27f` |
+
+`scorecard()` after weekend 2: graded 6, scored 3, wins 3; mean forecast error 52 bps vs 74 bps for the close. Trades: 76 per market from the house bots, plus 2 on TSLA from our capped-push test. Prices: Pyth Network.
 
 ## Live weekend 2 (24-28 Dec, Christmas)
 Opened Sat 26 Dec 2026, 02:34 UTC, by the GitHub Actions live runner on the v3 contract `CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D` (`replay=false`).
