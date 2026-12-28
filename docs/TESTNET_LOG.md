@@ -315,6 +315,19 @@ First weekend marks:
 - The push and the sell are the only weekend-2 trades that are not from the house bots. The forecast was back at $392.09 eleven minutes after the push, long before Sunday's close, so the graded forecast is the bots'.
 - A first attempt at 13:57 waited for a guard refresh before buying; the runner skips refreshing a mark that has not moved (heartbeat every 45 min), so it timed out without trading. The script now times the buy after a tick.
 
+### Settlement of weekend 2 (Mon 28 Dec 2026, 14:30 UTC)
+The runner settled all three markets on its 14:30:40 tick with `settle` and Pyth's signed update at **Mon 28 Dec, 09:30:00.000 ET** (no `settle_late` needed), signed as `wb-admin`. Horizon: all successful. Open prices: Pyth Network, verified on chain by the Pyth verifier.
+
+| Market | Thu 24 Dec reference | Open, 09:30:00.000 ET | Winning range | `settle` tx |
+|---|---|---|---|---|
+| #2 TSLA | $393.39 | $389.03 | 4 | `392e7b287fee44c246debefe30eff4cbb8f894f07311b9bc12d5c878bacdc36c` |
+| #3 QQQ | $680.77 | $676.17 | 4 | `11cc3f59fdf2360b9bd78c8de0280f995b292f520ce0cabf71ce4d33875863d1` |
+| #4 VOO | $680.51 | $677.26 | 5 | `661abfc7e7bd944edd72a99a66e09a2b6fcf7c781f53e4eb9e8e3bf97c5b87d9` |
+
+- Claims by the house bots and the funder's withdrawals followed on the same tick, 14:31:11 to 14:32:06 UTC, three each (one per market, in the order the runner sent them): `wb-alice` `474013b5…`, `052b00f1…`, `55cbec76…`; `wb-bob` `a5c2912e…`, `f6d36787…`, `557c7491…`; `wb-carol` `ab290aee…`, `3a0a07f9…`, `793cd2d5…`; `wb-funder` `5960524d…`, `1ef19e05…`, `618bff2d…`.
+- Claims reduce the winning range's shares, so `implied_open` read after them is not the closing forecast. The grade uses the mark history at each market's last trade, as `wb_grader` does.
+- A PC fallback was ready (a fresh friendbot account; `settle` is permissionless) and the 09:30 and 09:35 signed updates were saved locally (gitignored). Neither was needed.
+
 ## Live weekend 1 (18-21 Dec)
 Opened 2026-12-18 22:36 UTC with `npm run open-weekend -- --symbols TSLA,QQQ,VOO` on the official v2 contract `CB63FPWJMWA27CRFL6463L7GLXI6ABTI5LN444VS4RHDU3QOHO35CAGT` (`replay=false`).
 - Reference: Pyth-signed regular-session update at Fri 18 Dec, 15:59:59.800 ET, verified on-chain by the Pyth verifier when each market was created.
