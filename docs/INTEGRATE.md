@@ -81,7 +81,7 @@ The rule of thumb is linear in the market's depth `b`. At 1×, each $1 of LMSR d
 ### (e) Honest limits
 
 - **Testnet only**, test USDC and test stock tokens. Nobody keeps a `pool:create` guard fresh unless you run a keeper (a re-run is one tick). The live keeper serves only the live guards.
-- **The live depth is thin.** At b = 300, `capacity` is about $5.6k: enough for a demo pool, not a real one. A sponsor would fund depth per weekend ([business model](../README.md#business-model-planned)).
+- **The live depth is thin.** At b = 300, `capacity` is about $5.6k: enough for a demo pool, not a real one. A sponsor would fund depth per weekend ([business model](MARKET.md#business-model-planned)).
 - **The trades so far come from our house bots** (`wb-alice`, `wb-bob`, `wb-carol`), not outside traders. No lender uses Weekend Guard yet.
 - **v2.2 (`capacity`, `coc_quote`) runs on demo instances.** The live Blend pool's oracle is Guard v2.1, which has no capacity check. Blend fixes a pool's oracle at creation, so this applies to new pools.
 - **We run our own Blend backstop.** Activating a pool on Blend's shared testnet backstop takes about 168k BLND of LP. The contracts are unaudited ([internal review](REVIEW_CONTRACT.md)).

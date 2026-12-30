@@ -264,7 +264,7 @@ export async function xlmBalance(g: string): Promise<number | undefined> {
     // only a 404 means "no account"; anything else (a Horizon 500, a timeout) is Horizon's error, not ours
     const status = (e as { response?: { status?: number } }).response?.status;
     if (status === 404 || (e as Error)?.name === "NotFoundError") return undefined;
-    throw new Error(`Horizon error${status ? ` ${status}` : ""} reading ${g.slice(0, 6)}…: ${(e as Error)?.message ?? e}`);
+    throw new Error(`Horizon error${status ? ` ${status}` : ""} reading ${g.slice(0, 6)}…: ${(e as Error)?.message ?? e}`, { cause: e });
   }
 }
 
