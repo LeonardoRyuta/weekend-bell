@@ -284,6 +284,17 @@ Weekend 2 graded Mon 28 Dec 2026, 15:23 UTC, from a fresh friendbot account (`GC
 
 `scorecard()` after weekend 2: graded 6, scored 3, wins 3; mean forecast error 52 bps vs 74 bps for the close. Trades: 76 per market from the house bots, plus 2 on TSLA from our capped-push test. Prices: Pyth Network.
 
+## Live weekend 3 (31 Dec-4 Jan, New Year)
+Opened Thu 31 Dec 2026, 21:00 UTC, by the GitHub Actions live runner on the v3 contract `CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D` (`replay=false`), 7 to 17 seconds after the regular close. Horizon: 3/3 successful.
+- Trading closes Sun 3 Jan, 18:00 ET (23:00 UTC). Settlement uses the signed update at Mon 4 Jan, 09:30:00.000 ET.
+- Each market: b = 300, funder deposit 1,381.5511 test USDC. Trades by `wb-alice`, `wb-bob` and `wb-carol` are bot trades.
+
+| Market | Symbol (feed) | create_market tx |
+|---|---|---|
+| #5 | TSLA (1435) | `88fc799bf503a7328dfd6fb99272b4a4dab02038a87979e7415101e5ac574fe4` |
+| #6 | QQQ (1363) | `3a3c1e1391c7fa761cfd22487062d8c34e2630df03a89812628be2823fc2edfe` |
+| #7 | VOO (1472) | `14a670023cdd04f90241cc81881eb87fbcc1e593a6da0f9fc36782e0f73d27bc` |
+
 ## Live weekend 2 (24-28 Dec, Christmas)
 Opened Sat 26 Dec 2026, 02:34 UTC, by the GitHub Actions live runner on the v3 contract `CBY7KWF4AZPOCT2GSEPBWLUMMNUFTRMHEN2DLEFTCWEIOZ6XQRK2SZ6D` (`replay=false`).
 - Late by 32 hours: from Thu 24 Dec 18:00 UTC, every Pyth request with our key answered HTTP 429 (rate limited), so each 5-minute tick's open failed and the guards served no weekend price (fail closed). A new key was set at Sat 02:16 UTC; the next runner slice opened all three markets on its first tick.
