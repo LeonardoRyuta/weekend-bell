@@ -27,7 +27,7 @@ On Monday the market settles on Pyth's signed 9:30 opening price, checked on cha
 - The New Year weekend's markets opened on Dec 31, seconds after the 4 pm close, and they settle on Monday, Jan 4. Opens: [TSLA](https://stellar.expert/explorer/testnet/tx/88fc799bf503a7328dfd6fb99272b4a4dab02038a87979e7415101e5ac574fe4), [QQQ](https://stellar.expert/explorer/testnet/tx/3a3c1e1391c7fa761cfd22487062d8c34e2630df03a89812628be2823fc2edfe), [VOO](https://stellar.expert/explorer/testnet/tx/14a670023cdd04f90241cc81881eb87fbcc1e593a6da0f9fc36782e0f73d27bc)
 - We also replayed 318 past stock weekends using perp prices as a stand-in. A fake 50% push would have cost a lender reading the raw price about $123,500 per $1M lent. With the guard's rules, nothing. [Lender lab](https://leonardoryuta.github.io/weekend-bell/#/lab)
 
-You can check all of it yourself. `npm ci && npm run judge` reads every transaction above from testnet and needs no keys, or you can use the [Verify page](https://leonardoryuta.github.io/weekend-bell/#/verify) in the browser.
+You can check all of it yourself. `npm ci && npm run judge` reads the transactions behind these results from testnet (the New Year openings are linked above) and needs no keys, or you can use the [Verify page](https://leonardoryuta.github.io/weekend-bell/#/verify) in the browser.
 
 ## Try it
 
